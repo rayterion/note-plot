@@ -66,8 +66,9 @@ Vem antes da Fase 7: a revisão usa o leitor do painel e os cartões compactos.
 Modelo e desempenho:
 
 - [x] Fechar as perguntas da Fase 6 (decisões 27–29)
-- [x] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar, reler e memória
-- [x] Snapshot com `preview`, `words` e `bytes` no lugar do texto completo; canal `readNote`
+- [x] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar e reler
+- [ ] Medir a memória do processo principal com a pasta grande (a medição pelo heap no teste foi descartada: ruído do coletor de lixo)
+- [x] Snapshot com `preview`, `words`, `hash` e `long` no lugar do texto completo; canal `readNote`
 - [x] Releitura comparando data de modificação e tamanho; ler só arquivos alterados
 - [x] `saveNote` com hash da versão-base e detecção de conflito
 
