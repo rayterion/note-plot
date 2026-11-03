@@ -1,9 +1,30 @@
+:root {
+  --bg: #f4f1ea;
+  --paper: #fffdf7;
+  --ink: #2b2b2b;
+  --muted: #8a8578;
+  --line: #d9d3c4;
+  --accent: #3b6fd8;
+  --danger: #b3261e;
+}
+
 html,
 body,
 #root {
   height: 100%;
   margin: 0;
   font-family: system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
 }
 
 .app {
@@ -15,22 +36,146 @@ body,
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16px;
   padding: 8px 16px;
-  border-bottom: 1px solid #ddd;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
 }
 
 .brand {
   font-weight: 600;
 }
 
-.app-info {
-  color: #777;
+.folder-path {
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.error-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 16px;
+  color: #fff;
+  background: var(--danger);
+}
+
+.canvas-area {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.loading,
+.folder-screen {
+  max-width: 480px;
+  margin: 15vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.folder-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.canvas-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+.note-card {
+  width: 200px;
+  min-height: 80px;
+  max-height: 240px;
+  overflow: hidden;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 8%);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.note-card.editing {
+  padding: 0;
+  max-height: none;
+}
+
+.note-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.note-title.untitled {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.note-body {
+  color: #555;
+}
+
+.note-editor {
+  display: block;
+  width: 100%;
+  min-height: 160px;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 2px solid var(--accent);
+  border-radius: 4px;
+  font: inherit;
+  resize: vertical;
+  outline: none;
+}
+
+.block-card {
+  min-width: 180px;
+  border: 2px solid;
+  border-radius: 8px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.block-header {
+  padding: 8px 12px;
+  font-weight: 700;
+}
+
+.block-name-input {
+  width: 100%;
+  font: inherit;
+}
+
+.block-add {
+  margin: 6px 12px 8px;
   font-size: 12px;
 }
 
-.canvas-area,
-.canvas {
-  flex: 1;
-  height: 100%;
+.edge-note-block path {
+  stroke: #9a9384;
+  stroke-width: 1.5;
+}
+
+.edge-note-note path {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+
+/* Pontas dos fios ficam invisíveis até a Fase 2 (arrastar o fio para outro bloco). */
+.react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
 }

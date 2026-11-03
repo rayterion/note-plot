@@ -13,15 +13,15 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 ## Fase 1 — MVP
 
-- [ ] Config local (AppData / `~/.config`) com a última pasta
-- [ ] Seletor de pasta na primeira abertura; reabrir a última automaticamente
-- [ ] Aviso se a pasta não existir + escolher outra (sem apagar nada)
-- [ ] Leitura/escrita de notas `.txt` (`<id>-<slug>.txt`, LF na escrita, CRLF/LF na leitura, UTF-8, escrita atômica)
-- [ ] Leitura/escrita de metadados em `.noteplot/`
-- [ ] Canvas com pan e zoom
-- [ ] Notas como cartões: criar, editar, arrastar (posição persistida)
-- [ ] Blocos de categoria: criar, renomear, arrastar
-- [ ] Fio nota → bloco
+- [x] Config local (AppData / `~/.config`) com a última pasta
+- [x] Seletor de pasta na primeira abertura; reabrir a última automaticamente
+- [x] Aviso se a pasta não existir + escolher outra (sem apagar nada)
+- [x] Leitura/escrita de notas `.txt` (`<id>-<slug>.txt`, LF na escrita, CRLF/LF na leitura, UTF-8, escrita atômica)
+- [x] Leitura/escrita de metadados em `.noteplot/`
+- [x] Canvas com pan e zoom
+- [x] Notas como cartões: criar, editar, arrastar (posição persistida)
+- [x] Blocos de categoria: criar, renomear, arrastar
+- [x] Fio nota → bloco
 
 ## Fase 2 — Organização física
 
@@ -30,7 +30,7 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 - [ ] Atração física: notas se agrupam em volta do bloco sem se sobrepor
 - [ ] Fio nota ↔ nota (estilo distinto): criar e remover
 - [ ] Vigiar a pasta (eventos nativos + polling de fallback) e recarregar mudanças externas
-- [ ] Tratar .txt órfão e metadado órfão
+- [x] Tratar .txt órfão e metadado órfão (adiantado na Fase 1)
 
 ## Fase 3 — Busca ao vivo
 

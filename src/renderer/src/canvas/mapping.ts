@@ -1,0 +1,44 @@
+import type { NoteView } from '../../../core/board'
+import type { Block, Link } from '../../../core/model'
+import type { CanvasEdge, CanvasNode } from './types'
+
+export function toCanvas(
+  notes: NoteView[],
+  blocks: Block[],
+  links: Link[]
+): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
+  const blockIds = new Set(blocks.map((b) => b.id))
+  const nodes: CanvasNode[] = [
+    ...blocks.map((b): CanvasNode => ({
+      id: b.id,
+      kind: 'block',
+      position: b.position,
+      name: b.name,
+      color: b.color
+    })),
+    ...notes.map((n): CanvasNode => ({
+      id: n.id,
+      kind: 'note',
+      position: n.position,
+      title: n.title,
+      text: n.text
+    }))
+  ]
+  const edges: CanvasEdge[] = [
+    ...notes
+      .filter((n) => n.categoryId !== null && blockIds.has(n.categoryId))
+      .map((n): CanvasEdge => ({
+        id: `cat-${n.id}`,
+        kind: 'note-block',
+        source: n.categoryId!,
+        target: n.id
+      })),
+    ...links.map((l): CanvasEdge => ({
+      id: `link-${l.id}`,
+      kind: 'note-note',
+      source: l.fromNoteId,
+      target: l.toNoteId
+    }))
+  ]
+  return { nodes, edges }
+}

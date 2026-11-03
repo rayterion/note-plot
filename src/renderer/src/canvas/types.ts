@@ -2,15 +2,12 @@
 
 import type { Id, Point } from '../../../core/model'
 
-export type CanvasNodeKind = 'note' | 'block'
-export type CanvasEdgeKind = 'note-block' | 'note-note'
+export type CanvasNode =
+  | { id: Id; kind: 'note'; position: Point; title: string; text: string }
+  | { id: Id; kind: 'block'; position: Point; name: string; color: string }
 
-export interface CanvasNode {
-  id: Id
-  kind: CanvasNodeKind
-  position: Point
-  label: string
-}
+export type CanvasNodeKind = CanvasNode['kind']
+export type CanvasEdgeKind = 'note-block' | 'note-note'
 
 export interface CanvasEdge {
   id: Id
@@ -19,8 +16,16 @@ export interface CanvasEdge {
   target: Id
 }
 
-export interface CanvasProps {
+export interface CanvasActions {
+  onNodeMoved: (id: Id, kind: CanvasNodeKind, position: Point) => void
+  onNoteTextChange: (id: Id, text: string) => void
+  onBlockRename: (id: Id, name: string) => void
+  onCreateNote: (position: Point) => void
+  onCreateBlock: (position: Point) => void
+  onAddNoteToBlock: (blockId: Id) => void
+}
+
+export interface CanvasProps extends CanvasActions {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
-  onNodeMoved?: (id: Id, position: Point) => void
 }

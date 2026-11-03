@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { appFileName, isAppFileName, normalizeText, slugify, titleFromText } from './text'
+import {
+  appFileName,
+  bodyFromText,
+  isAppFileName,
+  normalizeText,
+  slugify,
+  titleFromText
+} from './text'
 
 describe('normalizeText', () => {
   it('converts CRLF to LF', () => {
@@ -84,5 +91,19 @@ describe('appFileName / isAppFileName', () => {
   it('rejects external file names and other ids', () => {
     expect(isAppFileName(id, 'compras.txt')).toBe(false)
     expect(isAppFileName(id, '01AAAAAAAAAAAAAAAAAAAAAAAA-x.txt')).toBe(false)
+  })
+})
+
+describe('bodyFromText', () => {
+  it('returns what comes after the title line', () => {
+    expect(bodyFromText('\nCompras\nleite\npão')).toBe('leite\npão')
+  })
+
+  it('is empty when there is only a title', () => {
+    expect(bodyFromText('Só título')).toBe('')
+  })
+
+  it('normalizes line endings', () => {
+    expect(bodyFromText('T\r\na\r\nb')).toBe('a\nb')
   })
 })

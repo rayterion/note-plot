@@ -17,6 +17,13 @@ export function titleFromText(text: string): string {
   return line?.trim() ?? ''
 }
 
+/** Texto depois da linha do título. */
+export function bodyFromText(text: string): string {
+  const lines = normalizeText(text).split('\n')
+  const titleIndex = lines.findIndex((l) => l.trim() !== '')
+  return titleIndex === -1 ? '' : lines.slice(titleIndex + 1).join('\n')
+}
+
 /** Slug seguro em Windows e Linux: só [a-z0-9-]. */
 export function slugify(title: string): string {
   const slug = title

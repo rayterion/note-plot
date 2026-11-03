@@ -1,0 +1,242 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { NoteView } from '../../../core/board'
+import type { Block } from '../../../core/model'
+import type { NotePlotApi } from '../../../shared/ipc'
+import { createBoardStore } from './boardStore'
+
+const block: Block = { id: 'B1', name: 'Casa', position: { x: 0, y: 0 }, color: '#f6c344' }
+
+function note(over: Partial<NoteView> = {}): NoteView {
+  return {
+    id: 'N1',
+    fileName: 'N1-oi.txt',
+    position: { x: 0, y: 0 },
+    categoryId: null,
+    tags: [],
+    createdAt: '2026-11-03T00:00:00.000Z',
+    updatedAt: '2026-11-03T00:00:00.000Z',
+    text: 'Oi',
+    title: 'Oi',
+    ...over
+  }
+}
+
+function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
+  const fail = async (): Promise<never> => {
+    throw new Error('não esperado')
+  }
+  return {
+    getAppInfo: async () => ({ name: 'note-plot', version: '1', platform: 'linux' }),
+    getStartup: async () => ({ kind: 'choose', reason: 'first-run' }),
+    pickFolder: async () => null,
+    openFolder: async (folder) => ({
+      ok: true,
+      folder,
+      snapshot: { notes: [note()], blocks: [block], links: [] }
+    }),
+    createNote: fail,
+    updateNoteText: fail,
+    moveNote: fail,
+    createBlock: fail,
+    updateBlock: fail,
+    ...over
+  }
+}
+
+describe('init', () => {
+  it('starts in the loading screen', () => {
+    expect(createBoardStore(fakeApi()).getState().screen).toEqual({ kind: 'loading' })
+  })
+
+  it('shows the folder chooser on first run', async () => {
+    const store = createBoardStore(fakeApi())
+    await store.getState().init()
+    expect(store.getState().screen).toEqual({ kind: 'choose', reason: 'first-run' })
+  })
+
+  it('opens the last folder automatically', async () => {
+    const store = createBoardStore(
+      fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }) })
+    )
+
+    await store.getState().init()
+
+    expect(store.getState().screen).toEqual({ kind: 'board', folder: '/notas' })
+    expect(store.getState().notes).toEqual({ N1: note() })
+    expect(store.getState().blocks).toEqual({ B1: block })
+  })
+
+  it('warns when the last folder is missing', async () => {
+    const store = createBoardStore(
+      fakeApi({
+        getStartup: async () => ({ kind: 'choose', reason: 'missing', missingFolder: 'G:/x' })
+      })
+    )
+
+    await store.getState().init()
+
+    expect(store.getState().screen).toEqual({
+      kind: 'choose',
+      reason: 'missing',
+      missingFolder: 'G:/x'
+    })
+  })
+})
+
+describe('chooseFolder', () => {
+  it('stays on the chooser when the dialog is cancelled', async () => {
+    const store = createBoardStore(fakeApi())
+    await store.getState().init()
+
+    await store.getState().chooseFolder()
+
+    expect(store.getState().screen.kind).toBe('choose')
+  })
+
+  it('opens the picked folder', async () => {
+    const store = createBoardStore(fakeApi({ pickFolder: async () => '/escolhida' }))
+    await store.getState().init()
+
+    await store.getState().chooseFolder()
+
+    expect(store.getState().screen).toEqual({ kind: 'board', folder: '/escolhida' })
+  })
+
+  it('reports a picked folder that vanished', async () => {
+    const store = createBoardStore(
+      fakeApi({
+        pickFolder: async () => '/sumiu',
+        openFolder: async (folder) => ({ ok: false, reason: 'missing', folder })
+      })
+    )
+
+    await store.getState().chooseFolder()
+
+    expect(store.getState().screen).toEqual({
+      kind: 'choose',
+      reason: 'missing',
+      missingFolder: '/sumiu'
+    })
+  })
+})
+
+describe('board actions', () => {
+  async function openStore(over: Partial<NotePlotApi>) {
+    const store = createBoardStore(
+      fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }), ...over })
+    )
+    await store.getState().init()
+    return store
+  }
+
+  it('creates a free note at a position', async () => {
+    const created = note({ id: 'N2', position: { x: 5, y: 5 }, text: '', title: '' })
+    const createNote = vi.fn().mockResolvedValue(created)
+    const store = await openStore({ createNote })
+
+    await store.getState().createNote({ x: 5, y: 5 })
+
+    expect(createNote).toHaveBeenCalledWith({ position: { x: 5, y: 5 } })
+    expect(store.getState().notes.N2).toEqual(created)
+  })
+
+  it('adds a note to a block', async () => {
+    const created = note({ id: 'N2', categoryId: 'B1' })
+    const createNote = vi.fn().mockResolvedValue(created)
+    const store = await openStore({ createNote })
+
+    await store.getState().addNoteToBlock('B1')
+
+    expect(createNote).toHaveBeenCalledWith({ categoryId: 'B1' })
+    expect(store.getState().notes.N2?.categoryId).toBe('B1')
+  })
+
+  it('saves edited text and keeps the server view (new title and file name)', async () => {
+    const saved = note({ text: 'Novo', title: 'Novo', fileName: 'N1-novo.txt' })
+    const updateNoteText = vi.fn().mockResolvedValue(saved)
+    const store = await openStore({ updateNoteText })
+
+    await store.getState().editNoteText('N1', 'Novo')
+
+    expect(updateNoteText).toHaveBeenCalledWith('N1', 'Novo')
+    expect(store.getState().notes.N1).toEqual(saved)
+  })
+
+  it('skips saving when the text did not change', async () => {
+    const updateNoteText = vi.fn()
+    const store = await openStore({ updateNoteText })
+
+    await store.getState().editNoteText('N1', 'Oi')
+
+    expect(updateNoteText).not.toHaveBeenCalled()
+  })
+
+  it('moves a note optimistically before the save finishes', async () => {
+    let finish: (v: NoteView) => void = () => {}
+    const moveNote = vi.fn(() => new Promise<NoteView>((r) => (finish = r)))
+    const store = await openStore({ moveNote })
+
+    const pending = store.getState().moveNote('N1', { x: 9, y: 9 })
+    expect(store.getState().notes.N1?.position).toEqual({ x: 9, y: 9 })
+
+    finish(note({ position: { x: 9, y: 9 } }))
+    await pending
+    expect(moveNote).toHaveBeenCalledWith('N1', { x: 9, y: 9 })
+  })
+
+  it('reverts the move and shows an error when saving fails', async () => {
+    const store = await openStore({ moveNote: vi.fn().mockRejectedValue(new Error('disco cheio')) })
+
+    await store.getState().moveNote('N1', { x: 9, y: 9 })
+
+    expect(store.getState().notes.N1?.position).toEqual({ x: 0, y: 0 })
+    expect(store.getState().error).toMatch(/disco cheio/)
+  })
+
+  it('keeps the edited text visible when saving fails', async () => {
+    const store = await openStore({
+      updateNoteText: vi.fn().mockRejectedValue(new Error('sem permissão'))
+    })
+
+    await store.getState().editNoteText('N1', 'Texto que não pode sumir')
+
+    expect(store.getState().notes.N1?.text).toBe('Texto que não pode sumir')
+    expect(store.getState().error).toMatch(/sem permissão/)
+  })
+
+  it('creates, renames and moves blocks', async () => {
+    const created: Block = { ...block, id: 'B2', name: 'Nova categoria' }
+    const createBlock = vi.fn().mockResolvedValue(created)
+    const updateBlock = vi.fn(async (id: string, patch: Partial<Block>) => ({
+      ...created,
+      ...patch,
+      id
+    }))
+    const store = await openStore({ createBlock, updateBlock })
+
+    await store.getState().createBlock({ x: 1, y: 2 })
+    await store.getState().renameBlock('B2', 'Trabalho')
+    await store.getState().moveBlock('B2', { x: 3, y: 4 })
+
+    expect(createBlock).toHaveBeenCalledWith({ name: 'Nova categoria', position: { x: 1, y: 2 } })
+    expect(store.getState().blocks.B2).toMatchObject({ name: 'Trabalho', position: { x: 3, y: 4 } })
+  })
+
+  it('ignores an empty block name', async () => {
+    const updateBlock = vi.fn()
+    const store = await openStore({ updateBlock })
+
+    await store.getState().renameBlock('B1', '   ')
+
+    expect(updateBlock).not.toHaveBeenCalled()
+  })
+
+  it('clears the error', async () => {
+    const store = await openStore({ moveNote: vi.fn().mockRejectedValue(new Error('x')) })
+    await store.getState().moveNote('N1', { x: 1, y: 1 })
+
+    store.getState().dismissError()
+
+    expect(store.getState().error).toBeNull()
+  })
+})
