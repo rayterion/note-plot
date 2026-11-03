@@ -1,8 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IPC_CHANNELS, createApi, registerHandlers, type IpcHandlers } from './ipc'
 
+const unused = async (): Promise<never> => {
+  throw new Error('não usado neste teste')
+}
+
 const handlers: IpcHandlers = {
-  getAppInfo: async () => ({ name: 'note-plot', version: '0.0.0-test', platform: 'linux' })
+  getAppInfo: async () => ({ name: 'note-plot', version: '0.0.0-test', platform: 'linux' }),
+  getStartup: unused,
+  pickFolder: unused,
+  openFolder: unused,
+  createNote: unused,
+  updateNoteText: unused,
+  moveNote: unused,
+  createBlock: unused,
+  updateBlock: unused
 }
 
 describe('createApi', () => {
@@ -18,6 +30,15 @@ describe('createApi', () => {
     await api.getAppInfo()
 
     expect(invoke).toHaveBeenCalledWith('getAppInfo')
+  })
+
+  it('forwards every argument in order', async () => {
+    const invoke = vi.fn().mockResolvedValue(undefined)
+    const api = createApi(invoke)
+
+    await api.moveNote('n1', { x: 1, y: 2 })
+
+    expect(invoke).toHaveBeenCalledWith('moveNote', 'n1', { x: 1, y: 2 })
   })
 
   it('resolves with what invoke returns', async () => {
@@ -59,6 +80,17 @@ describe('registerHandlers', () => {
     const incomplete = {} as IpcHandlers
 
     expect(() => registerHandlers(vi.fn(), incomplete)).toThrow(/getAppInfo/)
+  })
+
+  it('passes arguments through to the handler', async () => {
+    const register = vi.fn()
+    const moveNote = vi.fn().mockResolvedValue('ok')
+
+    registerHandlers(register, { ...handlers, moveNote })
+    const listener = register.mock.calls.find(([c]) => c === 'moveNote')![1]
+    await listener({}, 'n1', { x: 3, y: 4 })
+
+    expect(moveNote).toHaveBeenCalledWith('n1', { x: 3, y: 4 })
   })
 })
 

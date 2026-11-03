@@ -1,17 +1,46 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
-import { registerHandlers, type IpcHandlers } from '../shared/ipc'
+import { createBoard } from '../core/board'
+import { createUlid } from '../core/ulid'
+import { registerHandlers } from '../shared/ipc'
+import { fsMetadata } from './adapters/FsEntityRepository'
+import { FsNoteRepository } from './adapters/FsNoteRepository'
+import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
+import { folderExists } from './adapters/folderExists'
+import { createSession } from './session'
 
-const handlers: IpcHandlers = {
-  getAppInfo: async () => ({
-    name: app.getName(),
-    version: app.getVersion(),
-    platform: process.platform
-  })
-}
+let mainWindow: BrowserWindow | null = null
+
+const newId = createUlid()
+
+const session = createSession({
+  // userData: %APPDATA%/note-plot no Windows, ~/.config/note-plot no Linux.
+  config: new JsonLocalConfigStore(join(app.getPath('userData'), 'config.json')),
+  folderExists,
+  async pickFolder() {
+    const options: Electron.OpenDialogOptions = {
+      title: 'Escolha a pasta de notas',
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const result = mainWindow
+      ? await dialog.showOpenDialog(mainWindow, options)
+      : await dialog.showOpenDialog(options)
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  },
+  openBoard: (folder) =>
+    createBoard({
+      notes: new FsNoteRepository(folder),
+      meta: fsMetadata(folder, (file, reason) =>
+        console.warn(`Metadado ignorado: ${file}`, reason)
+      ),
+      newId,
+      now: () => new Date()
+    }),
+  appInfo: () => ({ name: app.getName(), version: app.getVersion(), platform: process.platform })
+})
 
 function createWindow(): void {
-  const win = new BrowserWindow({
+  mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
     title: 'Note Plot',
@@ -24,17 +53,18 @@ function createWindow(): void {
     }
   })
 
-  win.once('ready-to-show', () => win.show())
+  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.on('closed', () => (mainWindow = null))
 
   if (process.env['ELECTRON_RENDERER_URL']) {
-    void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+    void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
-    void win.loadFile(join(__dirname, '../renderer/index.html'))
+    void mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
   }
 }
 
 void app.whenReady().then(() => {
-  registerHandlers((channel, listener) => ipcMain.handle(channel, listener), handlers)
+  registerHandlers((channel, listener) => ipcMain.handle(channel, listener), session)
   createWindow()
 
   app.on('activate', () => {

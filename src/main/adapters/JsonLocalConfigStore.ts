@@ -1,0 +1,29 @@
+import { readFile } from 'node:fs/promises'
+import type { LocalConfig } from '../../core/model'
+import type { LocalConfigStore } from '../../core/ports'
+import { writeFileAtomic } from './atomicWrite'
+
+/** Config local da máquina. O caminho vem de fora (userData do Electron). */
+export class JsonLocalConfigStore implements LocalConfigStore {
+  constructor(private readonly file: string) {}
+
+  async load(): Promise<LocalConfig> {
+    let raw: Record<string, unknown> = {}
+    try {
+      const parsed: unknown = JSON.parse(await readFile(this.file, 'utf8'))
+      if (typeof parsed === 'object' && parsed !== null) raw = parsed as Record<string, unknown>
+    } catch {
+      // Sem config ou config corrompida: começa do zero.
+    }
+    return {
+      lastFolder: typeof raw.lastFolder === 'string' ? raw.lastFolder : null,
+      recentFolders: Array.isArray(raw.recentFolders)
+        ? raw.recentFolders.filter((f): f is string => typeof f === 'string')
+        : []
+    }
+  }
+
+  async save(config: LocalConfig): Promise<void> {
+    await writeFileAtomic(this.file, JSON.stringify(config, null, 2) + '\n')
+  }
+}
