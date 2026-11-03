@@ -752,7 +752,7 @@ body.resizing {
 
 .text-editor-host .cm-editor {
   height: 100%;
-  font-size: 14px;
+  font-size: var(--editor-font-size, 14px);
 }
 
 .text-editor-host .cm-editor.cm-focused {
@@ -766,7 +766,7 @@ body.resizing {
 
 .text-editor.mono .cm-scroller {
   font-family: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
-  font-size: 13px;
+  font-size: calc(var(--editor-font-size, 14px) - 1px);
 }
 
 .text-editor-host .cm-content {
@@ -779,7 +779,7 @@ body.resizing {
   background: var(--paper);
   color: #a09a8c;
   font-family: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
-  font-size: 12px;
+  font-size: calc(var(--editor-font-size, 14px) - 2px);
 }
 
 .text-editor-host .cm-lineNumbers .cm-gutterElement {
@@ -789,6 +789,24 @@ body.resizing {
 .text-editor-host .cm-activeLineGutter {
   background: #ece6d6;
   color: var(--ink);
+}
+
+.text-editor-font {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.text-editor-font button {
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.text-editor-font .text-editor-font-size {
+  min-width: 4.5em;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
 }
 
 .text-editor-bar {

@@ -22,6 +22,10 @@ export const SHORTCUTS: Shortcut[] = [
   },
   { keys: 'Ctrl+S', description: 'Salvar agora (o painel também salva sozinho)' },
   { keys: 'Ctrl+F no painel', description: 'Localizar e substituir no texto' },
+  {
+    keys: 'Ctrl+= / Ctrl+- no painel',
+    description: 'Aumentar ou diminuir a fonte do editor (Ctrl+0 volta ao padrão)'
+  },
   { keys: 'Esc', description: 'Fechar o painel (fora do texto)', action: 'closePanel' },
   { keys: 'Ctrl+B', description: 'Novo bloco de categoria', action: 'newBlock' },
   { keys: 'Ctrl+0', description: 'Enquadrar todas as notas', action: 'fitView' },

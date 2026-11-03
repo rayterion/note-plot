@@ -14,21 +14,14 @@ import {
 } from '@codemirror/view'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { EditorProps } from './SidePanel'
-
-const PREFS_KEY = 'note-plot:editor'
-
-interface Prefs {
-  wrap: boolean
-  mono: boolean
-}
-
-function loadPrefs(): Prefs {
-  try {
-    return { wrap: true, mono: false, ...JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') }
-  } catch {
-    return { wrap: true, mono: false }
-  }
-}
+import {
+  FONT_MAX,
+  FONT_MIN,
+  loadPrefs,
+  savePrefs,
+  stepFontSize,
+  type EditorPrefs
+} from './editorPrefs'
 
 export function TextEditor({
   value,
@@ -43,11 +36,24 @@ export function TextEditor({
   const wrapping = useRef(new Compartment())
   const [prefs, setPrefs] = useState(loadPrefs)
 
+  function changeFont(delta: -1 | 0 | 1) {
+    setPrefs((p) => {
+      const next = { ...p, fontSize: stepFontSize(p.fontSize, delta) }
+      savePrefs(next)
+      return next
+    })
+  }
+
   // Últimas versões das props, lidas pelos handlers do CodeMirror (criado uma vez só).
-  const latest = useRef({ value, onChange, onSave, autoFocus, readOnly })
+  const latest = useRef({ value, onChange, onSave, autoFocus, readOnly, changeFont })
   useLayoutEffect(() => {
-    latest.current = { value, onChange, onSave, autoFocus, readOnly }
+    latest.current = { value, onChange, onSave, autoFocus, readOnly, changeFont }
   })
+
+  // As linhas mudam de altura com a fonte: o CodeMirror mede de novo.
+  useEffect(() => {
+    view.current?.requestMeasure()
+  }, [prefs.fontSize])
 
   useEffect(() => {
     const editor = new EditorView({
@@ -73,6 +79,15 @@ export function TextEditor({
                 return true
               }
             },
+            // Tamanho da fonte (só do editor; guardado nesta máquina). Ctrl+0 volta ao padrão.
+            ...(['Mod-=', 'Mod-+', 'Mod--', 'Mod-0'] as const).map((key) => ({
+              key,
+              preventDefault: true,
+              run: () => {
+                latest.current.changeFont(key === 'Mod--' ? -1 : key === 'Mod-0' ? 0 : 1)
+                return true
+              }
+            })),
             ...defaultKeymap,
             ...historyKeymap,
             ...searchKeymap,
@@ -103,14 +118,10 @@ export function TextEditor({
     editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: next } })
   }, [revision])
 
-  function toggle(key: keyof Prefs) {
-    const next = { ...prefs, [key]: !prefs[key] }
+  function toggle(key: 'wrap' | 'mono') {
+    const next: EditorPrefs = { ...prefs, [key]: !prefs[key] }
     setPrefs(next)
-    try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify(next))
-    } catch {
-      // Preferência é só conveniência; sem armazenamento, vale para esta sessão.
-    }
+    savePrefs(next)
     if (key === 'wrap') {
       view.current?.dispatch({
         effects: wrapping.current.reconfigure(next.wrap ? EditorView.lineWrapping : [])
@@ -119,7 +130,10 @@ export function TextEditor({
   }
 
   return (
-    <div className={prefs.mono ? 'text-editor mono' : 'text-editor'}>
+    <div
+      className={prefs.mono ? 'text-editor mono' : 'text-editor'}
+      style={{ '--editor-font-size': `${prefs.fontSize}px` } as React.CSSProperties}
+    >
       <div className="text-editor-host" ref={host} data-testid="text-editor" />
       {!readOnly && (
         <div className="text-editor-bar">
@@ -131,6 +145,35 @@ export function TextEditor({
             <input type="checkbox" checked={prefs.mono} onChange={() => toggle('mono')} /> Fonte
             monoespaçada
           </label>
+          <span className="text-editor-font">
+            <button
+              type="button"
+              aria-label="Diminuir a fonte"
+              title="Diminuir a fonte (Ctrl+-)"
+              disabled={prefs.fontSize <= FONT_MIN}
+              onClick={() => changeFont(-1)}
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              className="text-editor-font-size"
+              data-testid="editor-font-size"
+              title="Voltar ao tamanho padrão (Ctrl+0)"
+              onClick={() => changeFont(0)}
+            >
+              {prefs.fontSize} px
+            </button>
+            <button
+              type="button"
+              aria-label="Aumentar a fonte"
+              title="Aumentar a fonte (Ctrl+=)"
+              disabled={prefs.fontSize >= FONT_MAX}
+              onClick={() => changeFont(1)}
+            >
+              A+
+            </button>
+          </span>
           <span className="text-editor-hint">Ctrl+F localizar · Ctrl+S salvar</span>
         </div>
       )}

@@ -232,3 +232,50 @@ test('selecionar um trecho não marca outras ocorrências iguais', async () => {
 
   await expect(win.locator('.cm-selectionMatch')).toHaveCount(0)
 })
+
+test('tamanho da fonte do editor: Ctrl+= / Ctrl+- e botões, sem zoom da janela, guardado na máquina', async () => {
+  const cfg = await tempDir('cfg-font')
+  await launched.app.close()
+  launched = await launch(cfg)
+  await pickFolder(launched, folder)
+  win = launched.win
+
+  await openNoteInPanel(win, 'NCURTA')
+  const size = win.getByTestId('editor-font-size')
+  const fontPx = () =>
+    win
+      .locator('[data-testid="side-panel"] .cm-editor')
+      .evaluate((el) => getComputedStyle(el).fontSize)
+  const zoom = () =>
+    launched.app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor()
+    )
+  await expect(size).toHaveText('14 px')
+
+  await panelEditor(win).click()
+  await win.keyboard.press('Control+Equal')
+  await win.keyboard.press('Control+Equal')
+  await expect(size).toHaveText('16 px')
+  expect(await fontPx()).toBe('16px')
+  await win.keyboard.press('Control+Minus')
+  await expect(size).toHaveText('15 px')
+  // Só o editor muda: a janela inteira não dá zoom (o menu padrão do Electron faria isso).
+  expect(await zoom()).toBe(1)
+
+  await win.getByRole('button', { name: 'Aumentar a fonte' }).click()
+  await expect(size).toHaveText('16 px')
+  // O texto não muda com os atalhos.
+  await expect(panelEditor(win)).toHaveText('comprar pão')
+
+  // Reabrir o app nesta máquina mantém o tamanho.
+  await launched.app.close()
+  launched = await launch(cfg)
+  win = launched.win
+  await win.getByTestId('canvas').waitFor()
+  await openNoteInPanel(win, 'NCURTA')
+  await expect(win.getByTestId('editor-font-size')).toHaveText('16 px')
+
+  await panelEditor(win).click()
+  await win.keyboard.press('Control+0')
+  await expect(win.getByTestId('editor-font-size')).toHaveText('14 px')
+})

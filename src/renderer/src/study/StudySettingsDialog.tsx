@@ -150,7 +150,9 @@ export function StudySettingsDialog({
 
         <fieldset className="settings-limits">
           <legend>Limites diários (opcionais)</legend>
-          <small>Sem limite (padrão), a fila mostra tudo o que venceu e todos os cards novos.</small>
+          <small>
+            Sem limite (padrão), a fila mostra tudo o que venceu e todos os cards novos.
+          </small>
           <div className="settings-limit">
             <input
               id={`${id}-limit-new`}

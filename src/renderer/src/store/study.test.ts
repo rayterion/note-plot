@@ -278,7 +278,19 @@ describe('study settings screen (store)', () => {
     const setStudySettings = vi.fn(async (patch: object) => ({
       settings: { ...defaults, ...patch },
       board: {
-        notes: [summary({ id: 'N1', space: 'study', study: { status: 'due', phase: 'review', due: '2026-11-03T12:00:00.000Z', overdueDays: 0, changed: false } })],
+        notes: [
+          summary({
+            id: 'N1',
+            space: 'study',
+            study: {
+              status: 'due',
+              phase: 'review',
+              due: '2026-11-03T12:00:00.000Z',
+              overdueDays: 0,
+              changed: false
+            }
+          })
+        ],
         blocks: [],
         links: []
       }

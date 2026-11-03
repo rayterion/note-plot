@@ -28,8 +28,7 @@ interface Ctx {
 const itemsLabel = (n: number) => (n === 1 ? '1 item' : `${n} itens`)
 
 export function createTrashSlice({ api, set, get, setSnapshot, attempt }: Ctx): TrashSlice {
-  const toast = (message: string) =>
-    set({ toast: { message, seq: (get().toast?.seq ?? 0) + 1 } })
+  const toast = (message: string) => set({ toast: { message, seq: (get().toast?.seq ?? 0) + 1 } })
 
   return {
     trash: null,

@@ -35,9 +35,9 @@ describe('readSettingsForm', () => {
 
   it('turns the form into settings (percent → fraction, unchecked limit → no limit)', () => {
     expect(readSettingsForm(form)).toEqual({ ok: true, settings: defaults })
-    expect(
-      readSettingsForm({ ...form, retention: '85', limitNew: true, newPerDay: '20' })
-    ).toEqual({ ok: true, settings: { ...defaults, retention: 0.85, newPerDay: 20 } })
+    expect(readSettingsForm({ ...form, retention: '85', limitNew: true, newPerDay: '20' })).toEqual(
+      { ok: true, settings: { ...defaults, retention: 0.85, newPerDay: 20 } }
+    )
   })
 
   it('accepts a comma as decimal separator in the retention', () => {
@@ -55,9 +55,11 @@ describe('readSettingsForm', () => {
 
   it('refuses a checked limit that is empty, negative or fractional', () => {
     for (const value of ['', '-1', '2.5', 'x']) {
-      expect(readSettingsForm({ ...form, limitReviews: true, reviewsPerDay: value })).toMatchObject({
-        ok: false
-      })
+      expect(readSettingsForm({ ...form, limitReviews: true, reviewsPerDay: value })).toMatchObject(
+        {
+          ok: false
+        }
+      )
     }
   })
 

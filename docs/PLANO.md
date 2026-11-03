@@ -139,7 +139,7 @@ Testes:
 
 ## Ideias futuras (fora do plano)
 
-- **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina
+- **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina. _Editor feito_ (Ctrl+= / Ctrl+- / Ctrl+0 no texto e botões A−/A+, 10–28 px, localStorage). Falta o canvas: o tamanho do cartão entra nas regras de não sobrepor (`NOTE_FOOTPRINT`), então precisa de decisão antes.
 - **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar
 
 - Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar

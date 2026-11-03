@@ -1151,7 +1151,10 @@ describe('trash screen (list, restore later, empty)', () => {
       'leite'
     )
 
-    expect((await board.listTrash())[0]).toMatchObject({ title: 'lista de compras', space: 'notes' })
+    expect((await board.listTrash())[0]).toMatchObject({
+      title: 'lista de compras',
+      space: 'notes'
+    })
   })
 
   it('restoring from the list days later works like undo', async () => {
