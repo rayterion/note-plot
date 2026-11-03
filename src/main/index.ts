@@ -1,12 +1,16 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { autoUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
 import { createSemanticIndex } from '../core/semantic'
 import { createStudy } from '../core/studyService'
 import { createUlid } from '../core/ulid'
+import { createUpdates, updateMode, type UpdateMode } from '../core/update'
 import { eventChannel, registerHandlers } from '../shared/ipc'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
+import { ElectronUpdater, updateConfigYml } from './adapters/ElectronUpdater'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { JsonLocalConfigStore, ensureInstallId } from './adapters/JsonLocalConfigStore'
@@ -41,6 +45,45 @@ const embedder = new TransformersEmbedder({
   profile,
   allowRemote: true
 })
+
+// Atualização automática: só no app instalado no Windows (ou contra um servidor de teste, fora dele).
+// Lê as releases públicas de rayterion/note-plot-releases (app-update.yml gerado pelo electron-builder).
+const updateSetup = updateMode({
+  isPackaged: app.isPackaged,
+  platform: process.platform,
+  env: process.env
+})
+/** Uma busca ao abrir (sem atrasar a janela) e depois a cada 6 h, longe do limite da API do GitHub. */
+const FIRST_UPDATE_CHECK_MS = updateSetup.kind === 'test' ? 0 : 10_000
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
+
+function electronUpdaterFor(mode: Exclude<UpdateMode, { kind: 'off' }>): AppUpdater {
+  if (mode.kind === 'release') return autoUpdater
+  const configPath = join(app.getPath('userData'), 'test-app-update.yml')
+  writeFileSync(configPath, updateConfigYml(mode.url))
+  const updater = new NsisUpdater()
+  updater.updateConfigPath = configPath
+  updater.forceDevUpdateConfig = true
+  return updater
+}
+
+const updates =
+  updateSetup.kind === 'off'
+    ? undefined
+    : createUpdates({
+        updater: new ElectronUpdater(electronUpdaterFor(updateSetup)),
+        onStatus: (status) => mainWindow?.webContents.send(eventChannel('updateStatus'), status)
+      })
+let updateTimers: NodeJS.Timeout[] = []
+
+function scheduleUpdateChecks(): void {
+  if (!updates || updateTimers.length > 0) return
+  const check = () => void updates.check()
+  updateTimers = [
+    setTimeout(check, FIRST_UPDATE_CHECK_MS),
+    setInterval(check, UPDATE_CHECK_EVERY_MS)
+  ]
+}
 
 const session = createSession({
   // userData: %APPDATA%/note-plot no Windows, ~/.config/note-plot no Linux.
@@ -93,7 +136,8 @@ const session = createSession({
       newId,
       now,
       installId
-    })
+    }),
+  updates
 })
 
 function createWindow(): void {
@@ -110,7 +154,10 @@ function createWindow(): void {
     }
   })
 
-  mainWindow.once('ready-to-show', () => mainWindow?.show())
+  mainWindow.once('ready-to-show', () => {
+    mainWindow?.show()
+    scheduleUpdateChecks()
+  })
   mainWindow.on('closed', () => (mainWindow = null))
 
   if (process.env['ELECTRON_RENDERER_URL']) {
@@ -131,6 +178,8 @@ void app.whenReady().then(async () => {
 })
 
 app.on('will-quit', () => {
+  updateTimers.forEach(clearTimeout)
+  updates?.dispose()
   session.dispose()
   void embedder.dispose()
 })
