@@ -2,7 +2,9 @@
 
 import type { BoardSnapshot, NoteBoard } from '../core/board'
 import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
+import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
+import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { decideStartup, rememberFolder } from '../core/startup'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
 
@@ -19,7 +21,12 @@ export interface SessionDeps {
   /** Um índice novo por pasta aberta. */
   createSearch: () => Search
   now: () => Date
+  /** Índice de significado da pasta; ausente = busca semântica desligada. */
+  createSemantic?: (folder: string, onStatus: (status: SemanticStatus) => void) => SemanticIndex
+  notifySemantic?: (status: SemanticStatus) => void
 }
+
+const MIN_SEMANTIC_CHARS = 3
 
 export interface Session extends IpcHandlers {
   dispose(): void
@@ -28,6 +35,8 @@ export interface Session extends IpcHandlers {
 export function createSession(deps: SessionDeps): Session {
   let board: NoteBoard | null = null
   let search: Search | null = null
+  let semantic: SemanticIndex | null = null
+  let semanticStatus: SemanticStatus = { state: 'idle' }
   let stopWatching: Unsubscribe | null = null
   let reloadQueued = false
 
@@ -44,10 +53,30 @@ export function createSession(deps: SessionDeps): Session {
     return board
   }
 
+  function syncSemantic(target: NoteBoard): void {
+    if (semantic && board === target) void semantic.sync(target.snapshot().notes)
+  }
+
   const onBoard =
     <A extends unknown[], R>(fn: (b: NoteBoard, ...args: A) => Promise<R>) =>
     (...args: A): Promise<R> =>
-      exclusive(() => fn(current(), ...args))
+      exclusive(async () => {
+        const b = current()
+        const result = await fn(b, ...args)
+        syncSemantic(b)
+        return result
+      })
+
+  async function semanticHits(query: string): Promise<SemanticHit[]> {
+    const text = parseQuery(query, deps.now()).text
+    if (!semantic || text.length < MIN_SEMANTIC_CHARS) return []
+    try {
+      return await semantic.search(text)
+    } catch (error) {
+      deps.onError?.(error)
+      return []
+    }
+  }
 
   function scheduleReload(target: NoteBoard): void {
     if (reloadQueued) return
@@ -56,7 +85,10 @@ export function createSession(deps: SessionDeps): Session {
       reloadQueued = false
       if (board !== target) return
       const { changed, snapshot } = await target.reload()
-      if (changed && board === target) deps.notify(snapshot)
+      if (changed && board === target) {
+        deps.notify(snapshot)
+        syncSemantic(target)
+      }
     }).catch((error) => deps.onError?.(error))
   }
 
@@ -75,6 +107,13 @@ export function createSession(deps: SessionDeps): Session {
         stopWatching?.()
         board = next
         search = deps.createSearch()
+        const index = deps.createSemantic?.(folder, (status) => {
+          if (semantic !== index) return
+          semanticStatus = status
+          deps.notifySemantic?.(status)
+        })
+        semantic = index ?? null
+        syncSemantic(next)
         stopWatching = deps.watcher.watch(folder, () => scheduleReload(next))
         await deps.config.save(rememberFolder(await deps.config.load(), folder))
         return { ok: true, folder, snapshot } as const
@@ -90,12 +129,17 @@ export function createSession(deps: SessionDeps): Session {
     createLink: onBoard((b, from, to) => b.createLink(from, to)),
     removeLink: onBoard((b, id) => b.removeLink(id)),
 
-    search: (query) =>
-      exclusive(async () =>
+    async search(query) {
+      // O vetor da consulta é calculado fora da fila: não espera gravações nem as atrasa.
+      const hits = await semanticHits(query)
+      return exclusive(async () =>
         board && search
-          ? search.query(query, board.snapshot(), deps.now())
+          ? search.query(query, board.snapshot(), deps.now(), hits)
           : { results: [], warnings: [] }
-      ),
+      )
+    },
+
+    getSemanticStatus: async () => semanticStatus,
 
     dispose() {
       stopWatching?.()

@@ -11,6 +11,7 @@ import type {
 } from '../core/board'
 import type { Block, Id, Link, Point } from '../core/model'
 import type { SearchResponse } from '../core/search'
+import type { SemanticStatus } from '../core/semantic'
 import type { StartupState } from '../core/startup'
 
 export interface AppInfo {
@@ -38,6 +39,7 @@ export interface IpcHandlers {
   createLink: (fromNoteId: Id, toNoteId: Id) => Promise<Link>
   removeLink: (id: Id) => Promise<void>
   search: (query: string) => Promise<SearchResponse>
+  getSemanticStatus: () => Promise<SemanticStatus>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -56,7 +58,8 @@ export const IPC_CHANNELS = [
   'moveBlock',
   'createLink',
   'removeLink',
-  'search'
+  'search',
+  'getSemanticStatus'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.
@@ -67,6 +70,8 @@ const _allChannelsListed: [MissingChannels] extends [never] ? true : MissingChan
 export interface IpcEvents {
   /** A pasta mudou por fora (outro sistema, editor externo). */
   boardChanged: BoardSnapshot
+  /** Progresso do modelo/índice de significado. */
+  semanticStatus: SemanticStatus
 }
 
 export type IpcEvent = keyof IpcEvents

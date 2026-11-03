@@ -19,7 +19,10 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   )
 
   const highlight = useMemo(
-    () => (state.search.results ? new Set(state.search.results.map((r) => r.noteId)) : null),
+    () =>
+      state.search.results
+        ? new Map(state.search.results.map((r) => [r.noteId, r.match] as const))
+        : null,
     [state.search.results]
   )
 
@@ -35,6 +38,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               query={state.search.query}
               results={state.search.results}
               warnings={state.search.warnings}
+              semantic={state.semantic}
               onQueryChange={state.setSearchQuery}
               onPick={state.focusNote}
               onClear={state.clearSearch}

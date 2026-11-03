@@ -26,7 +26,8 @@ const handlers: IpcHandlers = {
   moveBlock: unused,
   createLink: unused,
   removeLink: unused,
-  search: unused
+  search: unused,
+  getSemanticStatus: unused
 }
 
 describe('createApi', () => {

@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard, type BoardSnapshot } from '../core/board'
 import { createSearch } from '../core/search'
+import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { NaiveTextIndex } from '../core/testing/memory'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
@@ -326,6 +327,123 @@ describe('createSession (search)', () => {
     await session.openFolder('/b')
 
     expect((await session.search('pasta')).results).toEqual([])
+  })
+})
+
+describe('createSession (semantic)', () => {
+  class FakeSemantic implements SemanticIndex {
+    synced: string[][] = []
+    queries: string[] = []
+    hits: SemanticHit[] = []
+    fail = false
+    async sync(notes: { id: string }[]) {
+      this.synced.push(notes.map((n) => n.id))
+    }
+    async search(text: string) {
+      this.queries.push(text)
+      if (this.fail) throw new Error('modelo travou')
+      return this.hits
+    }
+  }
+
+  let semantics: { folder: string; index: FakeSemantic; emit: (s: SemanticStatus) => void }[]
+  let statuses: SemanticStatus[]
+
+  function deps(): SessionDeps {
+    semantics = []
+    statuses = []
+    return {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher: new FakeWatcher(),
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      createSemantic: (folder, onStatus) => {
+        const index = new FakeSemantic()
+        semantics.push({ folder, index, emit: onStatus })
+        return index
+      },
+      notifySemantic: (s) => statuses.push(s)
+    }
+  }
+
+  it('indexes the folder when it opens and after each change', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'Oi' })
+
+    await vi.waitFor(() => expect(semantics[0]!.index.synced).toEqual([[], [note.id]]))
+  })
+
+  it('adds notes found by meaning to the results', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const lamp = await session.createNote({ position: { x: 0, y: 0 }, text: 'Trocar lâmpada' })
+    semantics[0]!.index.hits = [{ id: lamp.id, score: 0.9 }]
+
+    const { results } = await session.search('eletricidade')
+
+    expect(semantics[0]!.index.queries).toEqual(['eletricidade'])
+    expect(results).toEqual([expect.objectContaining({ noteId: lamp.id, match: 'semantic' })])
+  })
+
+  it('sends only the free text to the semantic index', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+
+    await session.search('cat:casa eletricidade tag:x')
+
+    expect(semantics[0]!.index.queries).toEqual(['eletricidade'])
+  })
+
+  it('skips the semantic index for very short text', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+
+    await session.search('el')
+
+    expect(semantics[0]!.index.queries).toEqual([])
+  })
+
+  it('still returns text results if the semantic search fails', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    await session.createNote({ position: { x: 0, y: 0 }, text: 'Conta de luz' })
+    semantics[0]!.index.fail = true
+
+    const { results } = await session.search('conta')
+
+    expect(results).toHaveLength(1)
+  })
+
+  it('forwards status of the current folder only, and remembers the last one', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/a')
+    await session.openFolder('/b')
+
+    semantics[0]!.emit({ state: 'ready', count: 1 })
+    semantics[1]!.emit({ state: 'indexing', done: 1, total: 2 })
+
+    expect(statuses).toEqual([{ state: 'indexing', done: 1, total: 2 }])
+    await expect(session.getSemanticStatus()).resolves.toEqual({
+      state: 'indexing',
+      done: 1,
+      total: 2
+    })
+  })
+
+  it('reports idle before any folder is open', async () => {
+    await expect(createSession(deps()).getSemanticStatus()).resolves.toEqual({ state: 'idle' })
   })
 })
 

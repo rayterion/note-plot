@@ -2,19 +2,34 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
+import { createSemanticIndex } from '../core/semantic'
 import { createUlid } from '../core/ulid'
 import { eventChannel, registerHandlers } from '../shared/ipc'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
+import { JsonEmbeddingStore, embeddingFileFor } from './adapters/JsonEmbeddingStore'
 import { MiniSearchIndex } from './adapters/MiniSearchIndex'
+import { MULTILINGUAL_E5_SMALL } from './adapters/models'
+import { TransformersEmbedder } from './adapters/TransformersEmbedder'
+import embedWorkerPath from './adapters/embedWorker?modulePath'
 import { folderExists } from './adapters/folderExists'
 import { createSession } from './session'
 
 let mainWindow: BrowserWindow | null = null
 
 const newId = createUlid()
+
+// Um só modelo carregado para todas as pastas. Baixado na primeira vez para a pasta local do app.
+// NOTE_PLOT_MODELS_DIR permite apontar para modelos já baixados (instalação offline, testes).
+const profile = MULTILINGUAL_E5_SMALL
+const embedder = new TransformersEmbedder({
+  workerPath: embedWorkerPath,
+  modelsDir: process.env['NOTE_PLOT_MODELS_DIR'] ?? join(app.getPath('userData'), 'models'),
+  profile,
+  allowRemote: true
+})
 
 const session = createSession({
   // userData: %APPDATA%/note-plot no Windows, ~/.config/note-plot no Linux.
@@ -44,7 +59,21 @@ const session = createSession({
   notify: (snapshot) => mainWindow?.webContents.send(eventChannel('boardChanged'), snapshot),
   onError: (error) => console.warn('Falha ao reler a pasta:', error),
   createSearch: () => createSearch(new MiniSearchIndex()),
-  now: () => new Date()
+  now: () => new Date(),
+  // NOTE_PLOT_SEMANTIC=off desliga a busca por significado (máquinas fracas, testes).
+  createSemantic:
+    process.env['NOTE_PLOT_SEMANTIC'] === 'off'
+      ? undefined
+      : (folder, onStatus) =>
+          createSemanticIndex({
+            embedder,
+            store: new JsonEmbeddingStore(embeddingFileFor(app.getPath('userData'), folder)),
+            onStatus,
+            minScore: profile.minScore,
+            margin: profile.margin,
+            limit: profile.limit
+          }),
+  notifySemantic: (status) => mainWindow?.webContents.send(eventChannel('semanticStatus'), status)
 })
 
 function createWindow(): void {
@@ -80,7 +109,10 @@ void app.whenReady().then(() => {
   })
 })
 
-app.on('will-quit', () => session.dispose())
+app.on('will-quit', () => {
+  session.dispose()
+  void embedder.dispose()
+})
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

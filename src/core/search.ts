@@ -5,6 +5,7 @@ import { fold, type Range } from './fold'
 import type { Block, Id } from './model'
 import type { TextIndex } from './ports'
 import { parseQuery, type QueryFilters } from './query'
+import type { SemanticHit } from './semantic'
 import { highlightRanges, makeSnippet } from './snippet'
 
 export interface SearchResult {
@@ -15,6 +16,8 @@ export interface SearchResult {
   snippetHighlights: Range[]
   categoryName: string | null
   score: number
+  /** Achada pelo texto ou só pelo significado. */
+  match: 'text' | 'semantic'
 }
 
 export interface SearchResponse {
@@ -23,7 +26,7 @@ export interface SearchResponse {
 }
 
 export interface Search {
-  query(input: string, snapshot: BoardSnapshot, now: Date): SearchResponse
+  query(input: string, snapshot: BoardSnapshot, now: Date, semantic?: SemanticHit[]): SearchResponse
 }
 
 const NO_CATEGORY = 'nenhuma'
@@ -107,24 +110,42 @@ export function createSearch(index: TextIndex): Search {
   }
 
   return {
-    query(input, snapshot, now) {
+    query(input, snapshot, now, semantic = []) {
       const parsed = parseQuery(input, now)
       if (parsed.isEmpty) return { results: [], warnings: parsed.warnings }
       sync(snapshot.notes)
       const ctx = contextOf(snapshot)
 
-      const candidates: { note: NoteView; score: number; terms: string[] }[] = parsed.text
+      type Candidate = {
+        note: NoteView
+        score: number
+        terms: string[]
+        match: 'text' | 'semantic'
+      }
+      const candidates: Candidate[] = parsed.text
         ? index.search(parsed.text).flatMap((h) => {
             const note = ctx.notes.get(h.id)
-            return note ? [{ note, score: h.score, terms: h.terms }] : []
+            return note ? [{ note, score: h.score, terms: h.terms, match: 'text' as const }] : []
           })
         : [...ctx.notes.values()]
             .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-            .map((note) => ({ note, score: 0, terms: [] }))
+            .map((note) => ({ note, score: 0, terms: [], match: 'text' as const }))
+
+      // Notas parecidas pelo significado entram depois das que o texto achou.
+      if (parsed.text) {
+        const found = new Set(candidates.map((c) => c.note.id))
+        for (const h of semantic) {
+          const note = ctx.notes.get(h.id)
+          if (note && !found.has(h.id)) {
+            candidates.push({ note, score: h.score, terms: [], match: 'semantic' })
+            found.add(h.id)
+          }
+        }
+      }
 
       const results = candidates
         .filter(({ note }) => matchesFilters(note, parsed.filters, ctx))
-        .map(({ note, score, terms }): SearchResult => {
+        .map(({ note, score, terms, match }): SearchResult => {
           const snippet = makeSnippet(note.text, terms)
           return {
             noteId: note.id,
@@ -133,7 +154,8 @@ export function createSearch(index: TextIndex): Search {
             snippet: snippet.text,
             snippetHighlights: snippet.highlights,
             categoryName: note.categoryId ? (ctx.blocks.get(note.categoryId)?.name ?? null) : null,
-            score
+            score,
+            match
           }
         })
       return { results, warnings: parsed.warnings }

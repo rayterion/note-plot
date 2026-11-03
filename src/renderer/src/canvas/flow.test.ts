@@ -134,13 +134,13 @@ describe('toFlowNodes — search highlight', () => {
   const cls = (flow: FlowNode[], id: string) => flow.find((n) => n.id === id)!.className ?? ''
 
   it('lights matching notes and dims the others', () => {
-    const flow = toFlowNodes(nodes, [], new Set(['N1']))
+    const flow = toFlowNodes(nodes, [], new Map([['N1', 'text']]))
     expect(cls(flow, 'N1')).toContain('np-match')
     expect(cls(flow, 'N2')).toContain('np-dim')
   })
 
   it('keeps the block of a matching note lit and dims the rest', () => {
-    const flow = toFlowNodes(nodes, [], new Set(['N1']))
+    const flow = toFlowNodes(nodes, [], new Map([['N1', 'text']]))
     expect(cls(flow, 'B1')).not.toContain('np-dim')
     expect(cls(flow, 'B2')).toContain('np-dim')
   })
@@ -153,8 +153,25 @@ describe('toFlowNodes — search highlight', () => {
   it('keeps the animation class alongside the highlight', () => {
     const prev = toFlowNodes(nodes, [])
     const moved = nodes.map((n) => (n.id === 'N1' ? { ...n, position: { x: 99, y: 0 } } : n))
-    const flow = toFlowNodes(moved, prev, new Set(['N1']))
+    const flow = toFlowNodes(moved, prev, new Map([['N1', 'text']]))
     expect(cls(flow, 'N1')).toContain('np-animate')
     expect(cls(flow, 'N1')).toContain('np-match')
+  })
+})
+
+describe('toFlowNodes — meaning matches', () => {
+  const nodes: CanvasNode[] = [
+    { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
+    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B1' },
+    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: null }
+  ]
+
+  it('marks meaning-only matches as related, not dimmed, and keeps their block lit', () => {
+    const flow = toFlowNodes(nodes, [], new Map([['N1', 'semantic']]))
+    const cls = (id: string) => flow.find((n) => n.id === id)!.className ?? ''
+    expect(cls('N1')).toContain('np-related')
+    expect(cls('N1')).not.toContain('np-dim')
+    expect(cls('B1')).not.toContain('np-dim')
+    expect(cls('N2')).toContain('np-dim')
   })
 })

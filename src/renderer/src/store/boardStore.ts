@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { BoardSnapshot, NoteView } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
 import type { SearchResult } from '../../../core/search'
+import type { SemanticStatus } from '../../../core/semantic'
 import type { NotePlotApi, OpenFolderResult } from '../../../shared/ipc'
 
 export type Screen =
@@ -28,6 +29,7 @@ export interface BoardState {
   search: SearchState
   /** Pedido para o canvas centralizar uma nota; `seq` muda a cada pedido. */
   focus: { noteId: Id; seq: number } | null
+  semantic: SemanticStatus
 
   init(): Promise<void>
   chooseFolder(): Promise<void>
@@ -95,9 +97,11 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       error: null,
       search: NO_SEARCH,
       focus: null,
+      semantic: { state: 'idle' },
 
       init: () =>
         attempt(async () => {
+          set({ semantic: await api.getSemanticStatus() })
           const startup = await api.getStartup()
           if (startup.kind === 'open') applyOpen(await api.openFolder(startup.folder))
           else set({ screen: startup })
@@ -212,5 +216,14 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
   })
 
   api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
+  api.on('semanticStatus', (semantic) => {
+    const wasReady = store.getState().semantic.state === 'ready'
+    store.setState({ semantic })
+    // Quando o índice de significado fica pronto, a busca aberta ganha os resultados dele.
+    const { search } = store.getState()
+    if (semantic.state === 'ready' && !wasReady && search.results !== null) {
+      void store.getState().setSearchQuery(search.query)
+    }
+  })
   return store
 }

@@ -163,3 +163,47 @@ describe('sync', () => {
     expect(index.removals).toEqual(['N3'])
   })
 })
+
+describe('semantic hits', () => {
+  const search = (input: string, hits: { id: string; score: number }[]) =>
+    createSearch(index).query(input, snapshot, now, hits)
+
+  it('come after the text matches, marked as semantic', () => {
+    const { results } = search('cozinha', [{ id: 'N3', score: 0.9 }])
+    expect(results.map((r) => [r.noteId, r.match])).toEqual([
+      ['N1', 'text'],
+      ['N3', 'semantic']
+    ])
+  })
+
+  it('a note found by both appears once, as a text match', () => {
+    const { results } = search('cozinha', [{ id: 'N1', score: 0.9 }])
+    expect(results.map((r) => [r.noteId, r.match])).toEqual([['N1', 'text']])
+  })
+
+  it('show the start of the note as snippet', () => {
+    const [r] = search('iluminação', [{ id: 'N3', score: 0.9 }]).results
+    expect(r).toMatchObject({
+      noteId: 'N3',
+      snippet: 'pagar até dia 10 #casa',
+      snippetHighlights: []
+    })
+  })
+
+  it('are filtered like any result', () => {
+    const { results } = search('cat:trabalho iluminação', [
+      { id: 'N1', score: 0.9 },
+      { id: 'N2', score: 0.8 }
+    ])
+    expect(results.map((r) => r.noteId)).toEqual(['N2'])
+  })
+
+  it('are ignored for notes that no longer exist', () => {
+    expect(search('iluminação', [{ id: 'SUMIU', score: 0.9 }]).results).toEqual([])
+  })
+
+  it('are not used when there is no free text', () => {
+    const { results } = search('cat:casa', [{ id: 'N2', score: 0.9 }])
+    expect(results.map((r) => r.noteId)).toEqual(['N1'])
+  })
+})

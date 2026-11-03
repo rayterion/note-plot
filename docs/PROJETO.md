@@ -126,3 +126,19 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
     - Só filtros, sem texto: resultados do mais recente para o mais antigo.
 
 12. **Interface:** Ctrl+K (ou Ctrl+F) foca a busca; ↑/↓ navegam, Enter vai até o resultado, Esc limpa. No canvas, notas que casam ganham contorno; as outras, blocos sem nenhuma nota encontrada e os fios esmaecem. Com busca ativa, qualquer mudança (local ou vinda de fora) refaz a busca.
+
+## Decisões da Fase 4
+
+13. **Modelo:** `Xenova/multilingual-e5-small` quantizado (q8, ~118 MB, vetores de 384 dimensões, bom em português), via transformers.js (que usa o onnxruntime-node e já traz o tokenizador). Perfil em `src/main/adapters/models.ts`; trocar de modelo invalida o cache sozinho.
+
+14. **Distribuição:** o modelo é baixado na primeira vez para a pasta local do app (`userData/models`), com progresso na barra de busca. Sem rede ou sem modelo, a busca por significado fica "indisponível" e a busca por texto continua normal. `NOTE_PLOT_MODELS_DIR` aponta para modelos já baixados (instalação offline); `NOTE_PLOT_SEMANTIC=off` desliga o recurso.
+
+15. **Onde roda:** num worker thread do processo principal (no processo principal, cada lote de 16 notas travava o IPC por ~190 ms). Um único modelo carregado serve todas as pastas.
+
+16. **Cache de vetores:** `userData/embeddings/<hash da pasta>.json`, por máquina, nunca na pasta de notas. Cada vetor guarda o hash do texto: só notas alteradas são recalculadas.
+
+17. **Corte de relevância** (o e5 dá notas parecidas a tudo, ~0,81–0,89): entra quem tem similaridade ≥ 0,84 **e** está a no máximo 0,02 do melhor resultado, até 5 notas. Calibrado com notas reais; prioriza precisão (com uma nota muito parecida, as menos parecidas ficam de fora).
+
+18. **Combinação com o texto:** só o texto livre (sem os filtros) vai para o modelo, a partir de 3 letras. Resultados do texto vêm primeiro; depois as notas achadas só pelo significado, marcadas "por significado" na lista e com contorno tracejado no canvas. Filtros valem para as duas. Quando o índice fica pronto, a busca aberta é refeita.
+
+**Testes com o modelo real:** `npm run models:download` baixa o modelo para `.models/` (fora do git). Sem ele, os testes que precisam do modelo são pulados.

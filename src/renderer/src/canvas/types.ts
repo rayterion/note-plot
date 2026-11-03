@@ -34,8 +34,8 @@ export interface CanvasActions {
 export interface CanvasProps extends CanvasActions {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
-  /** Notas que casam com a busca; null = sem busca ativa. */
-  highlight: ReadonlySet<Id> | null
+  /** Notas que casam com a busca (pelo texto ou só pelo significado); null = sem busca ativa. */
+  highlight: ReadonlyMap<Id, 'text' | 'semantic'> | null
   /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
   focus: { noteId: Id; seq: number } | null
 }

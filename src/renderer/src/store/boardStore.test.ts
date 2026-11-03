@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BoardSnapshot, NoteView } from '../../../core/board'
+import type { SemanticStatus } from '../../../core/semantic'
 import type { Block, Link } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import { createBoardStore } from './boardStore'
@@ -22,6 +23,7 @@ function note(over: Partial<NoteView> = {}): NoteView {
 }
 
 let emitBoardChanged: (snapshot: BoardSnapshot) => void = () => {}
+let emitSemantic: (status: SemanticStatus) => void = () => {}
 
 function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
   const fail = async (): Promise<never> => {
@@ -46,8 +48,10 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     createLink: fail,
     removeLink: fail,
     search: fail,
-    on: (_event, listener) => {
-      emitBoardChanged = listener
+    getSemanticStatus: async () => ({ state: 'idle' }),
+    on: (event, listener) => {
+      if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged
+      else emitSemantic = listener as typeof emitSemantic
       return () => {}
     },
     ...over
@@ -364,7 +368,8 @@ describe('search', () => {
     snippet: '',
     snippetHighlights: [],
     categoryName: null,
-    score: 1
+    score: 1,
+    match: 'text' as const
   })
 
   async function openStore(over: Partial<NotePlotApi>) {
@@ -467,5 +472,39 @@ describe('search', () => {
     await store.getState().setSearchQuery('luz')
 
     expect(store.getState().error).toMatch(/índice/)
+  })
+})
+
+describe('semantic status', () => {
+  const openApi = (over: Partial<NotePlotApi> = {}) =>
+    fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }), ...over })
+
+  it('starts with the status known by the main process', async () => {
+    const store = createBoardStore(
+      openApi({ getSemanticStatus: async () => ({ state: 'ready', count: 3 }) })
+    )
+    await store.getState().init()
+    expect(store.getState().semantic).toEqual({ state: 'ready', count: 3 })
+  })
+
+  it('follows status events', async () => {
+    const store = createBoardStore(openApi())
+    await store.getState().init()
+
+    emitSemantic({ state: 'loading-model', progress: 0.4 })
+
+    expect(store.getState().semantic).toEqual({ state: 'loading-model', progress: 0.4 })
+  })
+
+  it('re-runs an active search once meaning search becomes ready', async () => {
+    const search = vi.fn(async () => ({ results: [], warnings: [] }))
+    const store = createBoardStore(openApi({ search }))
+    await store.getState().init()
+    await store.getState().setSearchQuery('eletricidade')
+
+    emitSemantic({ state: 'indexing', done: 1, total: 2 })
+    emitSemantic({ state: 'ready', count: 2 })
+
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2))
   })
 })

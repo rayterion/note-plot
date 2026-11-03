@@ -44,10 +44,10 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 ## Fase 4 — Busca semântica local
 
-- [ ] Escolher modelo de embeddings pequeno (ONNX) e validar desempenho
-- [ ] Gerar embeddings no processo principal (em worker, sem travar a UI)
-- [ ] Cache de embeddings local à máquina (fora da pasta de notas, ou em `.noteplot/` com hash do conteúdo — decidir)
-- [ ] Combinar ranking semântico com o textual
+- [x] Escolher modelo de embeddings pequeno (ONNX) e validar desempenho
+- [x] Gerar embeddings no processo principal (em worker, sem travar a UI)
+- [x] Cache de embeddings local à máquina (userData/embeddings, por pasta, com hash do conteúdo)
+- [x] Combinar ranking semântico com o textual
 
 ## Fase 5 — Polimento e empacotamento
 

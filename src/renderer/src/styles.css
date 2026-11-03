@@ -328,3 +328,39 @@ mark {
 .react-flow__node {
   transition: opacity 150ms;
 }
+
+/* Busca por significado */
+.semantic-status {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.semantic-status.off {
+  color: var(--danger);
+}
+
+.search-panel {
+  top: calc(100% + 18px);
+}
+
+.search-chips {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.search-chip.meaning {
+  background: #dfe9fb;
+  color: #2c4f99;
+}
+
+.react-flow__node.np-related .note-card {
+  border-color: #9bb6ea;
+  border-style: dashed;
+  box-shadow: 0 0 0 2px rgb(59 111 216 / 15%);
+}

@@ -19,6 +19,9 @@ export const HANDLES = {
 const ANIMATE = 'np-animate'
 const MATCH = 'np-match'
 const DIM = 'np-dim'
+const RELATED = 'np-related'
+
+export type MatchKind = 'text' | 'semantic'
 
 /**
  * Preserva o que só o React Flow conhece (medidas, seleção, arrasto), anima movimentos feitos
@@ -27,7 +30,7 @@ const DIM = 'np-dim'
 export function toFlowNodes(
   nodes: CanvasNode[],
   previous: FlowNode[],
-  highlight: ReadonlySet<Id> | null = null
+  highlight: ReadonlyMap<Id, MatchKind> | null = null
 ): FlowNode[] {
   const prev = new Map(previous.map((n) => [n.id, n]))
   const litBlocks = new Set<Id>()
@@ -43,8 +46,19 @@ export function toFlowNodes(
       !old.dragging &&
       (old.position.x !== n.position.x || old.position.y !== n.position.y)
     const animate = movedByApp || (old?.className?.includes(ANIMATE) ?? false)
-    const lit = n.kind === 'note' ? highlight?.has(n.id) : litBlocks.has(n.id)
-    const searchClass = highlight === null ? null : lit ? (n.kind === 'note' ? MATCH : null) : DIM
+    const match = n.kind === 'note' ? highlight?.get(n.id) : undefined
+    const searchClass =
+      highlight === null
+        ? null
+        : n.kind === 'note'
+          ? match === 'text'
+            ? MATCH
+            : match === 'semantic'
+              ? RELATED
+              : DIM
+          : litBlocks.has(n.id)
+            ? null
+            : DIM
     const className = [animate && ANIMATE, searchClass].filter(Boolean).join(' ') || undefined
     const common = {
       id: n.id,

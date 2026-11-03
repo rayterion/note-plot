@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Range } from '../../../core/fold'
 import type { Id } from '../../../core/model'
 import type { SearchResult } from '../../../core/search'
+import type { SemanticStatus } from '../../../core/semantic'
 
 const MAX_LISTED = 20
 
@@ -23,10 +24,24 @@ export function Highlighted({
   return <>{parts}</>
 }
 
+function semanticMessage(s: SemanticStatus): string | null {
+  switch (s.state) {
+    case 'loading-model':
+      return `Busca por significado: baixando/carregando o modelo… ${Math.round(s.progress * 100)}%`
+    case 'indexing':
+      return `Busca por significado: indexando ${s.done}/${s.total}`
+    case 'unavailable':
+      return `Busca por significado indisponível (${s.reason}). A busca por texto continua.`
+    default:
+      return null
+  }
+}
+
 interface SearchBarProps {
   query: string
   results: SearchResult[] | null
   warnings: string[]
+  semantic: SemanticStatus
   onQueryChange: (query: string) => void
   onPick: (noteId: Id) => void
   onClear: () => void
@@ -36,6 +51,7 @@ export function SearchBar({
   query,
   results,
   warnings,
+  semantic,
   onQueryChange,
   onPick,
   onClear
@@ -80,6 +96,7 @@ export function SearchBar({
   }
 
   const showList = open && results !== null
+  const status = semanticMessage(semantic)
 
   return (
     <div className="search">
@@ -99,6 +116,14 @@ export function SearchBar({
         aria-controls="search-results"
         aria-expanded={showList}
       />
+      {status && (
+        <div
+          className={semantic.state === 'unavailable' ? 'semantic-status off' : 'semantic-status'}
+          data-testid="semantic-status"
+        >
+          {status}
+        </div>
+      )}
       {showList && (
         <div className="search-panel">
           {warnings.map((w) => (
@@ -130,8 +155,13 @@ export function SearchBar({
                       'Sem título'
                     )}
                   </span>
-                  <span className={r.categoryName ? 'search-chip' : 'search-chip none'}>
-                    {r.categoryName ?? 'sem categoria'}
+                  <span className="search-chips">
+                    {r.match === 'semantic' && (
+                      <span className="search-chip meaning">por significado</span>
+                    )}
+                    <span className={r.categoryName ? 'search-chip' : 'search-chip none'}>
+                      {r.categoryName ?? 'sem categoria'}
+                    </span>
                   </span>
                 </div>
                 {r.snippet && (

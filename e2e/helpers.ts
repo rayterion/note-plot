@@ -12,10 +12,16 @@ export async function tempDir(prefix: string): Promise<string> {
   return mkdtemp(join(tmpdir(), `note-plot-e2e-${prefix}-`))
 }
 
-/** Abre o app com uma pasta de config isolada (userData). */
-export async function launch(userDataDir: string): Promise<Launched> {
+/**
+ * Abre o app com uma pasta de config isolada (userData).
+ * A busca por significado fica desligada, a não ser que o teste peça (carregar o modelo é lento).
+ */
+export async function launch(
+  userDataDir: string,
+  extraEnv: Record<string, string> = { NOTE_PLOT_SEMANTIC: 'off' }
+): Promise<Launched> {
   // Hosts como o VS Code definem ELECTRON_RUN_AS_NODE, que faria o Electron rodar como Node puro.
-  const env = { ...process.env }
+  const env = { ...process.env, ...extraEnv }
   delete env['ELECTRON_RUN_AS_NODE']
   const app = await electron.launch({
     args: ['.', `--user-data-dir=${userDataDir}`],

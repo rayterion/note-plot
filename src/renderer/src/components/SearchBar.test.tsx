@@ -15,12 +15,22 @@ const result = (over: Partial<SearchResult>): SearchResult => ({
   snippetHighlights: [[3, 10]],
   categoryName: 'Casa',
   score: 1,
+  match: 'text',
   ...over
 })
 
 function setup(props: Partial<Parameters<typeof SearchBar>[0]> = {}) {
   const handlers = { onQueryChange: vi.fn(), onPick: vi.fn(), onClear: vi.fn() }
-  const utils = render(<SearchBar query="" results={null} warnings={[]} {...handlers} {...props} />)
+  const utils = render(
+    <SearchBar
+      query=""
+      results={null}
+      warnings={[]}
+      semantic={{ state: 'ready', count: 1 }}
+      {...handlers}
+      {...props}
+    />
+  )
   return { ...handlers, ...utils, user: userEvent.setup() }
 }
 
@@ -122,5 +132,31 @@ describe('SearchBar', () => {
   it('shows the result count', () => {
     setup({ query: 'x', results: [result({ noteId: 'A' }), result({ noteId: 'B' })] })
     expect(screen.getByText(/2 notas/)).toBeTruthy()
+  })
+})
+
+describe('SearchBar — meaning search', () => {
+  it('labels results found only by meaning', () => {
+    setup({
+      query: 'x',
+      results: [result({ noteId: 'A' }), result({ noteId: 'B', match: 'semantic' })]
+    })
+    const [text, meaning] = screen.getAllByRole('option')
+    expect(text!.textContent).not.toMatch(/por significado/)
+    expect(meaning!.textContent).toMatch(/por significado/)
+  })
+
+  it.each([
+    [{ state: 'loading-model', progress: 0.42 } as const, /baixando.*42%/i],
+    [{ state: 'indexing', done: 12, total: 40 } as const, /12\/40/],
+    [{ state: 'unavailable', reason: 'sem rede' } as const, /indisponível.*sem rede/i]
+  ])('shows the status %o', (semantic, text) => {
+    setup({ semantic })
+    expect(screen.getByTestId('semantic-status').textContent).toMatch(text)
+  })
+
+  it('shows nothing when meaning search is ready or idle', () => {
+    setup({ semantic: { state: 'ready', count: 3 } })
+    expect(screen.queryByTestId('semantic-status')).toBeNull()
   })
 })

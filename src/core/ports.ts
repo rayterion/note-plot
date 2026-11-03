@@ -57,3 +57,23 @@ export interface TextIndex {
   remove(id: Id): void
   search(text: string): TextHit[]
 }
+
+/** Gera vetores de significado. Vetores saem normalizados (produto escalar = cosseno). */
+export interface Embedder {
+  readonly modelId: string
+  /** Carrega (e, se preciso, baixa) o modelo; `onProgress` vai de 0 a 1. */
+  prepare(onProgress: (progress: number) => void): Promise<void>
+  embedPassages(texts: string[]): Promise<number[][]>
+  embedQuery(text: string): Promise<number[]>
+}
+
+export interface StoredEmbedding {
+  hash: string
+  vector: number[]
+}
+
+/** Cache de vetores local à máquina (nunca na pasta de notas). */
+export interface EmbeddingStore {
+  load(modelId: string): Promise<Map<Id, StoredEmbedding>>
+  save(modelId: string, entries: Map<Id, StoredEmbedding>): Promise<void>
+}
