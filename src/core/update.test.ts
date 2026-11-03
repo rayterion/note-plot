@@ -9,9 +9,34 @@ import {
 } from './update'
 
 describe('updateMode', () => {
-  it('runs only in the packaged Windows app', () => {
+  it('runs in the packaged Windows app (NSIS installer)', () => {
     expect(updateMode({ isPackaged: true, platform: 'win32', env: {} })).toEqual({
-      kind: 'release'
+      kind: 'release',
+      target: 'nsis'
+    })
+  })
+
+  it('runs in the packaged Linux app when launched from an AppImage', () => {
+    const env = { APPIMAGE: '/home/ana/Apps/note-plot-0.1.1.AppImage' }
+    expect(updateMode({ isPackaged: true, platform: 'linux', env })).toEqual({
+      kind: 'release',
+      target: 'appimage'
+    })
+  })
+
+  it('is off for the .deb (packaged Linux without APPIMAGE): no check, so no error', () => {
+    expect(updateMode({ isPackaged: true, platform: 'linux', env: {} })).toEqual({ kind: 'off' })
+    expect(updateMode({ isPackaged: true, platform: 'linux', env: { APPIMAGE: '' } })).toEqual({
+      kind: 'off'
+    })
+  })
+
+  it('APPIMAGE only matters on Linux', () => {
+    const env = { APPIMAGE: '/tmp/x.AppImage' }
+    expect(updateMode({ isPackaged: true, platform: 'darwin', env })).toEqual({ kind: 'off' })
+    expect(updateMode({ isPackaged: true, platform: 'win32', env })).toEqual({
+      kind: 'release',
+      target: 'nsis'
     })
   })
 
@@ -19,16 +44,23 @@ describe('updateMode', () => {
     expect(updateMode({ isPackaged: false, platform: 'win32', env: {} })).toEqual({ kind: 'off' })
   })
 
-  it('is off on Linux and macOS, packaged or not', () => {
-    for (const platform of ['linux', 'darwin'] as const) {
-      expect(updateMode({ isPackaged: true, platform, env: {} })).toEqual({ kind: 'off' })
-      expect(updateMode({ isPackaged: false, platform, env: {} })).toEqual({ kind: 'off' })
-    }
+  it('is off in dev on Linux, even with APPIMAGE set', () => {
+    const env = { APPIMAGE: '/tmp/x.AppImage' }
+    expect(updateMode({ isPackaged: false, platform: 'linux', env })).toEqual({ kind: 'off' })
+    expect(updateMode({ isPackaged: false, platform: 'linux', env: {} })).toEqual({ kind: 'off' })
+  })
+
+  it('is off on macOS, packaged or not', () => {
+    expect(updateMode({ isPackaged: true, platform: 'darwin', env: {} })).toEqual({ kind: 'off' })
+    expect(updateMode({ isPackaged: false, platform: 'darwin', env: {} })).toEqual({ kind: 'off' })
   })
 
   it('NOTE_PLOT_UPDATES=off turns it off in the packaged app', () => {
-    const env = { NOTE_PLOT_UPDATES: 'off' }
-    expect(updateMode({ isPackaged: true, platform: 'win32', env })).toEqual({ kind: 'off' })
+    expect(
+      updateMode({ isPackaged: true, platform: 'win32', env: { NOTE_PLOT_UPDATES: 'off' } })
+    ).toEqual({ kind: 'off' })
+    const env = { NOTE_PLOT_UPDATES: 'off', APPIMAGE: '/tmp/x.AppImage' }
+    expect(updateMode({ isPackaged: true, platform: 'linux', env })).toEqual({ kind: 'off' })
   })
 
   it('a test server URL works only outside the packaged app', () => {
@@ -38,7 +70,10 @@ describe('updateMode', () => {
       url: 'http://127.0.0.1:9999/'
     })
     // No app instalado, ninguém redireciona as atualizações por variável de ambiente.
-    expect(updateMode({ isPackaged: true, platform: 'win32', env })).toEqual({ kind: 'release' })
+    expect(updateMode({ isPackaged: true, platform: 'win32', env })).toEqual({
+      kind: 'release',
+      target: 'nsis'
+    })
     expect(updateMode({ isPackaged: true, platform: 'linux', env })).toEqual({ kind: 'off' })
   })
 

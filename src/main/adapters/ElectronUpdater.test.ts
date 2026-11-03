@@ -4,10 +4,10 @@ import {
   HttpExecutor,
   type DownloadOptions
 } from 'builder-util-runtime'
-import { NsisUpdater, type AppUpdater } from 'electron-updater'
+import { AppImageUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
 import type { AppAdapter } from 'electron-updater/out/AppAdapter'
 import { EventEmitter } from 'node:events'
-import { readdir, readFile, writeFile } from 'node:fs/promises'
+import { chmod, readdir, readFile, writeFile } from 'node:fs/promises'
 import { request, type ClientRequest } from 'node:http'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -48,8 +48,12 @@ class NodeHttpExecutor extends HttpExecutor<ClientRequest> {
   }
 }
 
-/** O "app instalado" que o electron-updater enxerga. */
-function fakeApp(version: string, dir: string): AppAdapter {
+/** O "app instalado" que o electron-updater enxerga. `onQuit` guarda o gancho de "instalar ao fechar". */
+function fakeApp(
+  version: string,
+  dir: string,
+  onQuit: (handler: (exitCode: number) => void) => void = () => {}
+): AppAdapter {
   return {
     version,
     name: 'note-plot',
@@ -60,7 +64,7 @@ function fakeApp(version: string, dir: string): AppAdapter {
     whenReady: async () => {},
     relaunch: () => {},
     quit: () => {},
-    onQuit: () => {}
+    onQuit
   }
 }
 
@@ -277,3 +281,123 @@ describe('ElectronUpdater wiring', () => {
     await expect(adapter.check()).resolves.toBeUndefined()
   })
 })
+
+describe.skipIf(process.platform !== 'linux')(
+  'AppImage updater against a local update server',
+  () => {
+    /**
+     * Um "AppImage" que é um script: ao ser executado (o atualizador roda o novo depois de trocar o
+     * arquivo), grava a versão e o modo de instalação num arquivo de marca.
+     */
+    const fakeAppImage = (version: string, marker: string) =>
+      Buffer.from(
+        `#!/bin/sh\necho "${version} exit=$APPIMAGE_EXIT_AFTER_INSTALL" > '${marker}'\n` +
+          '# '.repeat(20_000) +
+          '\n'
+      )
+
+    async function setupAppImage(installed: string, appImageName: string) {
+      const dir = await tempDir()
+      await writeFile(join(dir, 'app-update.yml'), updateConfigYml(server!.url))
+      const appImage = join(dir, appImageName)
+      await writeFile(appImage, fakeAppImage(installed, join(dir, 'ran')))
+      await chmod(appImage, 0o755)
+      vi.stubEnv('APPIMAGE', appImage)
+      let quitHook: ((exitCode: number) => void) | null = null
+      const updater = new AppImageUpdater(
+        undefined,
+        fakeApp(installed, dir, (handler) => (quitHook = handler))
+      )
+      ;(updater as unknown as { httpExecutor: HttpExecutor<ClientRequest> }).httpExecutor =
+        new NodeHttpExecutor()
+      const updates = createUpdates({
+        updater: new ElectronUpdater(updater, silent),
+        onStatus: () => {}
+      })
+      return { dir, appImage, updates, quit: () => quitHook?.(0) }
+    }
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    it('downloads the newer AppImage and, on quit, puts it in place of the old one', async () => {
+      const dirForMarker = await tempDir()
+      const newer = fakeAppImage('0.2.0', join(dirForMarker, 'ran'))
+      server = await startUpdateServer({
+        version: '0.2.0',
+        installer: newer,
+        fileName: 'note-plot-0.2.0.AppImage'
+      })
+      const { dir, appImage, updates, quit } = await setupAppImage(
+        '0.1.0',
+        'note-plot-0.1.0.AppImage'
+      )
+
+      await updates.check()
+      expect(updates.status()).toEqual({ state: 'ready', version: '0.2.0' })
+      expect(server.requests).toContain('/note-plot-0.2.0.AppImage')
+
+      quit()
+
+      // O nome tinha a versão: o novo arquivo ganha o nome novo e o antigo some.
+      const files = await readdir(dir)
+      expect(files).toContain('note-plot-0.2.0.AppImage')
+      expect(files).not.toContain('note-plot-0.1.0.AppImage')
+      expect(sha512(await readFile(join(dir, 'note-plot-0.2.0.AppImage')))).toBe(sha512(newer))
+      expect(appImage).toBe(join(dir, 'note-plot-0.1.0.AppImage'))
+      // Ao fechar, o novo roda só para concluir a instalação e sair.
+      expect(await readFile(join(dirForMarker, 'ran'), 'utf8')).toBe('0.2.0 exit=true\n')
+    })
+
+    it('a file name without a version is kept (the user renamed it on purpose)', async () => {
+      const newer = fakeAppImage('0.2.0', '/dev/null')
+      server = await startUpdateServer({
+        version: '0.2.0',
+        installer: newer,
+        fileName: 'note-plot-0.2.0.AppImage'
+      })
+      const { dir, appImage, updates, quit } = await setupAppImage('0.1.0', 'NotePlot.AppImage')
+
+      await updates.check()
+      quit()
+
+      expect(await readdir(dir)).toContain('NotePlot.AppImage')
+      expect(sha512(await readFile(appImage))).toBe(sha512(newer))
+    })
+
+    it('same version published: nothing downloaded, the AppImage is untouched', async () => {
+      server = await startUpdateServer({
+        version: '0.1.0',
+        installer: fakeAppImage('0.1.0', '/dev/null'),
+        fileName: 'note-plot-0.1.0.AppImage'
+      })
+      const { appImage, updates, quit } = await setupAppImage('0.1.0', 'note-plot-0.1.0.AppImage')
+      const before = sha512(await readFile(appImage))
+
+      await updates.check()
+      quit()
+
+      expect(updates.status()).toEqual({ state: 'idle' })
+      expect(server.requests.some((p) => p.endsWith('.AppImage'))).toBe(false)
+      expect(sha512(await readFile(appImage))).toBe(before)
+    })
+
+    it('corrupted AppImage download: error, and the installed file is untouched', async () => {
+      server = await startUpdateServer({
+        version: '0.2.0',
+        installer: fakeAppImage('0.2.0', '/dev/null'),
+        sha512: sha512(Buffer.from('outro')),
+        fileName: 'note-plot-0.2.0.AppImage'
+      })
+      const { appImage, updates, quit } = await setupAppImage('0.1.0', 'note-plot-0.1.0.AppImage')
+      const before = sha512(await readFile(appImage))
+
+      await updates.check()
+      quit()
+
+      expect(updates.status().state).toBe('error')
+      expect(sha512(await readFile(appImage))).toBe(before)
+    })
+  }
+)

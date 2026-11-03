@@ -3,7 +3,7 @@
 import type { UpdateEvent, Updater } from './ports'
 
 export type UpdateStatus =
-  /** Fora do app instalado no Windows (dev, Linux): nada a mostrar. */
+  /** Dev, .deb, macOS: nada a mostrar. */
   | { state: 'disabled' }
   | { state: 'idle' }
   | { state: 'checking' }
@@ -16,7 +16,7 @@ export type UpdateStatus =
 export type UpdateMode =
   | { kind: 'off' }
   /** App instalado: lê as versões publicadas (app-update.yml gerado pelo electron-builder). */
-  | { kind: 'release' }
+  | { kind: 'release'; target: 'nsis' | 'appimage' }
   /** Fora do app instalado, contra um servidor local (testes). */
   | { kind: 'test'; url: string }
 
@@ -27,13 +27,19 @@ export interface UpdateModeInput {
 }
 
 /**
- * Só o app instalado no Windows se atualiza (o instalador NSIS é o único alvo com atualização).
+ * Só se atualizam o app instalado pelo NSIS (Windows) e o AppImage (Linux). O AppImage se reconhece
+ * pela variável APPIMAGE, que o próprio AppImage define; o .deb não tem como se trocar sozinho e fica
+ * de fora sem procurar nada (logo, sem aviso de erro).
  * NOTE_PLOT_UPDATES=off desliga; NOTE_PLOT_UPDATE_URL aponta para um servidor de teste, mas só fora do
  * app instalado, para ninguém redirecionar as atualizações de quem usa o app.
  */
 export function updateMode({ isPackaged, platform, env }: UpdateModeInput): UpdateMode {
   if (env['NOTE_PLOT_UPDATES'] === 'off') return { kind: 'off' }
-  if (isPackaged) return platform === 'win32' ? { kind: 'release' } : { kind: 'off' }
+  if (isPackaged) {
+    if (platform === 'win32') return { kind: 'release', target: 'nsis' }
+    if (platform === 'linux' && env['APPIMAGE']) return { kind: 'release', target: 'appimage' }
+    return { kind: 'off' }
+  }
   const url = env['NOTE_PLOT_UPDATE_URL']
   return url ? { kind: 'test', url } : { kind: 'off' }
 }

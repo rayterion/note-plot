@@ -1,7 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { autoUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
+import { AppImageUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
 import { createSemanticIndex } from '../core/semantic'
@@ -46,8 +46,9 @@ const embedder = new TransformersEmbedder({
   allowRemote: true
 })
 
-// Atualização automática: só no app instalado no Windows (ou contra um servidor de teste, fora dele).
-// Lê as releases públicas de rayterion/note-plot-releases (app-update.yml gerado pelo electron-builder).
+// Atualização automática: só no instalador NSIS (Windows) e no AppImage (Linux), ou contra um servidor
+// de teste fora do app instalado. Lê as releases públicas de rayterion/note-plot-releases
+// (app-update.yml gerado pelo electron-builder).
 const updateSetup = updateMode({
   isPackaged: app.isPackaged,
   platform: process.platform,
@@ -58,7 +59,12 @@ const FIRST_UPDATE_CHECK_MS = updateSetup.kind === 'test' ? 0 : 10_000
 const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000
 
 function electronUpdaterFor(mode: Exclude<UpdateMode, { kind: 'off' }>): AppUpdater {
-  if (mode.kind === 'release') return autoUpdater
+  // Classe escolhida pelo alvo, e não pelo autoUpdater: no .deb ele escolheria o DebUpdater (pkexec).
+  if (mode.kind === 'release') {
+    return mode.target === 'appimage' ? new AppImageUpdater() : new NsisUpdater()
+  }
+  // Teste fora do app instalado: o NsisUpdater procura e baixa em qualquer sistema (o AppImageUpdater
+  // exige rodar de dentro de um AppImage).
   const configPath = join(app.getPath('userData'), 'test-app-update.yml')
   writeFileSync(configPath, updateConfigYml(mode.url))
   const updater = new NsisUpdater()

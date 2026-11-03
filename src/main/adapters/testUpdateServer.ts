@@ -11,6 +11,8 @@ export interface TestRelease {
   installer: Buffer
   /** Hash anunciado no latest.yml; por padrão, o do instalador (troque para simular arquivo corrompido). */
   sha512?: string
+  /** Nome publicado; por padrão, um instalador NSIS (`Note-Plot-Setup-<versão>.exe`). */
+  fileName?: string
 }
 
 export interface TestUpdateServer {
@@ -42,7 +44,7 @@ export async function startUpdateServer(
   release: TestRelease | null,
   port = 0
 ): Promise<TestUpdateServer> {
-  const fileName = release ? `Note-Plot-Setup-${release.version}.exe` : ''
+  const fileName = release ? (release.fileName ?? `Note-Plot-Setup-${release.version}.exe`) : ''
   const requests: string[] = []
   const server = createServer((req, res) => {
     const path = decodeURIComponent((req.url ?? '/').split('?')[0]!)
