@@ -98,6 +98,7 @@ async function filesUnder(dir: string): Promise<string[]> {
   return entries.filter((e) => e.isFile()).map((e) => join(e.parentPath, e.name))
 }
 
+// O electron-updater tenta de novo por ~3 s antes de desistir de um servidor fora do ar.
 describe('ElectronUpdater against a local update server', () => {
   const installer = Buffer.from('MZ instalador de mentira '.repeat(4000))
 
@@ -168,7 +169,7 @@ describe('ElectronUpdater against a local update server', () => {
     await expect(updates.check()).resolves.toBeUndefined()
 
     expect(updates.status().state).toBe('error')
-  })
+  }, 20_000)
 
   it('corrupted download (hash mismatch): error, never ready', async () => {
     server = await startUpdateServer({
@@ -198,7 +199,7 @@ describe('ElectronUpdater against a local update server', () => {
     await updates.check()
 
     expect(updates.status()).toEqual({ state: 'ready', version: '0.2.0' })
-  })
+  }, 20_000)
 })
 
 describe('updateConfigYml', () => {
