@@ -17,11 +17,16 @@ const OWNER = 'rayterion'
 const REPO = 'note-plot-releases'
 const VERSION = '0.1.1'
 
-const builderConfig = readFileSync(join(__dirname, '../../electron-builder.yml'), 'utf8')
+// No Windows o git entrega o arquivo com CRLF: normaliza antes de procurar.
+const builderConfig = readFileSync(join(__dirname, '../../electron-builder.yml'), 'utf8').replace(
+  /\r\n/g,
+  '\n'
+)
 /** O `artifactName` de cada alvo, com a versão aplicada (a mesma regra do electron-builder). */
 function artifactName(target: 'nsis' | 'appImage', ext: string): string {
-  const block = builderConfig.split(`\n${target}:\n`)[1]!
-  const pattern = /artifactName: (.+)/.exec(block)![1]!.trim()
+  const block = builderConfig.split(`\n${target}:\n`)[1]
+  const pattern = block && /^\s+artifactName: (.+)$/m.exec(block)?.[1]?.trim()
+  if (!pattern) throw new Error(`electron-builder.yml sem ${target}.artifactName`)
   return pattern
     .replace('${name}', 'note-plot')
     .replace('${version}', VERSION)
