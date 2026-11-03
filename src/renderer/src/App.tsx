@@ -10,6 +10,7 @@ import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
+import { UpdateBadge } from './components/UpdateBadge'
 import { ReviewSession } from './study/ReviewSession'
 import { StudyDashboard } from './study/StudyDashboard'
 import { SidePanel } from './panel/SidePanel'
@@ -99,6 +100,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         >
           ?
         </button>
+        <UpdateBadge status={state.update} onInstall={() => void state.installUpdate()} />
         {screen.kind === 'board' && (
           <>
             <SearchBar

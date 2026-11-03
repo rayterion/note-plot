@@ -5,6 +5,7 @@ import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
 import type { SearchMatch, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
+import type { UpdateStatus } from '../../../core/update'
 import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
 import { createPanelSlice, type PanelSlice } from './panel'
 import { createStudySlice, type StudySlice } from './study'
@@ -37,6 +38,8 @@ export interface BoardState extends PanelSlice, StudySlice {
   /** Pedido para o canvas centralizar uma nota; `seq` muda a cada pedido. */
   focus: { noteId: Id; seq: number } | null
   semantic: SemanticStatus
+  /** Atualização automática do app (só no app instalado no Windows). */
+  update: UpdateStatus
   recentFolders: RecentFolder[]
   /** Última nota clicada no canvas (alvo do Ctrl+Shift+C). */
   selectedNoteId: Id | null
@@ -65,6 +68,8 @@ export interface BoardState extends PanelSlice, StudySlice {
   /** Remove a categoria; as notas ficam, sem categoria. */
   deleteBlock(blockId: Id): Promise<void>
   undoDelete(trashId: Id): Promise<void>
+  /** Salva a nota aberta e reinicia instalando a atualização baixada. */
+  installUpdate(): Promise<void>
   dismissError(): void
 }
 
@@ -144,12 +149,18 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       search: NO_SEARCH,
       focus: null,
       semantic: { state: 'idle' },
+      update: { state: 'disabled' },
       recentFolders: [],
       selectedNoteId: null,
 
       init: () =>
         attempt(async () => {
           set({ semantic: await api.getSemanticStatus() })
+          // Sem esperar: a atualização nunca atrasa a abertura da pasta.
+          api.getUpdateStatus().then(
+            (update) => set({ update }),
+            () => {}
+          )
           await refreshRecent()
           const startup = await api.getStartup()
           if (startup.kind === 'open') await openAndShow(startup.folder)
@@ -311,6 +322,14 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           void get().refreshStudy()
         }),
 
+      installUpdate: () =>
+        attempt(async () => {
+          // Fechar o painel salva o que estiver pendente; com conflito, ele fica aberto e avisa.
+          if (get().panel) await get().closePanel()
+          if (get().panel) return
+          await api.installUpdate()
+        }),
+
       dismissError: () => set({ error: null })
     }
   })
@@ -325,6 +344,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
   })
 
   api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
+  api.on('updateStatus', (update) => store.setState({ update }))
   api.on('semanticStatus', (semantic) => {
     const wasReady = store.getState().semantic.state === 'ready'
     store.setState({ semantic })
