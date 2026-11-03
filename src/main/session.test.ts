@@ -113,6 +113,25 @@ describe('createSession (fakes)', () => {
     expect(config.config.lastFolder).toBe('/notas')
   })
 
+  it('lists recent folders, flagging the ones that are gone', async () => {
+    config.config = { lastFolder: '/notas', recentFolders: ['/notas', '/sumiu', '/outra'] }
+
+    await expect(createSession(deps).getRecentFolders()).resolves.toEqual([
+      { folder: '/notas', exists: true },
+      { folder: '/sumiu', exists: false },
+      { folder: '/outra', exists: true }
+    ])
+  })
+
+  it('opening a folder moves it to the top of the recents', async () => {
+    config.config = { lastFolder: '/notas', recentFolders: ['/notas', '/outra'] }
+    const session = createSession(deps)
+
+    await session.openFolder('/outra')
+
+    expect((await session.getRecentFolders()).map((r) => r.folder)).toEqual(['/outra', '/notas'])
+  })
+
   it('delegates the folder picker', async () => {
     await expect(createSession(deps).pickFolder()).resolves.toBe('/notas')
   })

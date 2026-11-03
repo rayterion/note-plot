@@ -34,4 +34,26 @@ describe('FolderScreen', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: /tentar/i }))
     expect(onRetry).toHaveBeenCalledOnce()
   })
+
+  it('lets the user reopen another recent folder that still exists', async () => {
+    const onOpen = vi.fn()
+    render(
+      <FolderScreen
+        reason="missing"
+        missingFolder="G:/notas"
+        recent={[
+          { folder: 'G:/notas', exists: false },
+          { folder: '/home/eu/notas', exists: true }
+        ]}
+        onChoose={vi.fn()}
+        onRetry={vi.fn()}
+        onOpen={onOpen}
+      />
+    )
+
+    await userEvent.setup().click(screen.getByRole('button', { name: '/home/eu/notas' }))
+
+    expect(onOpen).toHaveBeenCalledWith('/home/eu/notas')
+    expect(screen.queryByRole('button', { name: 'G:/notas' })).toBeNull()
+  })
 })

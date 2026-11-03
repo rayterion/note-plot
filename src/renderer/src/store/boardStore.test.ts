@@ -49,6 +49,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     removeLink: fail,
     search: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
+    getRecentFolders: async () => [],
     on: (event, listener) => {
       if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged
       else emitSemantic = listener as typeof emitSemantic
@@ -507,4 +508,91 @@ describe('semantic status', () => {
 
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2))
   })
+})
+
+describe('recent folders and new-note editing', () => {
+  const openApi = (over: Partial<NotePlotApi> = {}) =>
+    fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }), ...over })
+
+  it('loads the recent folders on start and after opening one', async () => {
+    const getRecentFolders = vi
+      .fn()
+      .mockResolvedValueOnce([{ folder: '/notas', exists: true }])
+      .mockResolvedValue([
+        { folder: '/outra', exists: true },
+        { folder: '/notas', exists: true }
+      ])
+    const store = createBoardStore(openApi({ getRecentFolders }))
+    await store.getState().init()
+
+    await store.getState().openFolder('/outra')
+
+    expect(store.getState().screen).toEqual({ kind: 'board', folder: '/outra' })
+    expect(store.getState().recentFolders.map((r) => r.folder)).toEqual(['/outra', '/notas'])
+  })
+
+  it('opening a recent folder that is gone shows the missing-folder screen', async () => {
+    const store = createBoardStore(
+      openApi({
+        openFolder: async (folder) =>
+          folder === '/sumiu'
+            ? { ok: false, reason: 'missing', folder }
+            : { ok: true, folder, snapshot: { notes: [], blocks: [], links: [] } }
+      })
+    )
+    await store.getState().init()
+
+    await store.getState().openFolder('/sumiu')
+
+    expect(store.getState().screen).toEqual({
+      kind: 'choose',
+      reason: 'missing',
+      missingFolder: '/sumiu'
+    })
+  })
+
+  it('a newly created note is flagged for editing until its first save', async () => {
+    const created = note({ id: 'N2', text: '', title: '' })
+    const store = createBoardStore(
+      openApi({
+        createNote: vi.fn().mockResolvedValue(created),
+        updateNoteText: vi.fn().mockResolvedValue({ ...created, text: 'Oi', title: 'Oi' })
+      })
+    )
+    await store.getState().init()
+
+    await store.getState().createNote({ x: 0, y: 0 })
+    expect(store.getState().editingNoteId).toBe('N2')
+
+    await store.getState().editNoteText('N2', 'Oi')
+    expect(store.getState().editingNoteId).toBeNull()
+  })
+
+  it('closing a new note without typing also clears the flag', async () => {
+    const created = note({ id: 'N2', text: '', title: '' })
+    const store = createBoardStore(openApi({ createNote: vi.fn().mockResolvedValue(created) }))
+    await store.getState().init()
+    await store.getState().addNoteToBlock('B1')
+
+    await store.getState().editNoteText('N2', '')
+
+    expect(store.getState().editingNoteId).toBeNull()
+  })
+})
+
+it('the new note and its editing flag arrive in the same update (the card mounts already editing)', async () => {
+  const created = note({ id: 'N2', text: '', title: '' })
+  const store = createBoardStore(
+    fakeApi({
+      getStartup: async () => ({ kind: 'open', folder: '/notas' }),
+      createNote: vi.fn().mockResolvedValue(created)
+    })
+  )
+  await store.getState().init()
+  const seen: [boolean, string | null][] = []
+  store.subscribe((s) => seen.push([Boolean(s.notes.N2), s.editingNoteId]))
+
+  await store.getState().createNote({ x: 0, y: 0 })
+
+  expect(seen.find(([hasNote]) => hasNote)).toEqual([true, 'N2'])
 })

@@ -29,23 +29,31 @@ import {
   type NoteNode
 } from './flow'
 import { NoteCard } from './NoteCard'
+import { matchShortcut } from '../shortcuts'
 import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
-const ActionsContext = createContext<CanvasActions | null>(null)
+const ActionsContext = createContext<(CanvasActions & { editingNoteId: string | null }) | null>(
+  null
+)
 
-function useActions(): CanvasActions {
+function useActions() {
   const actions = useContext(ActionsContext)
   if (!actions) throw new Error('Canvas actions ausentes')
   return actions
 }
 
 function NoteNodeView({ id, data }: NodeProps<NoteNode>): React.JSX.Element {
-  const { onNoteTextChange } = useActions()
+  const { onNoteTextChange, editingNoteId } = useActions()
   return (
     <div data-note-id={id}>
       <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
       <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
-      <NoteCard title={data.title} text={data.text} onSave={(text) => onNoteTextChange(id, text)} />
+      <NoteCard
+        title={data.title}
+        text={data.text}
+        onSave={(text) => onNoteTextChange(id, text)}
+        startEditing={editingNoteId === id}
+      />
       <Handle
         id={HANDLES.linkOut}
         type="source"
@@ -87,6 +95,7 @@ function CanvasInner({
   edges,
   highlight,
   focus,
+  editingNoteId,
   ...actions
 }: CanvasProps): React.JSX.Element {
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, [], highlight))
@@ -116,7 +125,7 @@ function CanvasInner({
     })
   }
   const wrapper = useRef<HTMLDivElement>(null)
-  const { screenToFlowPosition, setCenter, getNode, getZoom } = useReactFlow()
+  const { screenToFlowPosition, setCenter, getNode, getZoom, fitView } = useReactFlow()
 
   // Clique num resultado da busca: leva o canvas até a nota.
   useEffect(() => {
@@ -136,8 +145,30 @@ function CanvasInner({
     return screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
   }
 
+  const { onCreateNote, onCreateBlock } = actions
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const action = matchShortcut(e)
+      if (action !== 'newNote' && action !== 'newBlock' && action !== 'fitView') return
+      e.preventDefault()
+      if (action === 'fitView') {
+        void fitView({ maxZoom: 1, duration: 300 })
+        return
+      }
+      const rect = wrapper.current!.getBoundingClientRect()
+      const center = screenToFlowPosition({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height / 2
+      })
+      if (action === 'newNote') onCreateNote(center)
+      else onCreateBlock(center)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [fitView, screenToFlowPosition, onCreateNote, onCreateBlock])
+
   return (
-    <ActionsContext.Provider value={actions}>
+    <ActionsContext.Provider value={{ ...actions, editingNoteId }}>
       <div
         className={highlight ? 'canvas searching' : 'canvas'}
         data-testid="canvas"

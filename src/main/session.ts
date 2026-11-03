@@ -141,6 +141,13 @@ export function createSession(deps: SessionDeps): Session {
 
     getSemanticStatus: async () => semanticStatus,
 
+    async getRecentFolders() {
+      const { recentFolders } = await deps.config.load()
+      return Promise.all(
+        recentFolders.map(async (folder) => ({ folder, exists: await deps.folderExists(folder) }))
+      )
+    },
+
     dispose() {
       stopWatching?.()
       stopWatching = null

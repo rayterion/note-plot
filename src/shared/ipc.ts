@@ -24,6 +24,11 @@ export type OpenFolderResult =
   | { ok: true; folder: string; snapshot: BoardSnapshot }
   | { ok: false; reason: 'missing'; folder: string }
 
+export interface RecentFolder {
+  folder: string
+  exists: boolean
+}
+
 export interface IpcHandlers {
   getAppInfo: () => Promise<AppInfo>
   getStartup: () => Promise<StartupState>
@@ -40,6 +45,7 @@ export interface IpcHandlers {
   removeLink: (id: Id) => Promise<void>
   search: (query: string) => Promise<SearchResponse>
   getSemanticStatus: () => Promise<SemanticStatus>
+  getRecentFolders: () => Promise<RecentFolder[]>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -59,7 +65,8 @@ export const IPC_CHANNELS = [
   'createLink',
   'removeLink',
   'search',
-  'getSemanticStatus'
+  'getSemanticStatus',
+  'getRecentFolders'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.

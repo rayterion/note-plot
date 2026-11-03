@@ -5,7 +5,7 @@ import type { BoardSnapshot, NoteView } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
 import type { SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
-import type { NotePlotApi, OpenFolderResult } from '../../../shared/ipc'
+import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
 
 export type Screen =
   | { kind: 'loading' }
@@ -30,9 +30,13 @@ export interface BoardState {
   /** Pedido para o canvas centralizar uma nota; `seq` muda a cada pedido. */
   focus: { noteId: Id; seq: number } | null
   semantic: SemanticStatus
+  recentFolders: RecentFolder[]
+  /** Nota recém-criada que deve abrir no editor (até ser salva pela primeira vez). */
+  editingNoteId: Id | null
 
   init(): Promise<void>
   chooseFolder(): Promise<void>
+  openFolder(folder: string): Promise<void>
   createNote(position: Point): Promise<void>
   addNoteToBlock(blockId: Id): Promise<void>
   editNoteText(id: Id, text: string): Promise<void>
@@ -65,7 +69,12 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
   let searchSeq = 0
 
   const store = createStore<BoardState>()((set, get) => {
+    async function refreshRecent(): Promise<void> {
+      set({ recentFolders: await api.getRecentFolders() })
+    }
+
     function applyOpen(result: OpenFolderResult): void {
+      void refreshRecent().catch(() => {})
       if (!result.ok) {
         set({ screen: { kind: 'choose', reason: 'missing', missingFolder: result.folder } })
         return
@@ -98,10 +107,13 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       search: NO_SEARCH,
       focus: null,
       semantic: { state: 'idle' },
+      recentFolders: [],
+      editingNoteId: null,
 
       init: () =>
         attempt(async () => {
           set({ semantic: await api.getSemanticStatus() })
+          await refreshRecent()
           const startup = await api.getStartup()
           if (startup.kind === 'open') applyOpen(await api.openFolder(startup.folder))
           else set({ screen: startup })
@@ -113,12 +125,22 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           if (folder) applyOpen(await api.openFolder(folder))
         }),
 
-      createNote: (position) => attempt(async () => putNote(await api.createNote({ position }))),
+      openFolder: (folder) => attempt(async () => applyOpen(await api.openFolder(folder))),
+
+      createNote: (position) =>
+        attempt(async () => {
+          const note = await api.createNote({ position })
+          set({ notes: { ...get().notes, [note.id]: note }, editingNoteId: note.id })
+        }),
 
       addNoteToBlock: (blockId) =>
-        attempt(async () => putNote(await api.createNote({ categoryId: blockId }))),
+        attempt(async () => {
+          const note = await api.createNote({ categoryId: blockId })
+          set({ notes: { ...get().notes, [note.id]: note }, editingNoteId: note.id })
+        }),
 
       editNoteText(id, text) {
+        if (get().editingNoteId === id) set({ editingNoteId: null })
         const current = get().notes[id]
         if (!current || current.text === text) return Promise.resolve()
         // O texto fica visível mesmo se a gravação falhar, para o usuário não perdê-lo.

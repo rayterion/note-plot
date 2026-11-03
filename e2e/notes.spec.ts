@@ -85,6 +85,8 @@ test('bloco de categoria: criar, renomear e adicionar nota ligada por fio', asyn
 test('arrastar uma nota salva a nova posição e ela volta no mesmo lugar', async () => {
   const win = await open()
   await win.getByRole('button', { name: 'Nova nota' }).click()
+  // Nota nova abre no editor; fecha antes de arrastar.
+  await win.locator('textarea.note-editor').press('Escape')
   const card = win.getByTestId('note-card')
   await expect(card).toHaveCount(1)
   const before = (await readNoteMetas(notes))[0]!.position as { x: number; y: number }

@@ -1,16 +1,36 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
+import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
+import { ShortcutHelp } from './components/ShortcutHelp'
+import { matchShortcut } from './shortcuts'
 import { SearchBar } from './components/SearchBar'
 import type { BoardStore } from './store/boardStore'
 
 export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const state = useStore(store)
 
+  const [helpOpen, setHelpOpen] = useState(false)
+
   useEffect(() => {
     void store.getState().init()
+  }, [store])
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const action = matchShortcut(e)
+      if (action === 'openFolder') {
+        e.preventDefault()
+        void store.getState().chooseFolder()
+      } else if (action === 'help') {
+        e.preventDefault()
+        setHelpOpen((open) => !open)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   }, [store])
 
   const { nodes, edges } = useMemo(
@@ -32,6 +52,14 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     <div className="app">
       <header className="topbar">
         <span className="brand">Note Plot</span>
+        <button
+          type="button"
+          className="help-button"
+          title="Atalhos (F1)"
+          onClick={() => setHelpOpen(true)}
+        >
+          ?
+        </button>
         {screen.kind === 'board' && (
           <>
             <SearchBar
@@ -43,9 +71,12 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               onPick={state.focusNote}
               onClear={state.clearSearch}
             />
-            <span className="folder-path" data-testid="folder-path" title={screen.folder}>
-              {screen.folder}
-            </span>
+            <FolderMenu
+              current={screen.folder}
+              recent={state.recentFolders}
+              onOpen={state.openFolder}
+              onChoose={state.chooseFolder}
+            />
           </>
         )}
       </header>
@@ -63,8 +94,10 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           <FolderScreen
             reason={screen.reason}
             missingFolder={screen.reason === 'missing' ? screen.missingFolder : undefined}
+            recent={state.recentFolders}
             onChoose={state.chooseFolder}
             onRetry={state.init}
+            onOpen={state.openFolder}
           />
         )}
         {screen.kind === 'board' && (
@@ -74,6 +107,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             edges={edges}
             highlight={highlight}
             focus={state.focus}
+            editingNoteId={state.editingNoteId}
             onNodeMoved={(id, kind, position) =>
               kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
             }
@@ -88,6 +122,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           />
         )}
       </main>
+      {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     </div>
   )
 }

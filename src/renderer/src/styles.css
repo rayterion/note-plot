@@ -46,14 +46,119 @@ button {
   font-weight: 600;
 }
 
-.folder-path {
+.folder-menu {
+  position: relative;
   flex-shrink: 1;
   min-width: 0;
+  margin-left: auto;
+}
+
+.folder-path {
+  max-width: 100%;
+  border-color: transparent;
+  background: transparent;
   color: var(--muted);
   font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.folder-path:hover {
+  border-color: var(--line);
+}
+
+.folder-menu-list {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  max-width: 480px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
+}
+
+.folder-menu-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 12px;
+  text-align: left;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-menu-list button:hover:not(:disabled) {
+  background: #eef3fd;
+}
+
+.folder-menu-list button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.folder-menu-list .folder-choose {
+  border-top: 1px solid var(--line);
+}
+
+.folder-missing {
+  font-size: 11px;
+}
+
+.folder-recents {
+  margin-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.folder-recents h2 {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 11px;
+  background: var(--bg);
+}
+
+.help-button {
+  padding: 2px 9px;
+  border-radius: 50%;
+}
+
+.help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  background: rgb(0 0 0 / 25%);
+}
+
+.help {
+  max-width: 560px;
+  padding: 16px 24px;
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 25%);
+}
+
+.help td {
+  padding: 4px 8px;
+  vertical-align: top;
 }
 
 .error-banner {

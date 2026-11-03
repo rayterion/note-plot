@@ -75,4 +75,9 @@ describe('NoteCard', () => {
 
     expect(onSave).toHaveBeenCalledWith('Título\ncorpo')
   })
+
+  it('opens straight in the editor when just created', () => {
+    render(<NoteCard title="" text="" onSave={vi.fn()} startEditing />)
+    expect(document.activeElement).toBe(screen.getByRole('textbox'))
+  })
 })

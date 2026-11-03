@@ -1,16 +1,23 @@
+import type { RecentFolder } from '../../../shared/ipc'
+
 interface FolderScreenProps {
   reason: 'first-run' | 'missing'
   missingFolder?: string
+  recent?: RecentFolder[]
   onChoose: () => void
   onRetry: () => void
+  onOpen?: (folder: string) => void
 }
 
 export function FolderScreen({
   reason,
   missingFolder,
+  recent = [],
   onChoose,
-  onRetry
+  onRetry,
+  onOpen
 }: FolderScreenProps): React.JSX.Element {
+  const available = recent.filter((r) => r.exists && r.folder !== missingFolder)
   return (
     <div className="folder-screen" data-testid="folder-screen">
       {reason === 'first-run' ? (
@@ -37,6 +44,16 @@ export function FolderScreen({
           </button>
         )}
       </div>
+      {onOpen && available.length > 0 && (
+        <div className="folder-recents">
+          <h2>Pastas recentes</h2>
+          {available.map((r) => (
+            <button key={r.folder} type="button" onClick={() => onOpen(r.folder)}>
+              {r.folder}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
