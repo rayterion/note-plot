@@ -47,3 +47,58 @@ export async function readNoteMetas(folder: string): Promise<Record<string, unkn
 export async function txtFiles(folder: string): Promise<string[]> {
   return (await readdir(folder)).filter((n) => n.endsWith('.txt'))
 }
+
+interface SeedNote {
+  id: string
+  text: string
+  position: { x: number; y: number }
+  categoryId: string | null
+}
+
+interface SeedBlock {
+  id: string
+  name: string
+  position: { x: number; y: number }
+}
+
+/** Cria a pasta já com notas e blocos em posições conhecidas. */
+export async function seedFolder(
+  folder: string,
+  { notes = [], blocks = [] }: { notes?: SeedNote[]; blocks?: SeedBlock[] }
+): Promise<void> {
+  const { mkdir, writeFile } = await import('node:fs/promises')
+  const meta = join(folder, '.noteplot')
+  await mkdir(join(meta, 'notes'), { recursive: true })
+  await mkdir(join(meta, 'blocks'), { recursive: true })
+  const stamp = '2026-11-03T00:00:00.000Z'
+  for (const n of notes) {
+    const fileName = `${n.id}-seed.txt`
+    await writeFile(join(folder, fileName), n.text)
+    await writeFile(
+      join(meta, 'notes', `${n.id}.json`),
+      JSON.stringify({
+        id: n.id,
+        fileName,
+        position: n.position,
+        categoryId: n.categoryId,
+        tags: [],
+        createdAt: stamp,
+        updatedAt: stamp
+      })
+    )
+  }
+  for (const b of blocks) {
+    await writeFile(
+      join(meta, 'blocks', `${b.id}.json`),
+      JSON.stringify({ ...b, color: '#f6c344' })
+    )
+  }
+}
+
+export async function readNoteMeta(folder: string, id: string): Promise<Record<string, unknown>> {
+  return JSON.parse(await readFile(join(folder, '.noteplot', 'notes', `${id}.json`), 'utf8'))
+}
+
+export async function linkFiles(folder: string): Promise<string[]> {
+  return readdir(join(folder, '.noteplot', 'links')).catch(() => [] as string[])
+}

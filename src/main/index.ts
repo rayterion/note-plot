@@ -2,7 +2,8 @@ import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createBoard } from '../core/board'
 import { createUlid } from '../core/ulid'
-import { registerHandlers } from '../shared/ipc'
+import { eventChannel, registerHandlers } from '../shared/ipc'
+import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
@@ -36,7 +37,10 @@ const session = createSession({
       newId,
       now: () => new Date()
     }),
-  appInfo: () => ({ name: app.getName(), version: app.getVersion(), platform: process.platform })
+  appInfo: () => ({ name: app.getName(), version: app.getVersion(), platform: process.platform }),
+  watcher: new ChokidarFolderWatcher(),
+  notify: (snapshot) => mainWindow?.webContents.send(eventChannel('boardChanged'), snapshot),
+  onError: (error) => console.warn('Falha ao reler a pasta:', error)
 })
 
 function createWindow(): void {
@@ -71,6 +75,8 @@ void app.whenReady().then(() => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()
   })
 })
+
+app.on('will-quit', () => session.dispose())
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()

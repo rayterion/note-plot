@@ -25,11 +25,11 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 ## Fase 2 — Organização física
 
-- [ ] Arrastar a ponta do fio para outro bloco muda a categoria
-- [ ] Nota se desloca para perto do novo bloco (animação)
-- [ ] Atração física: notas se agrupam em volta do bloco sem se sobrepor
-- [ ] Fio nota ↔ nota (estilo distinto): criar e remover
-- [ ] Vigiar a pasta (eventos nativos + polling de fallback) e recarregar mudanças externas
+- [x] Arrastar a ponta do fio para outro bloco muda a categoria
+- [x] Nota se desloca para perto do novo bloco (animação)
+- [x] Atração física: notas se agrupam em volta do bloco sem se sobrepor
+- [x] Fio nota ↔ nota (estilo distinto): criar e remover
+- [x] Vigiar a pasta (eventos nativos + polling de fallback) e recarregar mudanças externas
 - [x] Tratar .txt órfão e metadado órfão (adiantado na Fase 1)
 
 ## Fase 3 — Busca ao vivo

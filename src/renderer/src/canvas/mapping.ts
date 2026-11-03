@@ -37,7 +37,8 @@ export function toCanvas(
       id: `link-${l.id}`,
       kind: 'note-note',
       source: l.fromNoteId,
-      target: l.toNoteId
+      target: l.toNoteId,
+      linkId: l.id
     }))
   ]
   return { nodes, edges }

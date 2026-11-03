@@ -54,7 +54,9 @@ describe('toCanvas', () => {
 
     const { edges } = toCanvas([note('N1', null), note('N2', null)], [], [link])
 
-    expect(edges).toEqual([{ id: 'link-L1', kind: 'note-note', source: 'N1', target: 'N2' }])
+    expect(edges).toEqual([
+      { id: 'link-L1', kind: 'note-note', source: 'N1', target: 'N2', linkId: 'L1' }
+    ])
   })
 
   it('puts blocks before notes so notes render on top', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { NoteView } from '../../../core/board'
-import type { Block } from '../../../core/model'
+import type { BoardSnapshot, NoteView } from '../../../core/board'
+import type { Block, Link } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import { createBoardStore } from './boardStore'
 
@@ -21,6 +21,8 @@ function note(over: Partial<NoteView> = {}): NoteView {
   }
 }
 
+let emitBoardChanged: (snapshot: BoardSnapshot) => void = () => {}
+
 function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
   const fail = async (): Promise<never> => {
     throw new Error('não esperado')
@@ -37,8 +39,16 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     createNote: fail,
     updateNoteText: fail,
     moveNote: fail,
+    setNoteCategory: fail,
     createBlock: fail,
     updateBlock: fail,
+    moveBlock: fail,
+    createLink: fail,
+    removeLink: fail,
+    on: (_event, listener) => {
+      emitBoardChanged = listener
+      return () => {}
+    },
     ...over
   }
 }
@@ -212,7 +222,11 @@ describe('board actions', () => {
       ...patch,
       id
     }))
-    const store = await openStore({ createBlock, updateBlock })
+    const moveBlock = vi.fn(async (id: string, position: { x: number; y: number }) => ({
+      block: { ...created, name: 'Trabalho', id, position },
+      notes: []
+    }))
+    const store = await openStore({ createBlock, updateBlock, moveBlock })
 
     await store.getState().createBlock({ x: 1, y: 2 })
     await store.getState().renameBlock('B2', 'Trabalho')
@@ -238,5 +252,105 @@ describe('board actions', () => {
     store.getState().dismissError()
 
     expect(store.getState().error).toBeNull()
+  })
+})
+
+describe('Phase 2 actions', () => {
+  async function openStore(over: Partial<NotePlotApi>) {
+    const store = createBoardStore(
+      fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }), ...over })
+    )
+    await store.getState().init()
+    return store
+  }
+
+  it('applies the position the main process decided after a move', async () => {
+    const store = await openStore({
+      moveNote: vi.fn().mockResolvedValue(note({ position: { x: 240, y: 0 } }))
+    })
+
+    await store.getState().moveNote('N1', { x: 10, y: 10 })
+
+    expect(store.getState().notes.N1?.position).toEqual({ x: 240, y: 0 })
+  })
+
+  it('moving a block also moves the notes the main process returned', async () => {
+    const moveBlock = vi.fn().mockResolvedValue({
+      block: { ...block, position: { x: 100, y: 0 } },
+      notes: [note({ categoryId: 'B1', position: { x: 100, y: 100 } })]
+    })
+    const store = await openStore({ moveBlock })
+
+    await store.getState().moveBlock('B1', { x: 100, y: 0 })
+
+    expect(moveBlock).toHaveBeenCalledWith('B1', { x: 100, y: 0 })
+    expect(store.getState().blocks.B1?.position).toEqual({ x: 100, y: 0 })
+    expect(store.getState().notes.N1?.position).toEqual({ x: 100, y: 100 })
+  })
+
+  it('reverts a block move that failed', async () => {
+    const store = await openStore({ moveBlock: vi.fn().mockRejectedValue(new Error('falhou')) })
+
+    await store.getState().moveBlock('B1', { x: 100, y: 0 })
+
+    expect(store.getState().blocks.B1?.position).toEqual({ x: 0, y: 0 })
+    expect(store.getState().error).toMatch(/falhou/)
+  })
+
+  it('changes the category of a note', async () => {
+    const moved = note({ categoryId: 'B1', position: { x: 0, y: 100 } })
+    const setNoteCategory = vi.fn().mockResolvedValue(moved)
+    const store = await openStore({ setNoteCategory })
+
+    await store.getState().changeNoteCategory('N1', 'B1')
+
+    expect(setNoteCategory).toHaveBeenCalledWith('N1', 'B1')
+    expect(store.getState().notes.N1).toEqual(moved)
+  })
+
+  it('adds a link once, even if the main process returns an existing one', async () => {
+    const link: Link = { id: 'L1', fromNoteId: 'N1', toNoteId: 'N2' }
+    const store = await openStore({ createLink: vi.fn().mockResolvedValue(link) })
+
+    await store.getState().createLink('N1', 'N2')
+    await store.getState().createLink('N2', 'N1')
+
+    expect(store.getState().links).toEqual([link])
+  })
+
+  it('removes a link right away and restores it if saving fails', async () => {
+    const link: Link = { id: 'L1', fromNoteId: 'N1', toNoteId: 'N2' }
+    let fail: (e: Error) => void = () => {}
+    const store = await openStore({
+      createLink: vi.fn().mockResolvedValue(link),
+      removeLink: vi.fn(() => new Promise<void>((_r, reject) => (fail = reject)))
+    })
+    await store.getState().createLink('N1', 'N2')
+
+    const pending = store.getState().removeLink('L1')
+    expect(store.getState().links).toEqual([])
+
+    fail(new Error('sem permissão'))
+    await pending
+    expect(store.getState().links).toEqual([link])
+  })
+
+  it('applies a snapshot pushed by the main process (external change)', async () => {
+    const store = await openStore({})
+    const external = note({ id: 'N9', text: 'De fora', title: 'De fora' })
+
+    emitBoardChanged({ notes: [external], blocks: [], links: [] })
+
+    expect(store.getState().notes).toEqual({ N9: external })
+    expect(store.getState().blocks).toEqual({})
+  })
+
+  it('ignores pushed snapshots while no folder is open', async () => {
+    const store = createBoardStore(fakeApi())
+    await store.getState().init()
+
+    emitBoardChanged({ notes: [note()], blocks: [], links: [] })
+
+    expect(store.getState().notes).toEqual({})
   })
 })

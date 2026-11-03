@@ -101,3 +101,15 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 5. **Arquivos órfãos:** .txt sem metadados vira nota nova "sem categoria" numa área de entrada; metadado sem .txt é ignorado e mantido (não apagado) até limpeza manual.
 
 6. **Título = primeira linha não vazia do .txt.** O metadado guarda o nome do arquivo (`fileName`); quando o título muda, o app renomeia o .txt para o novo slug (grava o novo, atualiza o metadado, remove o antigo). Um .txt criado por fora mantém o nome original. A nota continua autoexplicativa fora do app.
+
+## Decisões da Fase 2
+
+7. **Atração física** (regras em `src/core/layout.ts`):
+   - Nenhuma nota ou bloco novo, nem nota solta após arrastar, fica sobreposta: é empurrada para a vaga livre mais próxima.
+   - Nota de categoria solta a mais de 800 unidades do bloco volta (animada) para a primeira vaga livre abaixo dele.
+   - Arrastar um bloco leva junto as notas da categoria, mantendo o arranjo.
+   - Trocar de categoria (arrastando a ponta do fio até outro bloco) põe a nota numa vaga livre do novo bloco. Soltar o fio no vazio não muda nada.
+
+8. **Fio nota↔nota:** arrastar do ponto à direita de uma nota até outra nota. Não duplica (A→B e B→A são o mesmo fio). Selecionar o fio e apertar Delete remove; Delete nunca apaga notas nem blocos.
+
+9. **Vigiar a pasta:** chokidar com eventos nativos; no Linux, se a pasta estiver em NTFS/FAT/rede (via `/proc/mounts`), usa polling. Além disso, releitura completa a cada 10 s em qualquer sistema (cobre drives virtuais como o G: do Google Drive). A janela só é avisada se o conteúdo realmente mudou, então as gravações do próprio app não causam recarga.

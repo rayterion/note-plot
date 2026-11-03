@@ -1,23 +1,75 @@
-// Posições iniciais. A atração física em volta do bloco vem na Fase 2.
+// Geometria do canvas: espaço ocupado, vaga livre mais próxima e vagas em volta de um bloco.
 
 import type { Block, Point } from './model'
 
-const CARD_W = 240
-const CARD_H = 160
+export interface Size {
+  w: number
+  h: number
+}
+
+export interface Rect extends Size {
+  x: number
+  y: number
+}
+
+/** Área reservada por um cartão de nota (já inclui folga entre cartões). */
+export const NOTE_FOOTPRINT: Size = { w: 240, h: 180 }
+export const BLOCK_FOOTPRINT: Size = { w: 240, h: 100 }
+/** Nota de uma categoria solta além disto volta para perto do bloco. */
+export const ATTRACTION_RADIUS = 800
+
 const COLUMNS = 3
-const BLOCK_GAP = 100
-const INBOX_X = -400
+const SEARCH_STEP = 20
+const SEARCH_MAX = 4000
 
-export function positionNearBlock(block: Block, index: number): Point {
-  const col = index % COLUMNS
-  const row = Math.floor(index / COLUMNS)
-  return {
-    x: block.position.x + col * CARD_W,
-    y: block.position.y + BLOCK_GAP + row * CARD_H
+export const rectAt = ({ x, y }: Point, { w, h }: Size): Rect => ({ x, y, w, h })
+
+export function overlaps(a: Rect, b: Rect): boolean {
+  return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+export const distance = (a: Point, b: Point): number => Math.hypot(a.x - b.x, a.y - b.y)
+
+const isFree = (p: Point, size: Size, occupied: Rect[]): boolean => {
+  const r = rectAt(p, size)
+  return !occupied.some((o) => overlaps(o, r))
+}
+
+/** Ponto livre mais próximo de `desired`, procurando em anéis cada vez maiores. */
+export function findFreeSpot(desired: Point, occupied: Rect[], size: Size = NOTE_FOOTPRINT): Point {
+  if (isFree(desired, size, occupied)) return desired
+  const reach = SEARCH_MAX + Math.max(size.w, size.h)
+  const nearby = occupied.filter(
+    (o) => Math.abs(o.x - desired.x) < reach && Math.abs(o.y - desired.y) < reach
+  )
+  for (let r = SEARCH_STEP; r <= SEARCH_MAX; r += SEARCH_STEP) {
+    const ring: Point[] = []
+    for (let d = -r; d <= r; d += SEARCH_STEP) {
+      ring.push(
+        { x: desired.x + d, y: desired.y - r },
+        { x: desired.x + d, y: desired.y + r },
+        { x: desired.x - r, y: desired.y + d },
+        { x: desired.x + r, y: desired.y + d }
+      )
+    }
+    ring.sort((a, b) => distance(a, desired) - distance(b, desired))
+    const spot = ring.find((p) => isFree(p, size, nearby))
+    if (spot) return spot
   }
+  return desired
 }
 
-/** Coluna de entrada para notas sem metadados (criadas por fora do app). */
-export function inboxPosition(index: number): Point {
-  return { x: INBOX_X, y: index * CARD_H }
+/** Primeira vaga livre na grade abaixo do bloco. */
+export function slotNearBlock(block: Block, occupied: Rect[]): Point {
+  const top = block.position.y + BLOCK_FOOTPRINT.h
+  for (let row = 0; row < 100; row++) {
+    for (let col = 0; col < COLUMNS; col++) {
+      const p = { x: block.position.x + col * NOTE_FOOTPRINT.w, y: top + row * NOTE_FOOTPRINT.h }
+      if (isFree(p, NOTE_FOOTPRINT, occupied)) return p
+    }
+  }
+  return findFreeSpot({ x: block.position.x, y: top }, occupied)
 }
+
+/** Onde entram as notas sem metadados (criadas por fora do app). */
+export const inboxAnchor = (): Point => ({ x: -400, y: 0 })

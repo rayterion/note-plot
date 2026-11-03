@@ -60,6 +60,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             onCreateNote={state.createNote}
             onCreateBlock={state.createBlock}
             onAddNoteToBlock={state.addNoteToBlock}
+            onNoteCategoryChange={state.changeNoteCategory}
+            onLinkCreate={state.createLink}
+            onLinkRemove={state.removeLink}
           />
         )}
       </main>

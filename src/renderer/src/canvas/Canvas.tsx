@@ -10,20 +10,26 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
-  type Edge,
-  type Node,
+  type EdgeChange,
   type NodeChange,
   type NodeProps
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { createContext, useContext, useMemo, useRef, useState } from 'react'
 import { BlockCard } from './BlockCard'
+import {
+  findDropTarget,
+  HANDLES,
+  pointerOf,
+  toFlowEdges,
+  toFlowNodes,
+  type BlockNode,
+  type FlowEdge,
+  type FlowNode,
+  type NoteNode
+} from './flow'
 import { NoteCard } from './NoteCard'
-import type { CanvasActions, CanvasEdge, CanvasNode, CanvasNodeKind, CanvasProps } from './types'
-
-type NoteNode = Node<{ title: string; text: string }, 'note'>
-type BlockNode = Node<{ name: string; color: string }, 'block'>
-type FlowNode = NoteNode | BlockNode
+import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
 const ActionsContext = createContext<CanvasActions | null>(null)
 
@@ -37,8 +43,16 @@ function NoteNodeView({ id, data }: NodeProps<NoteNode>): React.JSX.Element {
   const { onNoteTextChange } = useActions()
   return (
     <div data-note-id={id}>
-      <Handle type="target" position={Position.Top} isConnectable={false} />
+      <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
+      <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
       <NoteCard title={data.title} text={data.text} onSave={(text) => onNoteTextChange(id, text)} />
+      <Handle
+        id={HANDLES.linkOut}
+        type="source"
+        position={Position.Right}
+        className="link-handle"
+        title="Arraste até outra nota para ligar"
+      />
     </div>
   )
 }
@@ -53,46 +67,16 @@ function BlockNodeView({ id, data }: NodeProps<BlockNode>): React.JSX.Element {
         onRename={(name) => onBlockRename(id, name)}
         onAddNote={() => onAddNoteToBlock(id)}
       />
-      <Handle type="source" position={Position.Bottom} isConnectable={false} />
+      <Handle id={HANDLES.catOut} type="source" position={Position.Bottom} isConnectable={false} />
     </div>
   )
 }
 
 const nodeTypes = { note: NoteNodeView, block: BlockNodeView }
 
-/** Converte para nós do React Flow preservando o que só o React Flow conhece (medidas, seleção, arrasto). */
-function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode[] {
-  const prev = new Map(previous.map((n) => [n.id, n]))
-  return nodes.map((n): FlowNode => {
-    const old = prev.get(n.id)
-    const keep = old
-      ? {
-          measured: old.measured,
-          selected: old.selected,
-          dragging: old.dragging,
-          position: old.dragging ? old.position : n.position
-        }
-      : { position: n.position }
-    return n.kind === 'note'
-      ? { id: n.id, type: 'note', data: { title: n.title, text: n.text }, ...keep }
-      : {
-          id: n.id,
-          type: 'block',
-          data: { name: n.name, color: n.color },
-          zIndex: -1,
-          ...keep
-        }
-  })
-}
-
-function toFlowEdges(edges: CanvasEdge[]): Edge[] {
-  return edges.map((e) => ({
-    id: e.id,
-    source: e.source,
-    target: e.target,
-    className: `edge-${e.kind}`,
-    selectable: false
-  }))
+function targetUnderPointer(event: MouseEvent | TouchEvent) {
+  const p = pointerOf(event)
+  return p ? findDropTarget(document.elementsFromPoint(p.x, p.y)) : null
 }
 
 function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Element {
@@ -104,7 +88,24 @@ function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Eleme
     setFlowNodes((prev) => toFlowNodes(nodes, prev))
   }
 
-  const flowEdges = useMemo(() => toFlowEdges(edges), [edges])
+  // Fios vêm das props; só a seleção (para apagar com Delete) é estado local.
+  const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set())
+  const flowEdges = useMemo(
+    () => toFlowEdges(edges).map((e) => ({ ...e, selected: selectedEdges.has(e.id) })),
+    [edges, selectedEdges]
+  )
+  function onEdgesChange(changes: EdgeChange<FlowEdge>[]) {
+    const selects = changes.filter((c) => c.type === 'select')
+    if (selects.length === 0) return
+    setSelectedEdges((prev) => {
+      const next = new Set(prev)
+      for (const c of selects) {
+        if (c.selected) next.add(c.id)
+        else next.delete(c.id)
+      }
+      return next
+    })
+  }
   const wrapper = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition } = useReactFlow()
 
@@ -125,7 +126,7 @@ function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Eleme
           }
         }}
       >
-        <ReactFlow<FlowNode>
+        <ReactFlow<FlowNode, FlowEdge>
           nodes={flowNodes}
           edges={flowEdges}
           nodeTypes={nodeTypes}
@@ -135,6 +136,27 @@ function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Eleme
           onNodeDragStop={(_event, _node, dragged) => {
             for (const n of dragged) actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
           }}
+          // Fio de categoria: soltar a ponta do bloco sobre outro bloco muda a categoria.
+          onReconnect={() => {}}
+          onReconnectEnd={(event, edge) => {
+            const target = targetUnderPointer(event)
+            if (target?.kind === 'block' && target.id !== edge.source) {
+              actions.onNoteCategoryChange(edge.target, target.id)
+            }
+          }}
+          // Fio nota↔nota: arrastar do ponto à direita da nota e soltar sobre outra nota.
+          onConnectEnd={(event, state) => {
+            const from = state.fromNode?.id
+            const target = targetUnderPointer(event)
+            if (from && target?.kind === 'note' && target.id !== from) {
+              actions.onLinkCreate(from, target.id)
+            }
+          }}
+          onEdgesChange={onEdgesChange}
+          onEdgesDelete={(deleted) => {
+            for (const e of deleted) if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+          }}
+          deleteKeyCode={['Delete', 'Backspace']}
           zoomOnDoubleClick={false}
           minZoom={0.1}
           maxZoom={4}

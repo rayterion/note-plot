@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { IPC_CHANNELS, createApi, registerHandlers, type IpcHandlers } from './ipc'
+import {
+  IPC_CHANNELS,
+  createApi,
+  createEvents,
+  eventChannel,
+  registerHandlers,
+  type IpcHandlers
+} from './ipc'
 
 const unused = async (): Promise<never> => {
   throw new Error('não usado neste teste')
@@ -13,8 +20,12 @@ const handlers: IpcHandlers = {
   createNote: unused,
   updateNoteText: unused,
   moveNote: unused,
+  setNoteCategory: unused,
   createBlock: unused,
-  updateBlock: unused
+  updateBlock: unused,
+  moveBlock: unused,
+  createLink: unused,
+  removeLink: unused
 }
 
 describe('createApi', () => {
@@ -105,5 +116,40 @@ describe('createApi + registerHandlers round trip', () => {
       version: '0.0.0-test',
       platform: 'linux'
     })
+  })
+})
+
+describe('createEvents', () => {
+  it('subscribes on a channel distinct from the invoke channels', () => {
+    const subscribe = vi.fn().mockReturnValue(() => {})
+    createEvents(subscribe).on('boardChanged', () => {})
+
+    const [channel] = subscribe.mock.calls[0]!
+    expect(channel).toBe(eventChannel('boardChanged'))
+    expect(IPC_CHANNELS as readonly string[]).not.toContain(channel)
+  })
+
+  it('delivers the payload to the listener', () => {
+    let deliver: (payload: unknown) => void = () => {}
+    const events = createEvents((_channel, listener) => {
+      deliver = listener
+      return () => {}
+    })
+    const listener = vi.fn()
+    events.on('boardChanged', listener)
+
+    const snapshot = { notes: [], blocks: [], links: [] }
+    deliver(snapshot)
+
+    expect(listener).toHaveBeenCalledWith(snapshot)
+  })
+
+  it('returns the unsubscribe function', () => {
+    const unsubscribe = vi.fn()
+    const off = createEvents(() => unsubscribe).on('boardChanged', () => {})
+
+    off()
+
+    expect(unsubscribe).toHaveBeenCalledOnce()
   })
 })

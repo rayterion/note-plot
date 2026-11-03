@@ -14,6 +14,8 @@ export interface CanvasEdge {
   kind: CanvasEdgeKind
   source: Id
   target: Id
+  /** Só nos fios nota↔nota: id do Link nos metadados. */
+  linkId?: Id
 }
 
 export interface CanvasActions {
@@ -23,6 +25,10 @@ export interface CanvasActions {
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void
   onAddNoteToBlock: (blockId: Id) => void
+  /** A ponta do fio de categoria foi solta sobre outro bloco. */
+  onNoteCategoryChange: (noteId: Id, blockId: Id) => void
+  onLinkCreate: (fromNoteId: Id, toNoteId: Id) => void
+  onLinkRemove: (linkId: Id) => void
 }
 
 export interface CanvasProps extends CanvasActions {

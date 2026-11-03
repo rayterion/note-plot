@@ -26,7 +26,11 @@ export interface LocalConfigStore {
   save(config: LocalConfig): Promise<void>
 }
 
-export type FolderChange = { kind: 'note'; fileName: string } | { kind: 'meta'; fileName: string }
+export type FolderChange =
+  | { kind: 'note'; fileName: string }
+  | { kind: 'meta'; fileName: string }
+  /** Releitura periódica de segurança, para sistemas de arquivos sem eventos confiáveis. */
+  | { kind: 'rescan' }
 
 export type Unsubscribe = () => void
 

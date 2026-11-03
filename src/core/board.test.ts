@@ -1,5 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createBoard, type BoardDeps } from './board'
+import {
+  ATTRACTION_RADIUS,
+  BLOCK_FOOTPRINT,
+  NOTE_FOOTPRINT,
+  distance,
+  overlaps,
+  rectAt
+} from './layout'
 import type { NoteMeta } from './model'
 import { MemoryNoteRepository, memoryMetadata } from './testing/memory'
 
@@ -218,7 +226,7 @@ describe('blocks', () => {
 
     const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
     await board.updateBlock(block.id, { name: 'Lar' })
-    const moved = await board.updateBlock(block.id, { position: { x: 9, y: 9 } })
+    const { block: moved } = await board.moveBlock(block.id, { x: 9, y: 9 })
 
     expect(moved).toMatchObject({ name: 'Lar', position: { x: 9, y: 9 } })
     expect(meta.blocks.items.get(block.id)).toEqual(moved)
@@ -247,17 +255,302 @@ describe('persistence round trip', () => {
     await board.load()
     const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
     const note = await board.createNote({ categoryId: block.id, text: 'Lâmpada' })
-    await board.moveNote(note.id, { x: 50, y: 60 })
+    await board.moveNote(note.id, { x: 500, y: 400 })
 
     const reloaded = await createBoard(deps).load()
 
     expect(reloaded.blocks).toEqual([block])
     expect(reloaded.notes).toEqual([
-      expect.objectContaining({ id: note.id, categoryId: block.id, position: { x: 50, y: 60 } })
+      expect.objectContaining({ id: note.id, categoryId: block.id, position: { x: 500, y: 400 } })
     ])
   })
 })
 
 it('refuses changes before load', async () => {
   await expect(createBoard(deps).createNote({ position: { x: 0, y: 0 } })).rejects.toThrow(/load/)
+})
+
+describe('no overlap', () => {
+  it('nudges a new note away from an existing one', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+
+    const b = await board.createNote({ position: { x: 10, y: 10 } })
+
+    expect(overlaps(rectAt(a.position, NOTE_FOOTPRINT), rectAt(b.position, NOTE_FOOTPRINT))).toBe(
+      false
+    )
+  })
+
+  it('a new categorized note skips a slot taken by a free note', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const squatter = await board.createNote({ position: { x: 0, y: BLOCK_FOOTPRINT.h } })
+
+    const note = await board.createNote({ categoryId: block.id })
+
+    expect(note.position).not.toEqual(squatter.position)
+  })
+
+  it('nudges a new block away from a note', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await board.createNote({ position: { x: 0, y: 0 } })
+
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+
+    expect(
+      overlaps(rectAt({ x: 0, y: 0 }, NOTE_FOOTPRINT), rectAt(block.position, BLOCK_FOOTPRINT))
+    ).toBe(false)
+  })
+})
+
+describe('moveNote rules', () => {
+  it('keeps a free note exactly where it was dropped on empty space', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    const moved = await board.moveNote(note.id, { x: 3000, y: 3000 })
+
+    expect(moved.position).toEqual({ x: 3000, y: 3000 })
+  })
+
+  it('nudges a note dropped on top of another', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+
+    const moved = await board.moveNote(b.id, { x: 5, y: 5 })
+
+    expect(
+      overlaps(rectAt(a.position, NOTE_FOOTPRINT), rectAt(moved.position, NOTE_FOOTPRINT))
+    ).toBe(false)
+    expect(meta.notes.items.get(b.id)?.position).toEqual(moved.position)
+  })
+
+  it('a note of a category may move around its block', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: block.id })
+
+    const moved = await board.moveNote(note.id, { x: 400, y: 300 })
+
+    expect(moved.position).toEqual({ x: 400, y: 300 })
+  })
+
+  it('a note dropped too far from its block is pulled back to it', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: block.id })
+
+    const moved = await board.moveNote(note.id, { x: 5000, y: 5000 })
+
+    expect(distance(moved.position, block.position)).toBeLessThan(ATTRACTION_RADIUS)
+  })
+})
+
+describe('setNoteCategory', () => {
+  it('moves the note to the new block, physically', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const trabalho = await board.createBlock({ name: 'Trabalho', position: { x: 3000, y: 0 } })
+    const note = await board.createNote({ categoryId: casa.id })
+
+    const moved = await board.setNoteCategory(note.id, trabalho.id)
+
+    expect(moved.categoryId).toBe(trabalho.id)
+    expect(distance(moved.position, trabalho.position)).toBeLessThan(ATTRACTION_RADIUS)
+    expect(meta.notes.items.get(note.id)).toMatchObject({
+      categoryId: trabalho.id,
+      position: moved.position
+    })
+  })
+
+  it('does not stack the moved note on notes already there', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const trabalho = await board.createBlock({ name: 'Trabalho', position: { x: 3000, y: 0 } })
+    const resident = await board.createNote({ categoryId: trabalho.id })
+    const note = await board.createNote({ categoryId: casa.id })
+
+    const moved = await board.setNoteCategory(note.id, trabalho.id)
+
+    expect(
+      overlaps(rectAt(resident.position, NOTE_FOOTPRINT), rectAt(moved.position, NOTE_FOOTPRINT))
+    ).toBe(false)
+  })
+
+  it('is a no-op for the same category', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: casa.id })
+    await board.moveNote(note.id, { x: 300, y: 300 })
+
+    const same = await board.setNoteCategory(note.id, casa.id)
+
+    expect(same.position).toEqual({ x: 300, y: 300 })
+  })
+
+  it('rejects an unknown block', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(board.setNoteCategory(note.id, 'nope')).rejects.toThrow(/bloco/i)
+  })
+})
+
+describe('moveBlock', () => {
+  it('drags its notes along, keeping their arrangement', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const a = await board.createNote({ categoryId: block.id })
+    const b = await board.createNote({ categoryId: block.id })
+    const free = await board.createNote({ position: { x: -2000, y: -2000 } })
+
+    const result = await board.moveBlock(block.id, { x: 500, y: 200 })
+
+    expect(result.block.position).toEqual({ x: 500, y: 200 })
+    const moved = Object.fromEntries(result.notes.map((n) => [n.id, n.position]))
+    expect(moved[a.id]).toEqual({ x: a.position.x + 500, y: a.position.y + 200 })
+    expect(moved[b.id]).toEqual({ x: b.position.x + 500, y: b.position.y + 200 })
+    expect(moved[free.id]).toBeUndefined()
+    expect(meta.notes.items.get(a.id)?.position).toEqual(moved[a.id])
+    expect(meta.blocks.items.get(block.id)?.position).toEqual({ x: 500, y: 200 })
+  })
+})
+
+describe('links', () => {
+  it('creates a note-to-note link', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+
+    const link = await board.createLink(a.id, b.id)
+
+    expect(link).toMatchObject({ fromNoteId: a.id, toNoteId: b.id })
+    expect(meta.links.items.get(link.id)).toEqual(link)
+  })
+
+  it('does not duplicate a link, in either direction', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+    const first = await board.createLink(a.id, b.id)
+
+    const again = await board.createLink(b.id, a.id)
+
+    expect(again).toEqual(first)
+    expect(meta.links.items.size).toBe(1)
+  })
+
+  it('rejects a link to itself or to an unknown note', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(board.createLink(a.id, a.id)).rejects.toThrow()
+    await expect(board.createLink(a.id, 'nope')).rejects.toThrow(/nota/i)
+  })
+
+  it('removes a link', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+    const link = await board.createLink(a.id, b.id)
+
+    await board.removeLink(link.id)
+
+    expect(meta.links.items.size).toBe(0)
+    expect((await createBoard(deps).load()).links).toEqual([])
+  })
+
+  it('removing an unknown link is harmless', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await expect(board.removeLink('nope')).resolves.toBeUndefined()
+  })
+})
+
+describe('reload', () => {
+  it('reports no change when nothing changed outside', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await board.createNote({ position: { x: 0, y: 0 }, text: 'Oi' })
+
+    const result = await board.reload()
+
+    expect(result.changed).toBe(false)
+  })
+
+  it('picks up text edited outside the app', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Oi' })
+    files.files.set(note.fileName, 'Editado no outro PC\r\n')
+
+    const result = await board.reload()
+
+    expect(result.changed).toBe(true)
+    expect(result.snapshot.notes[0]).toMatchObject({ text: 'Editado no outro PC\n' })
+  })
+
+  it('drops a note whose file was deleted outside, keeping its metadata', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+    files.files.delete(note.fileName)
+
+    const result = await board.reload()
+
+    expect(result.snapshot.notes).toEqual([])
+    expect(meta.notes.items.has(note.id)).toBe(true)
+  })
+
+  it('picks up metadata changed by the other machine', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+    meta.notes.items.set(note.id, { ...meta.notes.items.get(note.id)!, position: { x: 9, y: 9 } })
+
+    const result = await board.reload()
+
+    expect(result.changed).toBe(true)
+    expect(result.snapshot.notes[0]?.position).toEqual({ x: 9, y: 9 })
+  })
+
+  it('adopts a new external .txt', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    files.files.set('nova.txt', 'Nova')
+
+    const result = await board.reload()
+
+    expect(result.changed).toBe(true)
+    expect(result.snapshot.notes.map((n) => n.fileName)).toEqual(['nova.txt'])
+  })
+
+  it('later changes act on the reloaded state', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    files.files.set('nova.txt', 'Nova')
+    const { snapshot } = await board.reload()
+
+    const moved = await board.moveNote(snapshot.notes[0]!.id, { x: 7000, y: 7000 })
+
+    expect(moved.position).toEqual({ x: 7000, y: 7000 })
+  })
 })

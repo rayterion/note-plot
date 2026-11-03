@@ -1,9 +1,9 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createBoard } from '../core/board'
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { createBoard, type BoardSnapshot } from '../core/board'
 import type { LocalConfig } from '../core/model'
-import type { LocalConfigStore } from '../core/ports'
+import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
 import { MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
 import { createUlid } from '../core/ulid'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
@@ -23,26 +23,49 @@ class MemoryConfig implements LocalConfigStore {
   }
 }
 
+class FakeWatcher implements FolderWatcher {
+  watching: { folder: string; onChange: (c: FolderChange) => void; stop: Mock<() => void> }[] = []
+  watch(folder: string, onChange: (c: FolderChange) => void) {
+    const stop = vi.fn<() => void>()
+    this.watching.push({ folder, onChange, stop })
+    return stop
+  }
+  trigger(change: FolderChange = { kind: 'rescan' }) {
+    this.watching.at(-1)!.onChange(change)
+  }
+}
+
 describe('createSession (fakes)', () => {
   let config: MemoryConfig
   let existing: Set<string>
   let deps: SessionDeps
+  let watcher: FakeWatcher
+  let files: Map<string, MemoryNoteRepository>
+  let notify: Mock<(snapshot: BoardSnapshot) => void>
 
   beforeEach(() => {
     config = new MemoryConfig()
     existing = new Set(['/notas', '/outra'])
+    watcher = new FakeWatcher()
+    files = new Map()
+    notify = vi.fn<(snapshot: BoardSnapshot) => void>()
     deps = {
       config,
       folderExists: async (f) => existing.has(f),
       pickFolder: vi.fn().mockResolvedValue('/notas'),
-      openBoard: () =>
-        createBoard({
-          notes: new MemoryNoteRepository(),
+      openBoard: (folder) => {
+        const repo = new MemoryNoteRepository()
+        files.set(folder, repo)
+        return createBoard({
+          notes: repo,
           meta: memoryMetadata(),
           newId: createUlid(),
           now: () => new Date()
-        }),
-      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' })
+        })
+      },
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher,
+      notify
     }
   })
 
@@ -116,6 +139,124 @@ describe('createSession (fakes)', () => {
   })
 })
 
+describe('createSession (watching)', () => {
+  let deps: SessionDeps
+  let watcher: FakeWatcher
+  let repo: MemoryNoteRepository
+  let notify: Mock<(snapshot: BoardSnapshot) => void>
+
+  beforeEach(() => {
+    watcher = new FakeWatcher()
+    notify = vi.fn<(snapshot: BoardSnapshot) => void>()
+    deps = {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () => {
+        repo = new MemoryNoteRepository()
+        return createBoard({
+          notes: repo,
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        })
+      },
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher,
+      notify
+    }
+  })
+
+  it('watches the opened folder', async () => {
+    await createSession(deps).openFolder('/notas')
+    expect(watcher.watching.map((w) => w.folder)).toEqual(['/notas'])
+  })
+
+  it('stops watching the previous folder when switching', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/a')
+    await session.openFolder('/b')
+
+    expect(watcher.watching[0]!.stop).toHaveBeenCalledOnce()
+    expect(watcher.watching[1]!.stop).not.toHaveBeenCalled()
+  })
+
+  it('notifies the window with the new snapshot after an external change', async () => {
+    await createSession(deps).openFolder('/notas')
+    repo.files.set('externa.txt', 'Vinda de fora')
+
+    watcher.trigger({ kind: 'note', fileName: 'externa.txt' })
+
+    await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce())
+    expect(notify.mock.calls[0]![0].notes).toEqual([
+      expect.objectContaining({ fileName: 'externa.txt', title: 'Vinda de fora' })
+    ])
+  })
+
+  it('stays quiet when the change was the app own write', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+    await session.createNote({ position: { x: 0, y: 0 }, text: 'Minha' })
+
+    watcher.trigger({ kind: 'note', fileName: 'qualquer.txt' })
+    await new Promise((r) => setTimeout(r, 20))
+
+    expect(notify).not.toHaveBeenCalled()
+  })
+
+  it('runs reloads and changes one at a time', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+    repo.files.set('externa.txt', 'x')
+
+    watcher.trigger()
+    const note = await session.createNote({ position: { x: 5000, y: 5000 }, text: 'y' })
+
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+    const ids = (await session.openFolder('/notas')).ok
+    expect(ids).toBe(true)
+    expect(note.title).toBe('y')
+  })
+
+  it('keeps running if a reload fails', async () => {
+    const onError = vi.fn()
+    const session = createSession({ ...deps, onError })
+    await session.openFolder('/notas')
+    repo.list = async () => {
+      throw new Error('drive sumiu')
+    }
+
+    watcher.trigger()
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalled())
+    repo.list = MemoryNoteRepository.prototype.list.bind(repo)
+    await expect(session.createNote({ position: { x: 0, y: 0 } })).resolves.toBeTruthy()
+  })
+
+  it('dispose stops the watcher', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+
+    session.dispose()
+
+    expect(watcher.watching[0]!.stop).toHaveBeenCalledOnce()
+  })
+
+  it('delegates the Phase 2 board actions', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+    const a = await session.createBlock({ name: 'A', position: { x: 0, y: 0 } })
+    const b = await session.createBlock({ name: 'B', position: { x: 3000, y: 0 } })
+    const n1 = await session.createNote({ categoryId: a.id })
+    const n2 = await session.createNote({ position: { x: -3000, y: 0 } })
+
+    expect((await session.setNoteCategory(n1.id, b.id)).categoryId).toBe(b.id)
+    expect((await session.moveBlock(b.id, { x: 3100, y: 0 })).notes).toHaveLength(1)
+    const link = await session.createLink(n1.id, n2.id)
+    await expect(session.removeLink(link.id)).resolves.toBeUndefined()
+  })
+})
+
 describe('createSession (real folder)', () => {
   const tempDir = useTempDir()
 
@@ -134,7 +275,9 @@ describe('createSession (real folder)', () => {
           newId: createUlid(),
           now: () => new Date()
         }),
-      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' })
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher: { watch: () => () => {} },
+      notify: () => {}
     }
     return { root, notesDir, deps }
   }

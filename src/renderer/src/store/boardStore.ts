@@ -1,7 +1,7 @@
 // Estado da janela. Fala com o processo principal só pela NotePlotApi.
 
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import type { NoteView } from '../../../core/board'
+import type { BoardSnapshot, NoteView } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
 import type { NotePlotApi, OpenFolderResult } from '../../../shared/ipc'
 
@@ -27,6 +27,10 @@ export interface BoardState {
   createBlock(position: Point): Promise<void>
   renameBlock(id: Id, name: string): Promise<void>
   moveBlock(id: Id, position: Point): Promise<void>
+  changeNoteCategory(noteId: Id, blockId: Id | null): Promise<void>
+  createLink(fromNoteId: Id, toNoteId: Id): Promise<void>
+  removeLink(id: Id): Promise<void>
+  applySnapshot(snapshot: BoardSnapshot): void
   dismissError(): void
 }
 
@@ -40,20 +44,18 @@ const byId = <T extends { id: Id }>(items: T[]): Record<Id, T> =>
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export function createBoardStore(api: NotePlotApi): BoardStore {
-  return createStore<BoardState>()((set, get) => {
+  const store = createStore<BoardState>()((set, get) => {
     function applyOpen(result: OpenFolderResult): void {
       if (!result.ok) {
         set({ screen: { kind: 'choose', reason: 'missing', missingFolder: result.folder } })
         return
       }
-      const { notes, blocks, links } = result.snapshot
-      set({
-        screen: { kind: 'board', folder: result.folder },
-        notes: byId(notes),
-        blocks: byId(blocks),
-        links
-      })
+      set({ screen: { kind: 'board', folder: result.folder } })
+      setSnapshot(result.snapshot)
     }
+
+    const setSnapshot = ({ notes, blocks, links }: BoardSnapshot) =>
+      set({ notes: byId(notes), blocks: byId(blocks), links })
 
     const putNote = (note: NoteView) => set({ notes: { ...get().notes, [note.id]: note } })
     const putBlock = (block: Block) => set({ blocks: { ...get().blocks, [block.id]: block } })
@@ -105,7 +107,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         if (!current) return Promise.resolve()
         putNote({ ...current, position })
         return attempt(
-          async () => void (await api.moveNote(id, position)),
+          async () => putNote(await api.moveNote(id, position)),
           () => putNote({ ...get().notes[id]!, position: current.position })
         )
       },
@@ -124,12 +126,42 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         if (!current) return Promise.resolve()
         putBlock({ ...current, position })
         return attempt(
-          async () => void (await api.updateBlock(id, { position })),
+          async () => {
+            const moved = await api.moveBlock(id, position)
+            putBlock(moved.block)
+            set({ notes: { ...get().notes, ...byId(moved.notes) } })
+          },
           () => putBlock({ ...get().blocks[id]!, position: current.position })
         )
+      },
+
+      changeNoteCategory: (noteId, blockId) =>
+        attempt(async () => putNote(await api.setNoteCategory(noteId, blockId))),
+
+      createLink: (fromNoteId, toNoteId) =>
+        attempt(async () => {
+          const link = await api.createLink(fromNoteId, toNoteId)
+          if (!get().links.some((l) => l.id === link.id)) set({ links: [...get().links, link] })
+        }),
+
+      removeLink(id) {
+        const link = get().links.find((l) => l.id === id)
+        if (!link) return Promise.resolve()
+        set({ links: get().links.filter((l) => l.id !== id) })
+        return attempt(
+          () => api.removeLink(id),
+          () => set({ links: [...get().links, link] })
+        )
+      },
+
+      applySnapshot(snapshot) {
+        if (get().screen.kind === 'board') setSnapshot(snapshot)
       },
 
       dismissError: () => set({ error: null })
     }
   })
+
+  api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
+  return store
 }
