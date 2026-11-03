@@ -2,6 +2,8 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard, type BoardSnapshot } from '../core/board'
+import { createSearch } from '../core/search'
+import { NaiveTextIndex } from '../core/testing/memory'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
 import { MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
@@ -65,7 +67,9 @@ describe('createSession (fakes)', () => {
       },
       appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
       watcher,
-      notify
+      notify,
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date()
     }
   })
 
@@ -163,7 +167,9 @@ describe('createSession (watching)', () => {
       },
       appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
       watcher,
-      notify
+      notify,
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date()
     }
   })
 
@@ -257,6 +263,72 @@ describe('createSession (watching)', () => {
   })
 })
 
+describe('createSession (search)', () => {
+  function deps(): SessionDeps & { repo: () => MemoryNoteRepository; watcher: FakeWatcher } {
+    let repo = new MemoryNoteRepository()
+    const watcher = new FakeWatcher()
+    return {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () => {
+        repo = new MemoryNoteRepository()
+        return createBoard({
+          notes: repo,
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        })
+      },
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher,
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      repo: () => repo
+    }
+  }
+
+  it('returns no results while no folder is open', async () => {
+    await expect(createSession(deps()).search('luz')).resolves.toEqual({
+      results: [],
+      warnings: []
+    })
+  })
+
+  it('searches the open folder, including notes just created or edited', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'Conta de luz' })
+
+    expect((await session.search('luz')).results.map((r) => r.noteId)).toEqual([note.id])
+
+    await session.updateNoteText(note.id, 'Conta de água')
+    expect((await session.search('luz')).results).toEqual([])
+    expect((await session.search('agua')).results).toHaveLength(1)
+  })
+
+  it('sees notes that arrived from outside', async () => {
+    const d = deps()
+    const session = createSession(d)
+    await session.openFolder('/notas')
+    d.repo().files.set('externa.txt', 'Vinda do Windows')
+
+    d.watcher.trigger()
+    await vi.waitFor(async () => expect((await session.search('windows')).results).toHaveLength(1))
+  })
+
+  it('does not mix notes of the previous folder', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/a')
+    await session.createNote({ position: { x: 0, y: 0 }, text: 'Só na pasta A' })
+
+    await session.openFolder('/b')
+
+    expect((await session.search('pasta')).results).toEqual([])
+  })
+})
+
 describe('createSession (real folder)', () => {
   const tempDir = useTempDir()
 
@@ -277,7 +349,9 @@ describe('createSession (real folder)', () => {
         }),
       appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
       watcher: { watch: () => () => {} },
-      notify: () => {}
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date()
     }
     return { root, notesDir, deps }
   }

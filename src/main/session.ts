@@ -2,6 +2,7 @@
 
 import type { BoardSnapshot, NoteBoard } from '../core/board'
 import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
+import type { Search } from '../core/search'
 import { decideStartup, rememberFolder } from '../core/startup'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
 
@@ -15,6 +16,9 @@ export interface SessionDeps {
   /** Avisa a janela de que a pasta mudou por fora. */
   notify: (snapshot: BoardSnapshot) => void
   onError?: (error: unknown) => void
+  /** Um índice novo por pasta aberta. */
+  createSearch: () => Search
+  now: () => Date
 }
 
 export interface Session extends IpcHandlers {
@@ -23,6 +27,7 @@ export interface Session extends IpcHandlers {
 
 export function createSession(deps: SessionDeps): Session {
   let board: NoteBoard | null = null
+  let search: Search | null = null
   let stopWatching: Unsubscribe | null = null
   let reloadQueued = false
 
@@ -69,6 +74,7 @@ export function createSession(deps: SessionDeps): Session {
         const snapshot = await next.load()
         stopWatching?.()
         board = next
+        search = deps.createSearch()
         stopWatching = deps.watcher.watch(folder, () => scheduleReload(next))
         await deps.config.save(rememberFolder(await deps.config.load(), folder))
         return { ok: true, folder, snapshot } as const
@@ -83,6 +89,13 @@ export function createSession(deps: SessionDeps): Session {
     moveBlock: onBoard((b, id, position) => b.moveBlock(id, position)),
     createLink: onBoard((b, from, to) => b.createLink(from, to)),
     removeLink: onBoard((b, id) => b.removeLink(id)),
+
+    search: (query) =>
+      exclusive(async () =>
+        board && search
+          ? search.query(query, board.snapshot(), deps.now())
+          : { results: [], warnings: [] }
+      ),
 
     dispose() {
       stopWatching?.()

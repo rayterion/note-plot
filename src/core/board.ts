@@ -53,6 +53,8 @@ export interface ReloadResult {
 
 export interface NoteBoard {
   load(): Promise<BoardSnapshot>
+  /** Estado atual em memória, sem ler o disco. */
+  snapshot(): BoardSnapshot
   /** Relê a pasta (mudanças feitas por fora) e diz se algo mudou. */
   reload(): Promise<ReloadResult>
   createNote(input: CreateNoteInput): Promise<NoteView>
@@ -184,6 +186,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       state = await readAll()
       return snapshotOf(state)
     },
+
+    snapshot: () => snapshotOf(loaded()),
 
     async reload() {
       const before = state ? fingerprint(snapshotOf(state)) : null

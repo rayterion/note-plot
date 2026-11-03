@@ -1,0 +1,102 @@
+import { describe, expect, it } from 'vitest'
+import { parseQuery } from './query'
+
+// Datas no fuso local, como o usuário as lê.
+const day = (y: number, m: number, d: number) => new Date(y, m - 1, d)
+const now = new Date(2026, 10, 3, 15, 30) // 3 nov 2026, 15h30
+
+describe('parseQuery — text', () => {
+  it('keeps plain words as the text part', () => {
+    expect(parseQuery('trocar lâmpada', now)).toMatchObject({
+      text: 'trocar lâmpada',
+      warnings: []
+    })
+  })
+
+  it('is empty for blank input', () => {
+    expect(parseQuery('   ', now)).toMatchObject({ text: '', isEmpty: true })
+  })
+
+  it('treats unknown prefixes as text', () => {
+    expect(parseQuery('http://x.com', now).text).toBe('http://x.com')
+  })
+
+  it('is case-insensitive on the filter name', () => {
+    expect(parseQuery('CAT:casa', now).filters.categories).toEqual(['casa'])
+  })
+})
+
+describe('parseQuery — cat: tag: ligada:', () => {
+  it('collects several filters and leaves the rest as text', () => {
+    const q = parseQuery('cat:casa luz tag:urgente ligada:conta', now)
+    expect(q.text).toBe('luz')
+    expect(q.filters).toMatchObject({
+      categories: ['casa'],
+      tags: ['urgente'],
+      linkedTo: ['conta']
+    })
+    expect(q.isEmpty).toBe(false)
+  })
+
+  it('accepts quoted values with spaces', () => {
+    expect(parseQuery('cat:"minha casa" x', now).filters.categories).toEqual(['minha casa'])
+  })
+
+  it('accepts a # on tag values', () => {
+    expect(parseQuery('tag:#urgente', now).filters.tags).toEqual(['urgente'])
+  })
+
+  it('warns about a filter without value', () => {
+    const q = parseQuery('cat: luz', now)
+    expect(q.filters.categories).toEqual([])
+    expect(q.warnings).toHaveLength(1)
+  })
+})
+
+describe('parseQuery — data:', () => {
+  const range = (input: string) => parseQuery(input, now).filters.dates[0]
+
+  it('a day', () => {
+    expect(range('data:2026-11-02')).toEqual({ from: day(2026, 11, 2), to: day(2026, 11, 3) })
+  })
+
+  it('a month', () => {
+    expect(range('data:2026-02')).toEqual({ from: day(2026, 2, 1), to: day(2026, 3, 1) })
+  })
+
+  it('a year', () => {
+    expect(range('data:2025')).toEqual({ from: day(2025, 1, 1), to: day(2026, 1, 1) })
+  })
+
+  it('after and before a period', () => {
+    expect(range('data:>2026-10')).toEqual({ from: day(2026, 11, 1) })
+    expect(range('data:>=2026-10')).toEqual({ from: day(2026, 10, 1) })
+    expect(range('data:<2026-10')).toEqual({ to: day(2026, 10, 1) })
+    expect(range('data:<=2026-10')).toEqual({ to: day(2026, 11, 1) })
+  })
+
+  it('an inclusive range', () => {
+    expect(range('data:2026-10-01..2026-10-31')).toEqual({
+      from: day(2026, 10, 1),
+      to: day(2026, 11, 1)
+    })
+  })
+
+  it('hoje, ontem and last N days', () => {
+    expect(range('data:hoje')).toEqual({ from: day(2026, 11, 3), to: day(2026, 11, 4) })
+    expect(range('data:ontem')).toEqual({ from: day(2026, 11, 2), to: day(2026, 11, 3) })
+    expect(range('data:7d')).toEqual({ from: day(2026, 10, 28), to: day(2026, 11, 4) })
+  })
+
+  it('warns and ignores an invalid date', () => {
+    const q = parseQuery('data:amanhã luz', now)
+    expect(q.filters.dates).toEqual([])
+    expect(q.warnings[0]).toMatch(/amanhã/)
+    expect(q.text).toBe('luz')
+  })
+
+  it('rejects impossible dates', () => {
+    expect(parseQuery('data:2026-13-01', now).warnings).toHaveLength(1)
+    expect(parseQuery('data:2026-02-30', now).warnings).toHaveLength(1)
+  })
+})

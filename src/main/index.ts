@@ -1,12 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createBoard } from '../core/board'
+import { createSearch } from '../core/search'
 import { createUlid } from '../core/ulid'
 import { eventChannel, registerHandlers } from '../shared/ipc'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
+import { MiniSearchIndex } from './adapters/MiniSearchIndex'
 import { folderExists } from './adapters/folderExists'
 import { createSession } from './session'
 
@@ -40,7 +42,9 @@ const session = createSession({
   appInfo: () => ({ name: app.getName(), version: app.getVersion(), platform: process.platform }),
   watcher: new ChokidarFolderWatcher(),
   notify: (snapshot) => mainWindow?.webContents.send(eventChannel('boardChanged'), snapshot),
-  onError: (error) => console.warn('Falha ao reler a pasta:', error)
+  onError: (error) => console.warn('Falha ao reler a pasta:', error),
+  createSearch: () => createSearch(new MiniSearchIndex()),
+  now: () => new Date()
 })
 
 function createWindow(): void {

@@ -1,0 +1,165 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import type { BoardSnapshot, NoteView } from './board'
+import type { Block, Link } from './model'
+import { createSearch } from './search'
+import { NaiveTextIndex } from './testing/memory'
+
+const now = new Date(2026, 10, 3, 12)
+
+function note(id: string, text: string, over: Partial<NoteView> = {}): NoteView {
+  return {
+    id,
+    fileName: `${id}.txt`,
+    position: { x: 0, y: 0 },
+    categoryId: null,
+    tags: [],
+    createdAt: new Date(2026, 0, 1).toISOString(),
+    updatedAt: new Date(2026, 10, 1).toISOString(),
+    text,
+    title: text.split('\n')[0]!,
+    ...over
+  }
+}
+
+const casa: Block = { id: 'BCASA', name: 'Casa', position: { x: 0, y: 0 }, color: '#000' }
+const trabalho: Block = { id: 'BTRAB', name: 'Trabalho', position: { x: 0, y: 0 }, color: '#000' }
+
+let index: NaiveTextIndex
+let snapshot: BoardSnapshot
+
+beforeEach(() => {
+  index = new NaiveTextIndex()
+  snapshot = {
+    blocks: [casa, trabalho],
+    links: [{ id: 'L1', fromNoteId: 'N1', toNoteId: 'N3' } satisfies Link],
+    notes: [
+      note('N1', 'Trocar lâmpada\nda cozinha #urgente', { categoryId: 'BCASA' }),
+      note('N2', 'Relatório mensal\nentregar sexta', {
+        categoryId: 'BTRAB',
+        tags: ['urgente'],
+        updatedAt: new Date(2026, 10, 3, 9).toISOString()
+      }),
+      note('N3', 'Conta de luz\npagar até dia 10 #casa', {
+        updatedAt: new Date(2026, 9, 15).toISOString()
+      })
+    ]
+  }
+})
+
+const ids = (input: string) =>
+  createSearch(index)
+    .query(input, snapshot, now)
+    .results.map((r) => r.noteId)
+
+describe('text search', () => {
+  it('returns nothing for an empty query', () => {
+    expect(createSearch(index).query('  ', snapshot, now)).toEqual({ results: [], warnings: [] })
+  })
+
+  it('finds notes by title or body, best first', () => {
+    snapshot.notes.push(note('N4', 'Outra coisa\nfalar da lampada'))
+    expect(ids('lampada')).toEqual(['N1', 'N4'])
+  })
+
+  it('returns title, snippet with highlight and category name', () => {
+    const [r] = createSearch(index).query('cozinha', snapshot, now).results
+    expect(r).toMatchObject({ noteId: 'N1', title: 'Trocar lâmpada', categoryName: 'Casa' })
+    const [s, e] = r!.snippetHighlights[0]!
+    expect(r!.snippet.slice(s, e)).toBe('cozinha')
+  })
+
+  it('highlights the match in the title too', () => {
+    const [r] = createSearch(index).query('lampada', snapshot, now).results
+    const [s, e] = r!.titleHighlights[0]!
+    expect(r!.title.slice(s, e)).toBe('lâmpada')
+  })
+
+  it('a note without category has a null category name', () => {
+    expect(createSearch(index).query('luz', snapshot, now).results[0]!.categoryName).toBeNull()
+  })
+})
+
+describe('filters', () => {
+  it('cat: matches the block name, ignoring case and accents', () => {
+    expect(ids('cat:CASA')).toEqual(['N1'])
+    expect(ids('cat:trab')).toEqual(['N2'])
+  })
+
+  it('cat:nenhuma finds notes without category', () => {
+    expect(ids('cat:nenhuma')).toEqual(['N3'])
+  })
+
+  it('several cat: filters mean either category', () => {
+    expect(ids('cat:casa cat:trabalho').sort()).toEqual(['N1', 'N2'])
+  })
+
+  it('tag: uses metadata tags and #hashtags in the text', () => {
+    expect(ids('tag:urgente').sort()).toEqual(['N1', 'N2'])
+    expect(ids('tag:casa')).toEqual(['N3'])
+  })
+
+  it('several tag: filters must all match', () => {
+    snapshot.notes[1] = { ...snapshot.notes[1]!, tags: ['urgente', 'chefe'] }
+    expect(ids('tag:urgente tag:chefe')).toEqual(['N2'])
+  })
+
+  it('tag: needs the whole tag, not a prefix', () => {
+    expect(ids('tag:urg')).toEqual([])
+  })
+
+  it('ligada: finds notes linked to a note with that title', () => {
+    expect(ids('ligada:conta')).toEqual(['N1'])
+    expect(ids('ligada:lampada')).toEqual(['N3'])
+  })
+
+  it('ligada:sim and ligada:não', () => {
+    expect(ids('ligada:sim').sort()).toEqual(['N1', 'N3'])
+    expect(ids('ligada:não')).toEqual(['N2'])
+    expect(ids('ligada:nao')).toEqual(['N2'])
+  })
+
+  it('data: filters by last modification', () => {
+    expect(ids('data:hoje')).toEqual(['N2'])
+    expect(ids('data:2026-10')).toEqual(['N3'])
+    expect(ids('data:>=2026-11').sort()).toEqual(['N1', 'N2'])
+  })
+
+  it('filters only: newest first', () => {
+    expect(ids('data:2026')).toEqual(['N2', 'N1', 'N3'])
+  })
+
+  it('text and filters together', () => {
+    expect(ids('tag:urgente sexta')).toEqual(['N2'])
+    expect(ids('cat:casa sexta')).toEqual([])
+  })
+
+  it('passes parser warnings along', () => {
+    expect(createSearch(index).query('data:amanhã', snapshot, now).warnings).toHaveLength(1)
+  })
+})
+
+describe('sync', () => {
+  it('indexes every note once and skips unchanged ones', () => {
+    const search = createSearch(index)
+    search.query('x', snapshot, now)
+    search.query('y', snapshot, now)
+    expect(index.upserts.sort()).toEqual(['N1', 'N2', 'N3'])
+  })
+
+  it('reindexes an edited note', () => {
+    const search = createSearch(index)
+    search.query('x', snapshot, now)
+    snapshot.notes[0] = { ...snapshot.notes[0]!, text: 'Agora fala de janelas', title: 'Agora' }
+
+    expect(search.query('janelas', snapshot, now).results.map((r) => r.noteId)).toEqual(['N1'])
+  })
+
+  it('drops removed notes from the index', () => {
+    const search = createSearch(index)
+    search.query('x', snapshot, now)
+    snapshot.notes = snapshot.notes.filter((n) => n.id !== 'N3')
+
+    expect(search.query('luz', snapshot, now).results).toEqual([])
+    expect(index.removals).toEqual(['N3'])
+  })
+})

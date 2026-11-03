@@ -554,3 +554,16 @@ describe('reload', () => {
     expect(moved.position).toEqual({ x: 7000, y: 7000 })
   })
 })
+
+describe('snapshot', () => {
+  it('returns the current in-memory state without reading the disk', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Oi' })
+    files.list = async () => {
+      throw new Error('não deveria ler o disco')
+    }
+
+    expect(board.snapshot().notes).toEqual([expect.objectContaining({ id: note.id, text: 'Oi' })])
+  })
+})

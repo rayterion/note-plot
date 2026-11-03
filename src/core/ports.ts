@@ -38,14 +38,22 @@ export interface FolderWatcher {
   watch(folder: string, onChange: (change: FolderChange) => void): Unsubscribe
 }
 
-export interface SearchHit {
-  noteId: Id
-  score: number
-  snippet: string
+/** Documento no índice de texto: título com peso maior que o corpo. */
+export interface IndexedDoc {
+  id: Id
+  title: string
+  body: string
 }
 
-export interface SearchIndex {
-  upsert(note: NoteContent, meta: NoteMeta | null): void
+export interface TextHit {
+  id: Id
+  score: number
+  /** Termos do documento que casaram (já normalizados), para destacar. */
+  terms: string[]
+}
+
+export interface TextIndex {
+  upsert(doc: IndexedDoc): void
   remove(id: Id): void
-  search(query: string): SearchHit[]
+  search(text: string): TextHit[]
 }

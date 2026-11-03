@@ -10,6 +10,7 @@ import type {
   NoteView
 } from '../core/board'
 import type { Block, Id, Link, Point } from '../core/model'
+import type { SearchResponse } from '../core/search'
 import type { StartupState } from '../core/startup'
 
 export interface AppInfo {
@@ -36,6 +37,7 @@ export interface IpcHandlers {
   moveBlock: (id: Id, position: Point) => Promise<MovedBlock>
   createLink: (fromNoteId: Id, toNoteId: Id) => Promise<Link>
   removeLink: (id: Id) => Promise<void>
+  search: (query: string) => Promise<SearchResponse>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -53,7 +55,8 @@ export const IPC_CHANNELS = [
   'updateBlock',
   'moveBlock',
   'createLink',
-  'removeLink'
+  'removeLink',
+  'search'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.
