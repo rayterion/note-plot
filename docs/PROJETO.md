@@ -167,7 +167,7 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 # Planejado — Fases 6 e 7
 
-Ainda não implementado. Cada decisão abaixo tem um padrão proposto; as perguntas em aberto estão no fim.
+A Fase 6 está implementada (decisões 31–36). A Fase 7 ainda não. Cada decisão abaixo tem um padrão proposto; as perguntas em aberto estão no fim.
 
 ## Fase 6 — Arquivos grandes, painel lateral, cor/ícone e copiar
 
@@ -293,3 +293,21 @@ Feito para prompts que se copiam várias vezes por dia.
 30. **Fios entre espaços:** não na v1.
 
 Também ficam valendo os padrões propostos para as perguntas que não foram feitas diretamente: histórico com uma revisão por arquivo e prévia no cartão só para notas de até 280 caracteres.
+
+## Decisões da implementação da Fase 6
+
+31. **Edição só no painel.** O cartão não tem mais editor. Duplo clique, Enter num resultado da busca, Ctrl+N e "Abrir" no menu de contexto abrem o painel. Duplo clique num cartão visto de longe aproxima o canvas e abre o painel.
+32. **Painel:**
+    - A largura fica no `localStorage` da janela, que mora na pasta local do app (`userData`); cada máquina guarda a sua.
+    - Esc fecha o painel quando o foco está fora do texto. Dentro do editor, o Esc fica com o CodeMirror (por exemplo, para fechar a busca do Ctrl+F).
+    - Não dá para fechar nem trocar de nota com um conflito sem resolver, porque o texto digitado se perderia.
+    - Se o arquivo for apagado por fora durante a edição, a barra oferece "Recriar com o meu texto" ou "Descartar".
+    - As preferências do editor (quebra de linha, fonte monoespaçada) também ficam no `localStorage`.
+33. **Conflito, como é detectado:** o painel guarda o hash da versão do disco que abriu. Uma mudança vinda de fora, sem edição pendente, recarrega o texto. Com edição pendente, a barra de conflito aparece na hora, sem esperar a próxima gravação. Ao salvar, o processo principal relê o arquivo e compara o hash antes de gravar.
+34. **Copiar, qual nota:** com o foco no painel, Ctrl+Shift+C copia a nota aberta. Fora do painel, copia a última nota clicada no canvas ou, se não houver, a aberta. A cópia vai pela área de transferência do processo principal. Se a nota aberta tem edição não salva, copia o texto do editor.
+35. **Trecho da busca em arquivos grandes:** o termo é procurado só nos primeiros 20 000 caracteres do corpo. Uma ocorrência mais funda ainda conta como resultado; o trecho mostra o começo da nota. Cada texto é normalizado (sem acento) uma vez por busca, não uma vez por termo.
+36. **Desempenho medido** (3 000 notas pequenas e 200 de ~5 mil palavras; `src/main/perf.test.ts`):
+    - abrir: ~0,6 s;
+    - reler sem mudanças: ~0,27 s, sem ler nenhum .txt (antes eram ~0,4 s lendo tudo);
+    - buscar: ~65 ms (antes 442 ms);
+    - cada nota grande chega à janela como um resumo de ~0,5 KB, em vez de ~32 KB.

@@ -49,7 +49,7 @@ import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
 // Contextos com valor estável: mudar as props do canvas não re-renderiza milhares de nós.
 const ActionsContext = createContext<CanvasActions | null>(null)
-const EditingContext = createContext<string | null>(null)
+const OpenNoteContext = createContext<string | null>(null)
 const MatchContext = createContext<MatchStore | null>(null)
 
 /** Abaixo deste zoom o texto fica ilegível: o cartão mostra só o título (bem menos para desenhar). */
@@ -75,27 +75,27 @@ const NoteNodeView = memo(function NoteNodeView({
   data
 }: NodeProps<NoteNode>): React.JSX.Element {
   const actions = useActions()
-  const editingNoteId = useContext(EditingContext)
+  const isOpen = useContext(OpenNoteContext) === id
   const match = useMatch(id)
   const far = useFlowStore(isFar)
   return (
-    <div data-note-id={id} className="np-node" data-match={match}>
+    <div data-note-id={id} className={isOpen ? 'np-node open' : 'np-node'} data-match={match}>
       <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
       <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
-      {far && editingNoteId !== id ? (
+      {far ? (
         <div
           className="note-card far"
           data-testid="note-card"
+          data-color={data.color ?? undefined}
           onDoubleClick={() => actions.onNoteEditRequest(id)}
         >
           {data.title || 'Sem título'}
         </div>
       ) : (
         <NoteCard
-          title={data.title}
-          text={data.text}
-          onSave={(text) => actions.onNoteTextChange(id, text)}
-          startEditing={editingNoteId === id}
+          {...data}
+          onOpen={() => actions.onNoteOpen(id)}
+          onCopy={() => actions.onNoteCopy(id)}
         />
       )}
       <Handle
@@ -143,7 +143,7 @@ function CanvasInner({
   edges,
   highlight,
   focus,
-  editingNoteId,
+  openNoteId,
   ...actions
 }: CanvasProps): React.JSX.Element {
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, []))
@@ -168,7 +168,10 @@ function CanvasInner({
   const stableActions = useMemo<CanvasActions>(
     () => ({
       onNodeMoved: (...a) => actionsRef.current.onNodeMoved(...a),
-      onNoteTextChange: (...a) => actionsRef.current.onNoteTextChange(...a),
+      onNoteOpen: (...a) => actionsRef.current.onNoteOpen(...a),
+      onNoteCopy: (...a) => actionsRef.current.onNoteCopy(...a),
+      onNoteContextMenu: (...a) => actionsRef.current.onNoteContextMenu(...a),
+      onNoteSelect: (...a) => actionsRef.current.onNoteSelect(...a),
       onBlockRename: (...a) => actionsRef.current.onBlockRename(...a),
       onCreateNote: (...a) => actionsRef.current.onCreateNote(...a),
       onCreateBlock: (...a) => actionsRef.current.onCreateBlock(...a),
@@ -256,7 +259,7 @@ function CanvasInner({
   return (
     <ActionsContext.Provider value={stableActions}>
       <MatchContext.Provider value={matchStore}>
-        <EditingContext.Provider value={editingNoteId}>
+        <OpenNoteContext.Provider value={openNoteId}>
           <div
             className={highlight ? 'canvas searching' : 'canvas'}
             data-testid="canvas"
@@ -274,6 +277,14 @@ function CanvasInner({
               onNodesChange={(changes: NodeChange<FlowNode>[]) =>
                 setFlowNodes((ns) => applyNodeChanges(changes, ns))
               }
+              onNodeClick={(_event, node) => {
+                if (node.type === 'note') actions.onNoteSelect(node.id)
+              }}
+              onNodeContextMenu={(event, node) => {
+                if (node.type !== 'note') return
+                event.preventDefault()
+                actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
+              }}
               onNodeDragStop={(_event, _node, dragged) => {
                 for (const n of dragged)
                   actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
@@ -319,7 +330,7 @@ function CanvasInner({
               </Panel>
             </ReactFlow>
           </div>
-        </EditingContext.Provider>
+        </OpenNoteContext.Provider>
       </MatchContext.Provider>
     </ActionsContext.Provider>
   )

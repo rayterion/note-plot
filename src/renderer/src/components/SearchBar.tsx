@@ -46,6 +46,8 @@ interface SearchBarProps {
   semantic: SemanticStatus
   onQueryChange: (query: string) => void
   onPick: (noteId: Id) => void
+  /** Ctrl+Enter: copia o conteúdo sem abrir a nota. */
+  onCopy: (noteId: Id) => void
   onClear: () => void
 }
 
@@ -57,6 +59,7 @@ export function SearchBar({
   semantic,
   onQueryChange,
   onPick,
+  onCopy,
   onClear
 }: SearchBarProps): React.JSX.Element {
   const input = useRef<HTMLInputElement>(null)
@@ -91,7 +94,9 @@ export function SearchBar({
       setActive((i) => Math.max(i - 1, 0))
     } else if (e.key === 'Enter') {
       const chosen = listed[active] ?? listed[0]
-      if (chosen) pick(chosen.noteId)
+      if (!chosen) return
+      if (e.ctrlKey || e.metaKey) onCopy(chosen.noteId)
+      else pick(chosen.noteId)
     } else if (e.key === 'Escape') {
       onClear()
       input.current?.blur()

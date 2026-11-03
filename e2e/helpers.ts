@@ -111,3 +111,24 @@ export async function readNoteMeta(folder: string, id: string): Promise<Record<s
 export async function linkFiles(folder: string): Promise<string[]> {
   return readdir(join(folder, '.noteplot', 'links')).catch(() => [] as string[])
 }
+
+/** Editor do painel lateral (CodeMirror). */
+export const panelEditor = (win: Page) => win.locator('[data-testid="side-panel"] .cm-content')
+
+/** Substitui o texto do painel (fill é atômico: não sofre com teclas do teclado real). */
+export async function fillPanel(win: Page, text: string): Promise<void> {
+  const editor = panelEditor(win)
+  await editor.waitFor()
+  await editor.fill(text)
+}
+
+/** Fecha o painel; fechar salva o que estiver pendente. */
+export async function closePanel(win: Page): Promise<void> {
+  await win.getByTestId('side-panel').getByRole('button', { name: 'Fechar' }).click()
+  await win.getByTestId('side-panel').waitFor({ state: 'detached' })
+}
+
+export async function openNoteInPanel(win: Page, noteId: string): Promise<void> {
+  await win.locator(`[data-note-id="${noteId}"]`).getByTestId('note-card').dblclick()
+  await panelEditor(win).waitFor()
+}

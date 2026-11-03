@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
+import {
+  closePanel,
+  fillPanel,
+  launch,
+  pickFolder,
+  seedFolder,
+  tempDir,
+  type Launched
+} from './helpers'
 
 let launched: Launched
 let win: Page
@@ -142,9 +150,8 @@ test('editar uma nota com busca ativa atualiza os resultados', async () => {
 
   // O canvas está de longe (uma nota fica bem distante): o duplo clique aproxima e abre o editor.
   await win.locator('[data-note-id="NREL"]').getByTestId('note-card').dblclick()
-  const editor = win.locator('textarea.note-editor')
-  await editor.fill('Relatório mensal\nconsertar a janela')
-  await editor.press('Escape')
+  await fillPanel(win, 'Relatório mensal\nconsertar a janela')
+  await closePanel(win)
 
   await expect(options()).toHaveCount(1)
   await expect(node('NREL')).toHaveCSS('opacity', LIT)

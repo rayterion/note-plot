@@ -1,11 +1,14 @@
 // Estado da janela. Fala com o processo principal só pela NotePlotApi.
 
 import { createStore, type StoreApi } from 'zustand/vanilla'
-import type { BoardSnapshot, NoteView } from '../../../core/board'
+import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
 import type { SearchMatch, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
+import { createPanelSlice, type PanelSlice } from './panel'
+
+export { AUTOSAVE_MS } from './panel'
 
 export type Screen =
   | { kind: 'loading' }
@@ -23,9 +26,9 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState {
+export interface BoardState extends PanelSlice {
   screen: Screen
-  notes: Record<Id, NoteView>
+  notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
   links: Link[]
   error: string | null
@@ -34,15 +37,14 @@ export interface BoardState {
   focus: { noteId: Id; seq: number } | null
   semantic: SemanticStatus
   recentFolders: RecentFolder[]
-  /** Nota recém-criada que deve abrir no editor (até ser salva pela primeira vez). */
-  editingNoteId: Id | null
+  /** Última nota clicada no canvas (alvo do Ctrl+Shift+C). */
+  selectedNoteId: Id | null
 
   init(): Promise<void>
   chooseFolder(): Promise<void>
   openFolder(folder: string): Promise<void>
   createNote(position: Point): Promise<void>
   addNoteToBlock(blockId: Id): Promise<void>
-  editNoteText(id: Id, text: string): Promise<void>
   moveNote(id: Id, position: Point): Promise<void>
   createBlock(position: Point): Promise<void>
   renameBlock(id: Id, name: string): Promise<void>
@@ -50,12 +52,13 @@ export interface BoardState {
   changeNoteCategory(noteId: Id, blockId: Id | null): Promise<void>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<void>
   removeLink(id: Id): Promise<void>
-  applySnapshot(snapshot: BoardSnapshot): void
+  applySnapshot(snapshot: BoardSummary): void
+  selectNote(noteId: Id | null): void
   setSearchQuery(query: string): Promise<void>
   clearSearch(): void
   focusNote(noteId: Id): void
-  /** Abre o editor de uma nota (e aproxima o canvas dela, se estiver longe). */
-  requestEdit(noteId: Id): void
+  /** Aproxima o canvas da nota e a abre no painel (duplo clique num cartão visto de longe). */
+  requestEdit(noteId: Id): Promise<void>
   dismissError(): void
 }
 
@@ -88,10 +91,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       setSnapshot(result.snapshot)
     }
 
-    const setSnapshot = ({ notes, blocks, links }: BoardSnapshot) =>
+    const setSnapshot = ({ notes, blocks, links }: BoardSummary) =>
       set({ notes: byId(notes), blocks: byId(blocks), links })
 
-    const putNote = (note: NoteView) => set({ notes: { ...get().notes, [note.id]: note } })
+    const putNote = (note: NoteSummary) => set({ notes: { ...get().notes, [note.id]: note } })
     const putBlock = (block: Block) => set({ blocks: { ...get().blocks, [block.id]: block } })
 
     async function attempt(action: () => Promise<void>, onError?: () => void): Promise<void> {
@@ -103,7 +106,17 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       }
     }
 
+    const panel = createPanelSlice({
+      api,
+      set,
+      get,
+      putNote,
+      attempt,
+      fail: (error) => set({ error })
+    })
+
     return {
+      ...panel,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -113,7 +126,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       focus: null,
       semantic: { state: 'idle' },
       recentFolders: [],
-      editingNoteId: null,
+      selectedNoteId: null,
 
       init: () =>
         attempt(async () => {
@@ -135,23 +148,16 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       createNote: (position) =>
         attempt(async () => {
           const note = await api.createNote({ position })
-          set({ notes: { ...get().notes, [note.id]: note }, editingNoteId: note.id })
+          putNote(note)
+          await get().openNote(note.id)
         }),
 
       addNoteToBlock: (blockId) =>
         attempt(async () => {
           const note = await api.createNote({ categoryId: blockId })
-          set({ notes: { ...get().notes, [note.id]: note }, editingNoteId: note.id })
+          putNote(note)
+          await get().openNote(note.id)
         }),
-
-      editNoteText(id, text) {
-        if (get().editingNoteId === id) set({ editingNoteId: null })
-        const current = get().notes[id]
-        if (!current || current.text === text) return Promise.resolve()
-        // O texto fica visível mesmo se a gravação falhar, para o usuário não perdê-lo.
-        putNote({ ...current, text })
-        return attempt(async () => putNote(await api.updateNoteText(id, text)))
-      },
 
       moveNote(id, position) {
         const current = get().notes[id]
@@ -206,8 +212,12 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       },
 
       applySnapshot(snapshot) {
-        if (get().screen.kind === 'board') setSnapshot(snapshot)
+        if (get().screen.kind !== 'board') return
+        setSnapshot(snapshot)
+        get().syncPanelWithBoard()
       },
+
+      selectNote: (noteId) => set({ selectedNoteId: noteId }),
 
       setSearchQuery(query) {
         const seq = ++searchSeq
@@ -229,8 +239,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
       focusNote: (noteId) => set({ focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
 
-      requestEdit: (noteId) =>
-        set({ editingNoteId: noteId, focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
+      requestEdit(noteId) {
+        get().focusNote(noteId)
+        return get().openNote(noteId)
+      },
 
       dismissError: () => set({ error: null })
     }

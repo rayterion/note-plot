@@ -1,7 +1,16 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launch, pickFolder, readNoteMetas, tempDir, txtFiles, type Launched } from './helpers'
+import {
+  closePanel,
+  fillPanel,
+  launch,
+  pickFolder,
+  readNoteMetas,
+  tempDir,
+  txtFiles,
+  type Launched
+} from './helpers'
 
 let launched: Launched
 let notes: string
@@ -22,9 +31,8 @@ async function open(): Promise<Page> {
 
 async function editNote(win: Page, index: number, text: string): Promise<void> {
   await win.getByTestId('note-card').nth(index).dblclick()
-  const editor = win.getByRole('textbox')
-  await editor.fill(text)
-  await editor.press('Escape')
+  await fillPanel(win, text)
+  await closePanel(win)
 }
 
 test('um .txt criado por fora (CRLF) aparece como cartão com título', async () => {
@@ -85,10 +93,8 @@ test('bloco de categoria: criar, renomear e adicionar nota ligada por fio', asyn
 test('arrastar uma nota salva a nova posição e ela volta no mesmo lugar', async () => {
   const win = await open()
   await win.getByRole('button', { name: 'Nova nota' }).click()
-  // Nota nova abre no editor (o foco chega quando o nó aparece); fecha antes de arrastar.
-  await expect(win.locator('textarea.note-editor')).toBeFocused()
-  await win.locator('textarea.note-editor').press('Escape')
-  await expect(win.locator('textarea.note-editor')).toHaveCount(0)
+  // Nota nova abre no painel; fecha antes de arrastar.
+  await closePanel(win)
   const card = win.getByTestId('note-card')
   await expect(card).toHaveCount(1)
   await expect(card).toBeVisible()

@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  closePanel,
+  fillPanel,
+  openNoteInPanel,
+  panelEditor,
   launch,
   pickFolder,
   readNoteMetas,
@@ -29,11 +33,11 @@ test('Ctrl+N cria uma nota já em edição; digitar e sair grava o .txt', async 
   await win.locator('.react-flow__pane').click()
 
   await win.keyboard.press('Control+n')
-  const editor = win.locator('textarea.note-editor')
-  await expect(editor).toBeFocused()
+  // A nota nova abre no painel, com o cursor no editor.
+  await expect(panelEditor(win)).toBeFocused()
   // fill() é atômico: digitação tecla a tecla pode receber teclas do teclado real da máquina.
-  await editor.fill('Criada pelo atalho\nsegunda linha')
-  await editor.press('Escape')
+  await fillPanel(win, 'Criada pelo atalho\nsegunda linha')
+  await closePanel(win)
 
   await expect(win.getByText('Criada pelo atalho')).toBeVisible()
   await expect
@@ -104,15 +108,15 @@ test('duas instâncias na mesma pasta (como Windows e Ubuntu no mesmo drive) se 
   const pc2 = await start(folder)
 
   // PC1 edita; PC2 vê.
-  await pc1.win.locator('[data-note-id="N1"]').getByTestId('note-card').dblclick()
-  await pc1.win.locator('textarea.note-editor').fill('Nota editada no PC1')
-  await pc1.win.locator('textarea.note-editor').press('Escape')
+  await openNoteInPanel(pc1.win, 'N1')
+  await fillPanel(pc1.win, 'Nota editada no PC1')
+  await closePanel(pc1.win)
   await expect(pc2.win.getByText('Nota editada no PC1')).toBeVisible({ timeout: 5000 })
 
   // PC2 cria; PC1 vê.
   await pc2.win.getByRole('button', { name: '+ nota' }).click()
-  await pc2.win.locator('textarea.note-editor').fill('Criada no PC2')
-  await pc2.win.locator('textarea.note-editor').press('Escape')
+  await fillPanel(pc2.win, 'Criada no PC2')
+  await closePanel(pc2.win)
   await expect(pc1.win.getByText('Criada no PC2')).toBeVisible({ timeout: 5000 })
   await expect(pc1.win.locator('.react-flow__edge.edge-note-block')).toHaveCount(2)
 

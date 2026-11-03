@@ -2,82 +2,73 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NoteCard } from './NoteCard'
+import { NoteCard, type NoteCardProps } from './NoteCard'
 
 afterEach(cleanup)
 
-describe('NoteCard', () => {
-  it('shows the title and the body', () => {
-    render(<NoteCard title="Compras" text={'Compras\nleite\npão'} onSave={vi.fn()} />)
+function setup(over: Partial<NoteCardProps> = {}) {
+  const props: NoteCardProps = {
+    title: 'Lembrete',
+    preview: 'comprar pão',
+    long: false,
+    words: 3,
+    color: null,
+    icon: null,
+    onOpen: vi.fn(),
+    onCopy: vi.fn(),
+    ...over
+  }
+  render(<NoteCard {...props} />)
+  return { ...props, user: userEvent.setup() }
+}
 
-    expect(screen.getByText('Compras')).toBeTruthy()
-    expect(screen.getByTestId('note-body').textContent).toBe('leite\npão')
+describe('NoteCard', () => {
+  it('shows title and preview of a short note', () => {
+    setup()
+    expect(screen.getByText('Lembrete')).toBeTruthy()
+    expect(screen.getByTestId('note-body').textContent).toBe('comprar pão')
+  })
+
+  it('a long note shows only title and size, no body', () => {
+    setup({ title: 'Prompt de revisão', preview: 'instruções…', long: true, words: 5231 })
+    expect(screen.queryByTestId('note-body')).toBeNull()
+    expect(screen.getByTestId('note-size').textContent).toBe('5.231 palavras')
   })
 
   it('shows a placeholder for an untitled note', () => {
-    render(<NoteCard title="" text="" onSave={vi.fn()} />)
+    setup({ title: '', preview: '' })
     expect(screen.getByText('Sem título')).toBeTruthy()
   })
 
-  it('opens an editor with the full text on double click', async () => {
-    const user = userEvent.setup()
-    render(<NoteCard title="A" text={'A\nb'} onSave={vi.fn()} />)
+  it('has no inline editor any more: double click asks to open the note', async () => {
+    const { user, onOpen } = setup()
 
     await user.dblClick(screen.getByTestId('note-card'))
 
-    const editor = screen.getByRole('textbox') as HTMLTextAreaElement
-    expect(editor.value).toBe('A\nb')
-    expect(document.activeElement).toBe(editor)
-  })
-
-  it('keeps canvas gestures out of the editor', async () => {
-    const user = userEvent.setup()
-    render(<NoteCard title="A" text="A" onSave={vi.fn()} />)
-
-    await user.dblClick(screen.getByTestId('note-card'))
-
-    expect(screen.getByRole('textbox').className).toMatch(/nodrag/)
-    expect(screen.getByRole('textbox').className).toMatch(/nowheel/)
-  })
-
-  it('saves the edited text on blur and closes the editor', async () => {
-    const user = userEvent.setup()
-    const onSave = vi.fn()
-    render(<NoteCard title="A" text="A" onSave={onSave} />)
-
-    await user.dblClick(screen.getByTestId('note-card'))
-    await user.type(screen.getByRole('textbox'), ' mais')
-    await user.tab()
-
-    expect(onSave).toHaveBeenCalledWith('A mais')
+    expect(onOpen).toHaveBeenCalledOnce()
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('Escape also saves, so nothing typed is lost', async () => {
-    const user = userEvent.setup()
-    const onSave = vi.fn()
-    render(<NoteCard title="A" text="A" onSave={onSave} />)
+  it('the copy button copies without opening', async () => {
+    const { user, onCopy, onOpen } = setup()
 
-    await user.dblClick(screen.getByTestId('note-card'))
-    await user.type(screen.getByRole('textbox'), '!{Escape}')
+    await user.click(screen.getByRole('button', { name: /copiar/i }))
 
-    expect(onSave).toHaveBeenCalledWith('A!')
+    expect(onCopy).toHaveBeenCalledOnce()
+    expect(onOpen).not.toHaveBeenCalled()
   })
 
-  it('accepts multi-line text', async () => {
-    const user = userEvent.setup()
-    const onSave = vi.fn()
-    render(<NoteCard title="" text="" onSave={onSave} />)
-
-    await user.dblClick(screen.getByTestId('note-card'))
-    await user.type(screen.getByRole('textbox'), 'Título{Enter}corpo')
-    await user.tab()
-
-    expect(onSave).toHaveBeenCalledWith('Título\ncorpo')
+  it('applies the note color and shows its icon', () => {
+    setup({ color: 'azul', icon: 'prompt' })
+    const card = screen.getByTestId('note-card')
+    expect(card.dataset.color).toBe('azul')
+    expect(card.querySelector('[data-icon="prompt"]')).not.toBeNull()
   })
 
-  it('opens straight in the editor when just created', () => {
-    render(<NoteCard title="" text="" onSave={vi.fn()} startEditing />)
-    expect(document.activeElement).toBe(screen.getByRole('textbox'))
+  it('no color and no icon by default', () => {
+    setup()
+    const card = screen.getByTestId('note-card')
+    expect(card.dataset.color).toBeUndefined()
+    expect(card.querySelector('[data-icon]')).toBeNull()
   })
 })

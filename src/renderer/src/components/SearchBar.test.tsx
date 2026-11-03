@@ -20,7 +20,7 @@ const result = (over: Partial<SearchResult>): SearchResult => ({
 })
 
 function setup(props: Partial<Parameters<typeof SearchBar>[0]> = {}) {
-  const handlers = { onQueryChange: vi.fn(), onPick: vi.fn(), onClear: vi.fn() }
+  const handlers = { onQueryChange: vi.fn(), onPick: vi.fn(), onClear: vi.fn(), onCopy: vi.fn() }
   const utils = render(
     <SearchBar
       query=""
@@ -164,4 +164,17 @@ describe('SearchBar — meaning search', () => {
 it('shows the full total when only part of the results is listed', () => {
   setup({ query: 'x', results: [result({ noteId: 'A' })], total: 340 })
   expect(screen.getByText(/340 notas \(mostrando 1\)/)).toBeTruthy()
+})
+
+it('Ctrl+Enter copies the chosen result without opening it', async () => {
+  const { user, onCopy, onPick } = setup({
+    query: 'x',
+    results: [result({ noteId: 'A' }), result({ noteId: 'B' })]
+  })
+  await user.click(screen.getByRole('searchbox'))
+
+  await user.keyboard('{ArrowDown}{Control>}{Enter}{/Control}')
+
+  expect(onCopy).toHaveBeenCalledWith('B')
+  expect(onPick).not.toHaveBeenCalled()
 })

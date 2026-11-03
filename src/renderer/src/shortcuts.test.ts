@@ -24,7 +24,9 @@ describe('matchShortcut', () => {
     ['0', { ctrl: true }, 'fitView'],
     ['o', { ctrl: true }, 'openFolder'],
     ['F1', {}, 'help'],
-    ['?', { shift: true }, 'help']
+    ['?', { shift: true }, 'help'],
+    ['C', { ctrl: true, shift: true }, 'copyNote'],
+    ['Escape', {}, 'closePanel']
   ] as const)('%s → %s', (k, mods, action) => {
     expect(matchShortcut(key(k, mods))).toBe(action)
   })
@@ -42,6 +44,28 @@ describe('matchShortcut', () => {
     expect(matchShortcut(key('n', { ctrl: true }, textarea))).toBeNull()
     expect(matchShortcut(key('?', { shift: true }, textarea))).toBeNull()
     expect(matchShortcut(key('o', { ctrl: true }, textarea))).toBe('openFolder')
+  })
+
+  it('Ctrl+Shift+C also works while typing in the editor', () => {
+    const textarea = document.createElement('textarea')
+    expect(matchShortcut(key('C', { ctrl: true, shift: true }, textarea))).toBe('copyNote')
+  })
+
+  it('Escape does not close the panel while typing (it leaves the field instead)', () => {
+    const input = document.createElement('input')
+    expect(matchShortcut(key('Escape', {}, input))).toBeNull()
+  })
+
+  it('Escape inside the CodeMirror editor is left to the editor', () => {
+    // Estrutura real do CodeMirror: .cm-editor > .cm-content (contenteditable)
+    const editor = document.createElement('div')
+    editor.className = 'cm-editor'
+    const content = document.createElement('div')
+    content.className = 'cm-content'
+    editor.append(content)
+    document.body.append(editor)
+    expect(matchShortcut(key('Escape', {}, content))).toBeNull()
+    editor.remove()
   })
 
   it('ignores plain keys', () => {

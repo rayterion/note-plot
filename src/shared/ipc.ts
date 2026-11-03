@@ -3,11 +3,12 @@
 
 import type {
   BlockPatch,
-  BoardSnapshot,
+  BoardSummary,
   CreateBlockInput,
   CreateNoteInput,
-  MovedBlock,
-  NoteView
+  NoteStylePatch,
+  NoteSummary,
+  NoteText
 } from '../core/board'
 import type { Block, Id, Link, Point } from '../core/model'
 import type { SearchResponse } from '../core/search'
@@ -21,7 +22,7 @@ export interface AppInfo {
 }
 
 export type OpenFolderResult =
-  | { ok: true; folder: string; snapshot: BoardSnapshot }
+  | { ok: true; folder: string; snapshot: BoardSummary }
   | { ok: false; reason: 'missing'; folder: string }
 
 export interface RecentFolder {
@@ -29,18 +30,38 @@ export interface RecentFolder {
   exists: boolean
 }
 
+export type SaveNoteResult =
+  | { ok: true; note: NoteSummary }
+  /** O arquivo mudou (ou sumiu) desde a versão aberta no editor. Nada foi gravado. */
+  | { ok: false; reason: 'conflict'; disk: NoteText | null }
+
+export interface CopyOptions {
+  /** Copia só o corpo, sem a primeira linha. */
+  withoutTitle?: boolean
+  /** Texto do editor com edição ainda não salva; sem ele, copia o que está no disco. */
+  text?: string
+}
+
+export interface MovedBlockSummary {
+  block: Block
+  notes: NoteSummary[]
+}
+
 export interface IpcHandlers {
   getAppInfo: () => Promise<AppInfo>
   getStartup: () => Promise<StartupState>
   pickFolder: () => Promise<string | null>
   openFolder: (folder: string) => Promise<OpenFolderResult>
-  createNote: (input: CreateNoteInput) => Promise<NoteView>
-  updateNoteText: (id: Id, text: string) => Promise<NoteView>
-  moveNote: (id: Id, position: Point) => Promise<NoteView>
-  setNoteCategory: (id: Id, categoryId: Id | null) => Promise<NoteView>
+  createNote: (input: CreateNoteInput) => Promise<NoteSummary>
+  readNote: (id: Id) => Promise<NoteText>
+  saveNote: (id: Id, text: string, baseHash: string | null) => Promise<SaveNoteResult>
+  copyNote: (id: Id, options?: CopyOptions) => Promise<{ words: number }>
+  setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
+  moveNote: (id: Id, position: Point) => Promise<NoteSummary>
+  setNoteCategory: (id: Id, categoryId: Id | null) => Promise<NoteSummary>
   createBlock: (input: CreateBlockInput) => Promise<Block>
   updateBlock: (id: Id, patch: BlockPatch) => Promise<Block>
-  moveBlock: (id: Id, position: Point) => Promise<MovedBlock>
+  moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
   createLink: (fromNoteId: Id, toNoteId: Id) => Promise<Link>
   removeLink: (id: Id) => Promise<void>
   search: (query: string) => Promise<SearchResponse>
@@ -56,7 +77,10 @@ export const IPC_CHANNELS = [
   'pickFolder',
   'openFolder',
   'createNote',
-  'updateNoteText',
+  'readNote',
+  'saveNote',
+  'copyNote',
+  'setNoteStyle',
   'moveNote',
   'setNoteCategory',
   'createBlock',
@@ -76,7 +100,7 @@ const _allChannelsListed: [MissingChannels] extends [never] ? true : MissingChan
 /** Eventos do processo principal para a janela. */
 export interface IpcEvents {
   /** A pasta mudou por fora (outro sistema, editor externo). */
-  boardChanged: BoardSnapshot
+  boardChanged: BoardSummary
   /** Progresso do modelo/índice de significado. */
   semanticStatus: SemanticStatus
 }

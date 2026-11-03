@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { createBoard, type BoardSnapshot } from '../core/board'
+import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { NaiveTextIndex } from '../core/testing/memory'
@@ -44,14 +44,14 @@ describe('createSession (fakes)', () => {
   let deps: SessionDeps
   let watcher: FakeWatcher
   let files: Map<string, MemoryNoteRepository>
-  let notify: Mock<(snapshot: BoardSnapshot) => void>
+  let notify: Mock<(snapshot: BoardSummary) => void>
 
   beforeEach(() => {
     config = new MemoryConfig()
     existing = new Set(['/notas', '/outra'])
     watcher = new FakeWatcher()
     files = new Map()
-    notify = vi.fn<(snapshot: BoardSnapshot) => void>()
+    notify = vi.fn<(snapshot: BoardSummary) => void>()
     deps = {
       config,
       folderExists: async (f) => existing.has(f),
@@ -70,7 +70,8 @@ describe('createSession (fakes)', () => {
       watcher,
       notify,
       createSearch: () => createSearch(new NaiveTextIndex()),
-      now: () => new Date()
+      now: () => new Date(),
+      writeClipboard: () => {}
     }
   })
 
@@ -167,11 +168,11 @@ describe('createSession (watching)', () => {
   let deps: SessionDeps
   let watcher: FakeWatcher
   let repo: MemoryNoteRepository
-  let notify: Mock<(snapshot: BoardSnapshot) => void>
+  let notify: Mock<(snapshot: BoardSummary) => void>
 
   beforeEach(() => {
     watcher = new FakeWatcher()
-    notify = vi.fn<(snapshot: BoardSnapshot) => void>()
+    notify = vi.fn<(snapshot: BoardSummary) => void>()
     deps = {
       config: new MemoryConfig(),
       folderExists: async () => true,
@@ -189,7 +190,8 @@ describe('createSession (watching)', () => {
       watcher,
       notify,
       createSearch: () => createSearch(new NaiveTextIndex()),
-      now: () => new Date()
+      now: () => new Date(),
+      writeClipboard: () => {}
     }
   })
 
@@ -305,6 +307,7 @@ describe('createSession (search)', () => {
       notify: () => {},
       createSearch: () => createSearch(new NaiveTextIndex()),
       now: () => new Date(),
+      writeClipboard: () => {},
       repo: () => repo
     }
   }
@@ -325,7 +328,7 @@ describe('createSession (search)', () => {
 
     expect((await session.search('luz')).results.map((r) => r.noteId)).toEqual([note.id])
 
-    await session.updateNoteText(note.id, 'Conta de água')
+    await session.saveNote(note.id, 'Conta de água', null)
     expect((await session.search('luz')).results).toEqual([])
     expect((await session.search('agua')).results).toHaveLength(1)
   })
@@ -389,6 +392,7 @@ describe('createSession (semantic)', () => {
       notify: () => {},
       createSearch: () => createSearch(new NaiveTextIndex()),
       now: () => new Date(),
+      writeClipboard: () => {},
       createSemantic: (folder, onStatus) => {
         const index = new FakeSemantic()
         semantics.push({ folder, index, emit: onStatus })
@@ -468,6 +472,144 @@ describe('createSession (semantic)', () => {
   })
 })
 
+describe('createSession (large files: summaries, read, save, copy, style)', () => {
+  let repo: MemoryNoteRepository
+  let clipboard: string[]
+  let notified: unknown[]
+
+  function deps(): SessionDeps {
+    clipboard = []
+    notified = []
+    const watcher = new FakeWatcher()
+    return {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () => {
+        repo = new MemoryNoteRepository()
+        return createBoard({
+          notes: repo,
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        })
+      },
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher,
+      notify: (s) => notified.push(s),
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: (text) => clipboard.push(text)
+    }
+  }
+
+  const bigText = 'Prompt de revisão\n' + 'instrução detalhada '.repeat(3000)
+
+  it('the window never receives full texts', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const created = await session.createNote({ position: { x: 0, y: 0 }, text: bigText })
+
+    const reopened = await session.openFolder('/notas')
+
+    expect(created).not.toHaveProperty('text')
+    expect(created).toMatchObject({ title: 'Prompt de revisão', long: true, words: 6003 })
+    expect(JSON.stringify(reopened).length).toBeLessThan(5000)
+  })
+
+  it('reads the full text on demand', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: bigText })
+
+    const read = await session.readNote(note.id)
+
+    expect(read.text).toBe(bigText)
+    expect(read.hash).toBe(note.hash)
+  })
+
+  it('saves with the base hash and returns the new summary', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'V1' })
+
+    const result = await session.saveNote(note.id, 'V2', note.hash)
+
+    expect(result).toMatchObject({ ok: true, note: { title: 'V2' } })
+    expect(result.ok && result.note).not.toHaveProperty('text')
+  })
+
+  it('passes a conflict through, writing nothing', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'V1' })
+    repo.files.set(note.fileName, 'Do outro PC')
+
+    const result = await session.saveNote(note.id, 'Meu', note.hash)
+
+    expect(result).toMatchObject({ ok: false, reason: 'conflict', disk: { text: 'Do outro PC' } })
+    expect(repo.files.get(note.fileName)).toBe('Do outro PC')
+  })
+
+  it('copies the whole file to the clipboard and reports the word count', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: bigText })
+
+    await expect(session.copyNote(note.id)).resolves.toEqual({ words: 6003 })
+    expect(clipboard).toEqual([bigText])
+  })
+
+  it('copies without the title line when asked', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      text: 'Título\ncorpo do prompt'
+    })
+
+    await session.copyNote(note.id, { withoutTitle: true })
+
+    expect(clipboard).toEqual(['corpo do prompt'])
+  })
+
+  it('copies the text given by the editor (unsaved edits) instead of the disk', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'No disco' })
+
+    await session.copyNote(note.id, { text: 'Ainda não salvo' })
+
+    expect(clipboard).toEqual(['Ainda não salvo'])
+  })
+
+  it('sets color and icon and returns the summary', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(
+      session.setNoteStyle(note.id, { color: 'roxo', icon: 'template' })
+    ).resolves.toMatchObject({
+      color: 'roxo',
+      icon: 'template'
+    })
+  })
+
+  it('notifies external changes with summaries', async () => {
+    const d = deps()
+    const session = createSession(d)
+    await session.openFolder('/notas')
+    repo.files.set('externa.txt', bigText)
+
+    ;(d.watcher as FakeWatcher).trigger()
+
+    await vi.waitFor(() => expect(notified).toHaveLength(1))
+    // ~60 KB de texto viram um resumo de poucas centenas de bytes.
+    expect(JSON.stringify(notified[0]).length).toBeLessThan(1500)
+  })
+})
+
 describe('createSession (real folder)', () => {
   const tempDir = useTempDir()
 
@@ -490,7 +632,8 @@ describe('createSession (real folder)', () => {
       watcher: { watch: () => () => {} },
       notify: () => {},
       createSearch: () => createSearch(new NaiveTextIndex()),
-      now: () => new Date()
+      now: () => new Date(),
+      writeClipboard: () => {}
     }
     return { root, notesDir, deps }
   }
@@ -514,9 +657,11 @@ describe('createSession (real folder)', () => {
     const result = await session.openFolder(notesDir)
     if (!result.ok) throw new Error('não abriu')
     const [note] = result.snapshot.notes
-    expect(note).toMatchObject({ title: 'Do Windows', text: 'Do Windows\nlinha\n' })
+    expect(note).toMatchObject({ title: 'Do Windows', preview: 'linha\n' })
+    const { text, hash } = await session.readNote(note!.id)
+    expect(text).toBe('Do Windows\nlinha\n')
 
-    await session.updateNoteText(note!.id, note!.text + 'nova\r\n')
+    await session.saveNote(note!.id, text + 'nova\r\n', hash)
 
     expect(await readFile(join(notesDir, 'windows.txt'), 'utf8')).toBe('Do Windows\nlinha\nnova\n')
   })

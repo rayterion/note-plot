@@ -2,9 +2,9 @@
 
 import type { Edge, Node } from '@xyflow/react'
 import type { Id } from '../../../core/model'
-import type { CanvasEdge, CanvasNode } from './types'
+import type { CanvasEdge, CanvasNode, NoteCardData } from './types'
 
-export type NoteNode = Node<{ title: string; text: string }, 'note'>
+export type NoteNode = Node<NoteCardData, 'note'>
 export type BlockNode = Node<{ name: string; color: string }, 'block'>
 export type FlowNode = NoteNode | BlockNode
 export type FlowEdge = Edge<{ linkId?: Id }>
@@ -62,14 +62,23 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
 }
 
 function dataOf(n: CanvasNode): FlowNode['data'] {
-  return n.kind === 'note' ? { title: n.title, text: n.text } : { name: n.name, color: n.color }
+  if (n.kind === 'block') return { name: n.name, color: n.color }
+  const { title, preview, long, words, color, icon } = n
+  return { title, preview, long, words, color, icon }
 }
 
 function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
   if (!old || old.type !== n.kind) return false
   if (n.kind === 'note') {
     const d = old.data as NoteNode['data']
-    return d.title === n.title && d.text === n.text
+    return (
+      d.title === n.title &&
+      d.preview === n.preview &&
+      d.long === n.long &&
+      d.words === n.words &&
+      d.color === n.color &&
+      d.icon === n.icon
+    )
   }
   const d = old.data as BlockNode['data']
   return d.name === n.name && d.color === n.color

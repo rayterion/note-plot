@@ -1,6 +1,7 @@
 // Atalhos de teclado: uma tabela única, usada tanto para reagir às teclas quanto na ajuda (F1).
 
-export type ShortcutAction = 'newNote' | 'newBlock' | 'fitView' | 'openFolder' | 'help'
+export type ShortcutAction =
+  'newNote' | 'newBlock' | 'fitView' | 'openFolder' | 'help' | 'copyNote' | 'closePanel'
 
 export interface Shortcut {
   keys: string
@@ -9,13 +10,26 @@ export interface Shortcut {
 }
 
 export const SHORTCUTS: Shortcut[] = [
-  { keys: 'Ctrl+K', description: 'Buscar (↑/↓ escolhem, Enter vai até a nota, Esc limpa)' },
-  { keys: 'Ctrl+N', description: 'Nova nota no centro da tela', action: 'newNote' },
+  {
+    keys: 'Ctrl+K',
+    description: 'Buscar (↑/↓ escolhem, Enter abre, Ctrl+Enter copia sem abrir, Esc limpa)'
+  },
+  { keys: 'Ctrl+N', description: 'Nova nota (abre no painel)', action: 'newNote' },
+  {
+    keys: 'Ctrl+Shift+C',
+    description: 'Copiar o conteúdo da nota aberta ou selecionada',
+    action: 'copyNote'
+  },
+  { keys: 'Ctrl+S', description: 'Salvar agora (o painel também salva sozinho)' },
+  { keys: 'Ctrl+F no painel', description: 'Localizar e substituir no texto' },
+  { keys: 'Esc', description: 'Fechar o painel (fora do texto)', action: 'closePanel' },
   { keys: 'Ctrl+B', description: 'Novo bloco de categoria', action: 'newBlock' },
   { keys: 'Ctrl+0', description: 'Enquadrar todas as notas', action: 'fitView' },
   { keys: 'Ctrl+O', description: 'Trocar de pasta', action: 'openFolder' },
   { keys: 'Duplo clique no fundo', description: 'Nova nota ali' },
-  { keys: 'Duplo clique na nota', description: 'Editar (Esc ou clicar fora salva)' },
+  { keys: 'Duplo clique na nota', description: 'Abrir no painel lateral' },
+  { keys: 'Botão direito na nota', description: 'Copiar, cor e ícone' },
+  { keys: 'Arrastar a divisória', description: 'Mudar a largura do painel (duplo clique: metade)' },
   { keys: 'Arrastar a ponta do fio', description: 'Mudar a nota de bloco' },
   { keys: 'Arrastar o ponto azul', description: 'Ligar uma nota a outra' },
   { keys: 'Delete', description: 'Apagar o fio selecionado' },
@@ -26,6 +40,8 @@ function isTyping(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false
   return (
     target.isContentEditable ||
+    target.getAttribute('contenteditable') === 'true' ||
+    target.closest('.cm-editor') !== null ||
     target.tagName === 'INPUT' ||
     target.tagName === 'TEXTAREA' ||
     target.tagName === 'SELECT'
@@ -36,6 +52,8 @@ export function matchShortcut(event: KeyboardEvent): ShortcutAction | null {
   const typing = isTyping(event.target)
   const mod = event.ctrlKey || event.metaKey
   const key = event.key.toLowerCase()
+  if (mod && event.shiftKey && !event.altKey && key === 'c') return 'copyNote'
+  if (!mod && event.key === 'Escape') return typing ? null : 'closePanel'
   if (mod && !event.shiftKey && !event.altKey) {
     if (key === 'o') return 'openFolder'
     if (typing) return null

@@ -1,66 +1,68 @@
-import { useEffect, useRef, useState } from 'react'
-import { bodyFromText } from '../../../core/text'
+// Cartão de nota no canvas. Não edita: abrir leva ao painel lateral (arquivos podem ser enormes).
 
-interface NoteCardProps {
+import { Copy } from 'lucide-react'
+import type { NoteColor, NoteIcon } from '../../../core/style'
+import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
+
+export interface NoteCardProps {
   title: string
-  text: string
-  onSave: (text: string) => void
-  /** Nota recém-criada: já abre no editor. */
-  startEditing?: boolean
+  preview: string
+  /** Nota longa: mostra só título e tamanho. */
+  long: boolean
+  words: number
+  color: NoteColor | null
+  icon: NoteIcon | null
+  onOpen: () => void
+  onCopy: () => void
 }
 
 export function NoteCard({
   title,
-  text,
-  onSave,
-  startEditing = false
+  preview,
+  long,
+  words,
+  color,
+  icon,
+  onOpen,
+  onCopy
 }: NoteCardProps): React.JSX.Element {
-  const [draft, setDraft] = useState<string | null>(startEditing ? text : null)
-  const editor = useRef<HTMLTextAreaElement>(null)
-
-  // O React Flow mostra um nó novo só depois de medi-lo; até lá o navegador recusa o foco.
-  // Então tentamos por alguns quadros até o editor aceitar.
-  useEffect(() => {
-    if (!startEditing) return
-    let frames = 0
-    let raf = 0
-    const tryFocus = () => {
-      const el = editor.current
-      if (!el) return
-      el.focus()
-      if (document.activeElement !== el && frames++ < 60) raf = requestAnimationFrame(tryFocus)
-    }
-    tryFocus()
-    return () => cancelAnimationFrame(raf)
-  }, [startEditing])
-
-  if (draft !== null) {
-    return (
-      <div className="note-card editing" data-testid="note-card">
-        <textarea
-          ref={editor}
-          className="note-editor nodrag nowheel nopan"
-          value={draft}
-          autoFocus
-          onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            onSave(draft)
-            setDraft(null)
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') e.currentTarget.blur()
-          }}
-        />
-      </div>
-    )
-  }
-
   return (
-    <div className="note-card" data-testid="note-card" onDoubleClick={() => setDraft(text)}>
-      <div className={title ? 'note-title' : 'note-title untitled'}>{title || 'Sem título'}</div>
-      <div className="note-body" data-testid="note-body">
-        {bodyFromText(text)}
+    <div
+      className={long ? 'note-card long' : 'note-card'}
+      data-testid="note-card"
+      data-color={color ?? undefined}
+      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+      onDoubleClick={onOpen}
+    >
+      <div className="note-head">
+        {icon && <NoteIconView icon={icon} />}
+        <span className={title ? 'note-title' : 'note-title untitled'}>
+          {title || 'Sem título'}
+        </span>
+        <button
+          type="button"
+          className="note-copy nodrag"
+          title="Copiar o conteúdo (Ctrl+Shift+C)"
+          aria-label="Copiar"
+          onClick={(e) => {
+            e.stopPropagation()
+            onCopy()
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+        >
+          <Copy size={13} />
+        </button>
       </div>
+      {!long && preview && (
+        <div className="note-body" data-testid="note-body">
+          {preview}
+        </div>
+      )}
+      {long && (
+        <div className="note-size" data-testid="note-size">
+          {wordsLabel(words)}
+        </div>
+      )}
     </div>
   )
 }

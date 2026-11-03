@@ -1,9 +1,20 @@
 // Interface do canvas independente da biblioteca (React Flow hoje).
 
 import type { Id, Point } from '../../../core/model'
+import type { NoteColor, NoteIcon } from '../../../core/style'
+
+/** O que o cartão mostra (nunca o texto completo). Alias de tipo: o React Flow exige Record. */
+export type NoteCardData = {
+  title: string
+  preview: string
+  long: boolean
+  words: number
+  color: NoteColor | null
+  icon: NoteIcon | null
+}
 
 export type CanvasNode =
-  | { id: Id; kind: 'note'; position: Point; title: string; text: string; categoryId: Id | null }
+  | ({ id: Id; kind: 'note'; position: Point; categoryId: Id | null } & NoteCardData)
   | { id: Id; kind: 'block'; position: Point; name: string; color: string }
 
 export type CanvasNodeKind = CanvasNode['kind']
@@ -20,7 +31,11 @@ export interface CanvasEdge {
 
 export interface CanvasActions {
   onNodeMoved: (id: Id, kind: CanvasNodeKind, position: Point) => void
-  onNoteTextChange: (id: Id, text: string) => void
+  onNoteOpen: (id: Id) => void
+  onNoteCopy: (id: Id) => void
+  /** Botão direito num cartão: posição na tela para o menu. */
+  onNoteContextMenu: (id: Id, x: number, y: number) => void
+  onNoteSelect: (id: Id) => void
   onBlockRename: (id: Id, name: string) => void
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void
@@ -29,7 +44,7 @@ export interface CanvasActions {
   onNoteCategoryChange: (noteId: Id, blockId: Id) => void
   onLinkCreate: (fromNoteId: Id, toNoteId: Id) => void
   onLinkRemove: (linkId: Id) => void
-  /** Duplo clique numa nota vista de longe (só o título): aproximar e editar. */
+  /** Duplo clique numa nota vista de longe (só o título): aproximar e abrir.*/
   onNoteEditRequest: (noteId: Id) => void
 }
 
@@ -40,6 +55,6 @@ export interface CanvasProps extends CanvasActions {
   highlight: ReadonlyMap<Id, 'text' | 'semantic'> | null
   /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
   focus: { noteId: Id; seq: number } | null
-  /** Nota recém-criada que abre direto no editor. */
-  editingNoteId: Id | null
+  /** Nota aberta no painel lateral (destacada no canvas). */
+  openNoteId: Id | null
 }

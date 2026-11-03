@@ -16,29 +16,49 @@ export function foldWithMap(original: string): { folded: string; map: number[] }
       map: Array.from({ length: original.length }, (_, i) => i)
     }
   }
-  let folded = ''
+  // Trechos ASCII vão em bloco; só os caracteres acentuados passam pela normalização Unicode.
+  const parts: string[] = []
   const map: number[] = []
+  const n = original.length
   let i = 0
-  for (const ch of original) {
+  while (i < n) {
+    if (original.charCodeAt(i) < 128) {
+      let j = i + 1
+      while (j < n && original.charCodeAt(j) < 128) j++
+      parts.push(original.slice(i, j).toLowerCase())
+      for (let k = i; k < j; k++) map.push(k)
+      i = j
+      continue
+    }
+    const ch = String.fromCodePoint(original.codePointAt(i)!)
     const f = fold(ch)
     for (let k = 0; k < f.length; k++) map.push(i)
-    folded += f
+    parts.push(f)
     i += ch.length
   }
-  return { folded, map }
+  return { folded: parts.join(''), map }
 }
 
+/** Texto já normalizado, para buscar vários termos sem normalizar de novo. */
+export interface FoldedText {
+  original: string
+  folded: string
+  map: number[]
+}
+
+export const foldText = (original: string): FoldedText => ({ original, ...foldWithMap(original) })
+
 /** Ocorrências de `term` no início de palavras de `text`, em índices do texto original. */
-export function findTerm(text: string, term: string): Range[] {
+export function findTerm(text: string | FoldedText, term: string): Range[] {
   const needle = fold(term)
   if (!needle) return []
-  const { folded, map } = foldWithMap(text)
+  const { original, folded, map } = typeof text === 'string' ? foldText(text) : text
   const ranges: Range[] = []
   for (let pos = folded.indexOf(needle); pos !== -1; pos = folded.indexOf(needle, pos + 1)) {
     if (pos > 0 && WORD.test(folded[pos - 1]!)) continue
     const last = map[pos + needle.length - 1]!
-    let end = last + (text.codePointAt(last)! > 0xffff ? 2 : 1)
-    while (end < text.length && /\p{M}/u.test(text[end]!)) end++
+    let end = last + (original.codePointAt(last)! > 0xffff ? 2 : 1)
+    while (end < original.length && /\p{M}/u.test(original[end]!)) end++
     ranges.push([map[pos]!, end])
   }
   return ranges

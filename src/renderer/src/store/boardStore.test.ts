@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { BoardSnapshot, NoteView } from '../../../core/board'
+import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SearchResponse, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { Block, Link } from '../../../core/model'
@@ -8,7 +8,7 @@ import { createBoardStore } from './boardStore'
 
 const block: Block = { id: 'B1', name: 'Casa', position: { x: 0, y: 0 }, color: '#f6c344' }
 
-function note(over: Partial<NoteView> = {}): NoteView {
+function note(over: Partial<NoteSummary> = {}): NoteSummary {
   return {
     id: 'N1',
     fileName: 'N1-oi.txt',
@@ -17,13 +17,18 @@ function note(over: Partial<NoteView> = {}): NoteView {
     tags: [],
     createdAt: '2026-11-03T00:00:00.000Z',
     updatedAt: '2026-11-03T00:00:00.000Z',
-    text: 'Oi',
     title: 'Oi',
+    hash: 'h-oi',
+    words: 1,
+    preview: '',
+    long: false,
+    color: null,
+    icon: null,
     ...over
   }
 }
 
-let emitBoardChanged: (snapshot: BoardSnapshot) => void = () => {}
+let emitBoardChanged: (snapshot: BoardSummary) => void = () => {}
 
 function response(results: SearchResult[], warnings: string[] = []): SearchResponse {
   return {
@@ -49,7 +54,10 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
       snapshot: { notes: [note()], blocks: [block], links: [] }
     }),
     createNote: fail,
-    updateNoteText: fail,
+    readNote: async () => ({ text: 'Oi', hash: 'h-oi' }),
+    saveNote: fail,
+    copyNote: fail,
+    setNoteStyle: fail,
     moveNote: fail,
     setNoteCategory: fail,
     createBlock: fail,
@@ -156,7 +164,7 @@ describe('board actions', () => {
   }
 
   it('creates a free note at a position', async () => {
-    const created = note({ id: 'N2', position: { x: 5, y: 5 }, text: '', title: '' })
+    const created = note({ id: 'N2', position: { x: 5, y: 5 }, title: '' })
     const createNote = vi.fn().mockResolvedValue(created)
     const store = await openStore({ createNote })
 
@@ -177,29 +185,9 @@ describe('board actions', () => {
     expect(store.getState().notes.N2?.categoryId).toBe('B1')
   })
 
-  it('saves edited text and keeps the server view (new title and file name)', async () => {
-    const saved = note({ text: 'Novo', title: 'Novo', fileName: 'N1-novo.txt' })
-    const updateNoteText = vi.fn().mockResolvedValue(saved)
-    const store = await openStore({ updateNoteText })
-
-    await store.getState().editNoteText('N1', 'Novo')
-
-    expect(updateNoteText).toHaveBeenCalledWith('N1', 'Novo')
-    expect(store.getState().notes.N1).toEqual(saved)
-  })
-
-  it('skips saving when the text did not change', async () => {
-    const updateNoteText = vi.fn()
-    const store = await openStore({ updateNoteText })
-
-    await store.getState().editNoteText('N1', 'Oi')
-
-    expect(updateNoteText).not.toHaveBeenCalled()
-  })
-
   it('moves a note optimistically before the save finishes', async () => {
-    let finish: (v: NoteView) => void = () => {}
-    const moveNote = vi.fn(() => new Promise<NoteView>((r) => (finish = r)))
+    let finish: (v: NoteSummary) => void = () => {}
+    const moveNote = vi.fn(() => new Promise<NoteSummary>((r) => (finish = r)))
     const store = await openStore({ moveNote })
 
     const pending = store.getState().moveNote('N1', { x: 9, y: 9 })
@@ -217,17 +205,6 @@ describe('board actions', () => {
 
     expect(store.getState().notes.N1?.position).toEqual({ x: 0, y: 0 })
     expect(store.getState().error).toMatch(/disco cheio/)
-  })
-
-  it('keeps the edited text visible when saving fails', async () => {
-    const store = await openStore({
-      updateNoteText: vi.fn().mockRejectedValue(new Error('sem permissão'))
-    })
-
-    await store.getState().editNoteText('N1', 'Texto que não pode sumir')
-
-    expect(store.getState().notes.N1?.text).toBe('Texto que não pode sumir')
-    expect(store.getState().error).toMatch(/sem permissão/)
   })
 
   it('creates, renames and moves blocks', async () => {
@@ -353,7 +330,7 @@ describe('Phase 2 actions', () => {
 
   it('applies a snapshot pushed by the main process (external change)', async () => {
     const store = await openStore({})
-    const external = note({ id: 'N9', text: 'De fora', title: 'De fora' })
+    const external = note({ id: 'N9', title: 'De fora' })
 
     emitBoardChanged({ notes: [external], blocks: [], links: [] })
 
@@ -454,7 +431,7 @@ describe('search', () => {
     const store = await openStore({ search })
     await store.getState().setSearchQuery('luz')
 
-    emitBoardChanged({ notes: [note({ text: 'luz' })], blocks: [], links: [] })
+    emitBoardChanged({ notes: [note({ title: 'luz', hash: 'h-luz' })], blocks: [], links: [] })
 
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2))
   })
@@ -570,51 +547,6 @@ describe('recent folders and new-note editing', () => {
       missingFolder: '/sumiu'
     })
   })
-
-  it('a newly created note is flagged for editing until its first save', async () => {
-    const created = note({ id: 'N2', text: '', title: '' })
-    const store = createBoardStore(
-      openApi({
-        createNote: vi.fn().mockResolvedValue(created),
-        updateNoteText: vi.fn().mockResolvedValue({ ...created, text: 'Oi', title: 'Oi' })
-      })
-    )
-    await store.getState().init()
-
-    await store.getState().createNote({ x: 0, y: 0 })
-    expect(store.getState().editingNoteId).toBe('N2')
-
-    await store.getState().editNoteText('N2', 'Oi')
-    expect(store.getState().editingNoteId).toBeNull()
-  })
-
-  it('closing a new note without typing also clears the flag', async () => {
-    const created = note({ id: 'N2', text: '', title: '' })
-    const store = createBoardStore(openApi({ createNote: vi.fn().mockResolvedValue(created) }))
-    await store.getState().init()
-    await store.getState().addNoteToBlock('B1')
-
-    await store.getState().editNoteText('N2', '')
-
-    expect(store.getState().editingNoteId).toBeNull()
-  })
-})
-
-it('the new note and its editing flag arrive in the same update (the card mounts already editing)', async () => {
-  const created = note({ id: 'N2', text: '', title: '' })
-  const store = createBoardStore(
-    fakeApi({
-      getStartup: async () => ({ kind: 'open', folder: '/notas' }),
-      createNote: vi.fn().mockResolvedValue(created)
-    })
-  )
-  await store.getState().init()
-  const seen: [boolean, string | null][] = []
-  store.subscribe((s) => seen.push([Boolean(s.notes.N2), s.editingNoteId]))
-
-  await store.getState().createNote({ x: 0, y: 0 })
-
-  expect(seen.find(([hasNote]) => hasNote)).toEqual([true, 'N2'])
 })
 
 it('keeps every match for the canvas and the total for the count', async () => {
@@ -640,16 +572,4 @@ it('keeps every match for the canvas and the total for the count', async () => {
     total: 2,
     matches: [{ noteId: 'A' }, { noteId: 'B' }]
   })
-})
-
-it('asking to edit a far-away note zooms to it and opens its editor', async () => {
-  const store = createBoardStore(
-    fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }) })
-  )
-  await store.getState().init()
-
-  store.getState().requestEdit('N1')
-
-  expect(store.getState().editingNoteId).toBe('N1')
-  expect(store.getState().focus?.noteId).toBe('N1')
 })

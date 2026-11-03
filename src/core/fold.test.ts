@@ -43,3 +43,16 @@ describe('findTerm', () => {
     expect(findTerm('abc', '')).toEqual([])
   })
 })
+
+describe('foldWithMap — speed on large texts', () => {
+  it('folds 100 KB of mixed text quickly and keeps the mapping exact', () => {
+    const text = 'Ação rápida com acentuação e código. '.repeat(2800)
+    const t0 = performance.now()
+    const { folded, map } = foldWithMap(text)
+    const ms = performance.now() - t0
+
+    expect(folded.startsWith('acao rapida com acentuacao e codigo.')).toBe(true)
+    expect(text[map[folded.indexOf('codigo')]!]).toBe('c')
+    expect(ms).toBeLessThan(60)
+  })
+})

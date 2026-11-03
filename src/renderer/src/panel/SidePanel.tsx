@@ -1,0 +1,135 @@
+// Painel lateral: cabeçalho, barra de conflito e o editor de texto puro.
+
+import { Copy, Maximize2, Minimize2, X } from 'lucide-react'
+import type { NoteColor, NoteIcon } from '../../../core/style'
+import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
+import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
+
+export interface EditorProps {
+  value: string
+  /** Muda quando o texto vem de fora: o editor troca o conteúdo inteiro. */
+  revision: number
+  onChange: (text: string) => void
+  onSave: () => void
+}
+
+export type EditorComponent = (props: EditorProps) => React.JSX.Element
+
+export interface SidePanelProps {
+  panel: PanelState
+  title: string
+  icon: NoteIcon | null
+  color: NoteColor | null
+  maximized: boolean
+  Editor: EditorComponent
+  onChange: (text: string) => void
+  onSave: () => void
+  onClose: () => void
+  onCopy: () => void
+  onResolve: (choice: ConflictChoice) => void
+  onToggleMaximize: () => void
+}
+
+const STATUS_LABEL: Record<PanelStatus, string> = {
+  loading: 'Abrindo…',
+  saved: 'Salvo',
+  dirty: 'Não salvo',
+  saving: 'Salvando…',
+  error: 'Erro ao salvar',
+  conflict: 'Conflito'
+}
+
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
+
+export function SidePanel({
+  panel,
+  title,
+  icon,
+  color,
+  maximized,
+  Editor,
+  onChange,
+  onSave,
+  onClose,
+  onCopy,
+  onResolve,
+  onToggleMaximize
+}: SidePanelProps): React.JSX.Element {
+  return (
+    <aside
+      className="side-panel"
+      data-testid="side-panel"
+      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+    >
+      <header className="panel-header">
+        {icon && <NoteIconView icon={icon} size={16} />}
+        <h2 className="panel-title" title={title}>
+          {title || 'Sem título'}
+        </h2>
+        <span className="panel-words" data-testid="panel-words">
+          {wordsLabel(countWords(panel.text))}
+        </span>
+        <span className={`panel-status ${panel.status}`} data-testid="panel-status">
+          {STATUS_LABEL[panel.status]}
+        </span>
+        <button
+          type="button"
+          title="Copiar tudo (Ctrl+Shift+C)"
+          aria-label="Copiar"
+          onClick={onCopy}
+        >
+          <Copy size={15} />
+        </button>
+        <button
+          type="button"
+          title={maximized ? 'Restaurar' : 'Maximizar'}
+          aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+          onClick={onToggleMaximize}
+        >
+          {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+        <button type="button" title="Fechar (Esc)" aria-label="Fechar" onClick={onClose}>
+          <X size={15} />
+        </button>
+      </header>
+      {panel.status === 'conflict' && (
+        <div className="panel-conflict" role="alert">
+          {panel.conflict ? (
+            <>
+              <span>Este arquivo mudou fora do app enquanto você editava.</span>
+              <button type="button" onClick={() => onResolve('disk')}>
+                Usar a versão do disco
+              </button>
+              <button type="button" onClick={() => onResolve('mine')}>
+                Manter a minha
+              </button>
+              <button type="button" onClick={() => onResolve('copy')}>
+                Salvar a minha como cópia
+              </button>
+            </>
+          ) : (
+            <>
+              <span>O arquivo foi apagado fora do app. Seu texto ainda está aqui.</span>
+              <button type="button" onClick={() => onResolve('mine')}>
+                Recriar com o meu texto
+              </button>
+              <button type="button" onClick={() => onResolve('disk')}>
+                Descartar
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      <div className="panel-editor">
+        {panel.status !== 'loading' && (
+          <Editor
+            value={panel.text}
+            revision={panel.revision}
+            onChange={onChange}
+            onSave={onSave}
+          />
+        )}
+      </div>
+    </aside>
+  )
+}

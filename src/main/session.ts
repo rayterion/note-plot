@@ -1,11 +1,12 @@
 // Liga config local, pasta aberta e NoteBoard aos canais IPC. Sem Electron aqui: tudo vem por deps.
 
-import type { BoardSnapshot, NoteBoard } from '../core/board'
+import { summarizeNote, summarizeSnapshot, type BoardSummary, type NoteBoard } from '../core/board'
 import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
 import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { decideStartup, rememberFolder } from '../core/startup'
+import { bodyFromText, normalizeText } from '../core/text'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
 
 export interface SessionDeps {
@@ -16,7 +17,7 @@ export interface SessionDeps {
   appInfo: () => AppInfo
   watcher: FolderWatcher
   /** Avisa a janela de que a pasta mudou por fora. */
-  notify: (snapshot: BoardSnapshot) => void
+  notify: (snapshot: BoardSummary) => void
   onError?: (error: unknown) => void
   /** Um índice novo por pasta aberta. */
   createSearch: () => Search
@@ -24,7 +25,10 @@ export interface SessionDeps {
   /** Índice de significado da pasta; ausente = busca semântica desligada. */
   createSemantic?: (folder: string, onStatus: (status: SemanticStatus) => void) => SemanticIndex
   notifySemantic?: (status: SemanticStatus) => void
+  writeClipboard: (text: string) => void
 }
+
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
 
 const MIN_SEMANTIC_CHARS = 3
 
@@ -86,7 +90,7 @@ export function createSession(deps: SessionDeps): Session {
       if (board !== target) return
       const { changed, snapshot } = await target.reload()
       if (changed && board === target) {
-        deps.notify(snapshot)
+        deps.notify(summarizeSnapshot(snapshot))
         syncSemantic(target)
       }
     }).catch((error) => deps.onError?.(error))
@@ -116,16 +120,33 @@ export function createSession(deps: SessionDeps): Session {
         syncSemantic(next)
         stopWatching = deps.watcher.watch(folder, () => scheduleReload(next))
         await deps.config.save(rememberFolder(await deps.config.load(), folder))
-        return { ok: true, folder, snapshot } as const
+        return { ok: true, folder, snapshot: summarizeSnapshot(snapshot) } as const
       }),
 
-    createNote: onBoard((b, input) => b.createNote(input)),
-    updateNoteText: onBoard((b, id, text) => b.updateNoteText(id, text)),
-    moveNote: onBoard((b, id, position) => b.moveNote(id, position)),
-    setNoteCategory: onBoard((b, id, categoryId) => b.setNoteCategory(id, categoryId)),
+    createNote: onBoard(async (b, input) => summarizeNote(await b.createNote(input))),
+    readNote: (id) => exclusive(() => current().readNote(id)),
+    saveNote: onBoard(async (b, id, text, baseHash) => {
+      const result = await b.saveNoteText(id, text, baseHash)
+      return result.ok ? { ok: true, note: summarizeNote(result.note) } : result
+    }),
+    copyNote: (id, options = {}) =>
+      exclusive(async () => {
+        const raw = options.text ?? (await current().readNote(id)).text
+        const text = options.withoutTitle ? bodyFromText(raw) : normalizeText(raw)
+        deps.writeClipboard(text)
+        return { words: countWords(text) }
+      }),
+    setNoteStyle: onBoard(async (b, id, patch) => summarizeNote(await b.setNoteStyle(id, patch))),
+    moveNote: onBoard(async (b, id, position) => summarizeNote(await b.moveNote(id, position))),
+    setNoteCategory: onBoard(async (b, id, categoryId) =>
+      summarizeNote(await b.setNoteCategory(id, categoryId))
+    ),
     createBlock: onBoard((b, input) => b.createBlock(input)),
     updateBlock: onBoard((b, id, patch) => b.updateBlock(id, patch)),
-    moveBlock: onBoard((b, id, position) => b.moveBlock(id, position)),
+    moveBlock: onBoard(async (b, id, position) => {
+      const { block, notes } = await b.moveBlock(id, position)
+      return { block, notes: notes.map(summarizeNote) }
+    }),
     createLink: onBoard((b, from, to) => b.createLink(from, to)),
     removeLink: onBoard((b, id) => b.removeLink(id)),
 

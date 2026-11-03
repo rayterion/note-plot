@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { NoteView } from '../../../core/board'
+import type { NoteSummary } from '../../../core/board'
 import type { Block, Link } from '../../../core/model'
 import { toCanvas } from './mapping'
 
 const block: Block = { id: 'B1', name: 'Casa', position: { x: 0, y: 0 }, color: '#f6c344' }
 
-function note(id: string, categoryId: string | null): NoteView {
+function note(id: string, categoryId: string | null): NoteSummary {
   return {
     id,
     fileName: `${id}.txt`,
@@ -14,8 +14,13 @@ function note(id: string, categoryId: string | null): NoteView {
     tags: [],
     createdAt: '',
     updatedAt: '',
-    text: `${id}\ncorpo`,
-    title: id
+    title: id,
+    hash: 'h',
+    words: 2,
+    preview: 'corpo',
+    long: false,
+    color: 'azul',
+    icon: 'prompt'
   }
 }
 
@@ -35,7 +40,11 @@ describe('toCanvas', () => {
       kind: 'note',
       position: { x: 1, y: 2 },
       title: 'N1',
-      text: 'N1\ncorpo',
+      preview: 'corpo',
+      long: false,
+      words: 2,
+      color: 'azul',
+      icon: 'prompt',
       categoryId: null
     })
   })

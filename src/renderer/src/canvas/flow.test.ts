@@ -15,7 +15,11 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   kind: 'note',
   position: { x, y },
   title: 'T',
-  text: 'T',
+  preview: 'T',
+  long: false,
+  words: 1,
+  color: null,
+  icon: null,
   categoryId: null
 })
 
@@ -135,9 +139,42 @@ describe('matchStates', () => {
   const nodes: CanvasNode[] = [
     { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
     { id: 'B2', kind: 'block', position: { x: 0, y: 0 }, name: 'Trab', color: '#000' },
-    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B1' },
-    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B2' },
-    { id: 'N3', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: null }
+    {
+      id: 'N1',
+      kind: 'note',
+      position: { x: 0, y: 0 },
+      title: '',
+      preview: '',
+      long: false,
+      words: 0,
+      color: null,
+      icon: null,
+      categoryId: 'B1'
+    },
+    {
+      id: 'N2',
+      kind: 'note',
+      position: { x: 0, y: 0 },
+      title: '',
+      preview: '',
+      long: false,
+      words: 0,
+      color: null,
+      icon: null,
+      categoryId: 'B2'
+    },
+    {
+      id: 'N3',
+      kind: 'note',
+      position: { x: 0, y: 0 },
+      title: '',
+      preview: '',
+      long: false,
+      words: 0,
+      color: null,
+      icon: null,
+      categoryId: null
+    }
   ]
 
   it('is empty without a search', () => {
@@ -206,8 +243,30 @@ describe('createMatchStore', () => {
 
 describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
   const nodes: CanvasNode[] = [
-    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: 'A', text: 'A', categoryId: null },
-    { id: 'N2', kind: 'note', position: { x: 300, y: 0 }, title: 'B', text: 'B', categoryId: null }
+    {
+      id: 'N1',
+      kind: 'note',
+      position: { x: 0, y: 0 },
+      title: 'A',
+      preview: '',
+      long: false,
+      words: 0,
+      color: null,
+      icon: null,
+      categoryId: null
+    },
+    {
+      id: 'N2',
+      kind: 'note',
+      position: { x: 300, y: 0 },
+      title: 'B',
+      preview: '',
+      long: false,
+      words: 0,
+      color: null,
+      icon: null,
+      categoryId: null
+    }
   ]
 
   it('returns the very same node object when nothing changed', () => {
@@ -227,9 +286,9 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
 
   it('builds new data when the text changes', () => {
     const prev = toFlowNodes(nodes, [])
-    const edited = [{ ...nodes[0]!, text: 'A2', title: 'A2' } as CanvasNode, nodes[1]!]
+    const edited = [{ ...nodes[0]!, preview: 'A2', title: 'A2' } as CanvasNode, nodes[1]!]
     const next = toFlowNodes(edited, prev)
-    expect(next[0]!.data).toEqual({ title: 'A2', text: 'A2' })
+    expect(next[0]!.data).toMatchObject({ title: 'A2', preview: 'A2' })
     expect(next[1]).toBe(prev[1])
   })
 })

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
 import { join } from 'node:path'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
@@ -73,7 +73,8 @@ const session = createSession({
             margin: profile.margin,
             limit: profile.limit
           }),
-  notifySemantic: (status) => mainWindow?.webContents.send(eventChannel('semanticStatus'), status)
+  notifySemantic: (status) => mainWindow?.webContents.send(eventChannel('semanticStatus'), status),
+  writeClipboard: (text) => clipboard.writeText(text)
 })
 
 function createWindow(): void {

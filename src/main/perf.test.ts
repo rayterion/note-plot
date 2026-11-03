@@ -2,7 +2,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createBoard } from '../core/board'
+import { createBoard, summarizeSnapshot } from '../core/board'
 import { createSearch } from '../core/search'
 import { createUlid } from '../core/ulid'
 import { fsMetadata } from './adapters/FsEntityRepository'
@@ -124,4 +124,69 @@ describe(`desempenho com ${NOTES} notas`, () => {
     expect(moveMs).toBeLessThan(200)
     expect(categoryMs).toBeLessThan(200)
   }, 60_000)
+})
+
+describe('desempenho com arquivos grandes (3 000 pequenas + 200 de ~5 mil palavras)', () => {
+  it('releitura sem mudanças não relê nada; a janela recebe só resumos', async () => {
+    const folder = await tempDir()
+    await seed(folder)
+    const big =
+      'Prompt grande\n' + Array.from({ length: 5000 }, (_, k) => WORDS[k % WORDS.length]).join(' ')
+    const meta = join(folder, '.noteplot', 'notes')
+    await Promise.all(
+      Array.from({ length: 200 }, async (_, i) => {
+        const id = `G${i}`
+        const fileName = `${id}-grande.txt`
+        await writeFile(join(folder, fileName), big)
+        await writeFile(
+          join(meta, `${id}.json`),
+          JSON.stringify({
+            id,
+            fileName,
+            position: { x: i * 240, y: -2000 },
+            categoryId: null,
+            tags: [],
+            createdAt: '',
+            updatedAt: ''
+          })
+        )
+      })
+    )
+    const board = createBoard({
+      notes: new FsNoteRepository(folder),
+      meta: fsMetadata(folder),
+      newId: createUlid(),
+      now: () => new Date()
+    })
+
+    const [snapshot, loadMs] = await time(() => board.load())
+    const [reload, reloadMs] = await time(() => board.reload())
+    const summary = summarizeSnapshot(snapshot)
+    const summaryBytes = JSON.stringify(summary).length
+    const fullBytes = snapshot.notes.reduce((n, note) => n + note.text.length, 0)
+    const bigSummaryBytes = JSON.stringify(summary.notes.find((n) => n.id === 'G0')).length
+    const bigTextBytes = big.length
+    const search = createSearch(new MiniSearchIndex())
+    await time(() => search.query('prompt', snapshot, new Date()))
+    const [, searchMs] = await time(() =>
+      search.query('prompt grande', board.snapshot(), new Date())
+    )
+
+    console.table({
+      load: loadMs,
+      reloadUnchanged: reloadMs,
+      search: searchMs,
+      summaryMB: summaryBytes / 1e6,
+      fullTextMB: fullBytes / 1e6,
+      bigNoteSummaryKB: bigSummaryBytes / 1e3,
+      bigNoteTextKB: bigTextBytes / 1e3
+    })
+    expect(snapshot.notes).toHaveLength(NOTES + 200)
+    expect(reload.changed).toBe(false)
+    expect(reloadMs).toBeLessThan(1500)
+    // Cada nota grande vira um resumo de menos de 1 KB, por maior que seja o arquivo.
+    expect(bigSummaryBytes).toBeLessThan(1000)
+    expect(summaryBytes).toBeLessThan(fullBytes)
+    expect(searchMs).toBeLessThan(150)
+  }, 120_000)
 })

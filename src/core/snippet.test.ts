@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { highlightRanges, makeSnippet } from './snippet'
+import { SNIPPET_SCAN_CHARS, highlightRanges, makeSnippet } from './snippet'
 
 describe('highlightRanges', () => {
   it('merges ranges of several terms in order', () => {
@@ -37,5 +37,22 @@ describe('makeSnippet', () => {
   it('falls back to the start when the term is only in the title', () => {
     const s = makeSnippet('Lâmpada\ncomprar no sábado', ['lampada'])
     expect(s).toEqual({ text: 'comprar no sábado', highlights: [] })
+  })
+})
+
+describe('makeSnippet — large notes', () => {
+  it('a term found only very deep in a huge note falls back to the start (bounded work)', () => {
+    const text = 'Título\n' + 'palavra '.repeat(SNIPPET_SCAN_CHARS / 8 + 1000) + 'agulha'
+    const s = makeSnippet(text, ['agulha'])
+    expect(s.text.startsWith('palavra')).toBe(true)
+    expect(s.highlights).toEqual([])
+  })
+
+  it('stays fast on 50 large notes with several terms', () => {
+    const body = 'Ação rápida com acentuação, código e lâmpada. '.repeat(800)
+    const t0 = performance.now()
+    for (let i = 0; i < 50; i++) makeSnippet('Título\n' + body, ['codigo', 'lampada', 'acao'])
+    // Orçamento folgado (a suíte roda em paralelo); a versão antiga levava ~700 ms.
+    expect(performance.now() - t0).toBeLessThan(400)
   })
 })

@@ -1,9 +1,9 @@
-import type { NoteView } from '../../../core/board'
+import type { NoteSummary } from '../../../core/board'
 import type { Block, Link } from '../../../core/model'
 import type { CanvasEdge, CanvasNode } from './types'
 
 export function toCanvas(
-  notes: NoteView[],
+  notes: NoteSummary[],
   blocks: Block[],
   links: Link[]
 ): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
@@ -21,7 +21,11 @@ export function toCanvas(
       kind: 'note',
       position: n.position,
       title: n.title,
-      text: n.text,
+      preview: n.preview,
+      long: n.long,
+      words: n.words,
+      color: n.color,
+      icon: n.icon,
       categoryId: n.categoryId
     }))
   ]

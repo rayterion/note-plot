@@ -66,33 +66,33 @@ Vem antes da Fase 7: a revisão usa o leitor do painel e os cartões compactos.
 Modelo e desempenho:
 
 - [x] Fechar as perguntas da Fase 6 (decisões 27–29)
-- [ ] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar, reler e memória
-- [ ] Snapshot com `preview`, `words` e `bytes` no lugar do texto completo; canal `readNote`
-- [ ] Releitura comparando data de modificação e tamanho; ler só arquivos alterados
-- [ ] `saveNote` com hash da versão-base e detecção de conflito
+- [x] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar, reler e memória
+- [x] Snapshot com `preview`, `words` e `bytes` no lugar do texto completo; canal `readNote`
+- [x] Releitura comparando data de modificação e tamanho; ler só arquivos alterados
+- [x] `saveNote` com hash da versão-base e detecção de conflito
 
 Painel lateral:
 
-- [ ] Layout dividido canvas | painel, divisória arrastável, larguras mínimas, maximizar/restaurar, largura na config local
-- [ ] Editor de texto puro (CodeMirror 6 atrás de interface): desfazer, localizar/substituir, quebra de linha, contagem de palavras
-- [ ] Gravação automática (~1 s), ao trocar de nota/fechar e Ctrl+S; indicador de estado
-- [ ] Barra de conflito quando o arquivo muda por fora com edição pendente (usar a do disco / manter a minha / salvar como cópia)
-- [ ] Abrir pelo duplo clique, Enter, Ctrl+N e resultado da busca; remover a edição dentro do cartão
+- [x] Layout dividido canvas | painel, divisória arrastável, larguras mínimas, maximizar/restaurar, largura na config local
+- [x] Editor de texto puro (CodeMirror 6 atrás de interface): desfazer, localizar/substituir, quebra de linha, contagem de palavras
+- [x] Gravação automática (~1 s), ao trocar de nota/fechar e Ctrl+S; indicador de estado
+- [x] Barra de conflito quando o arquivo muda por fora com edição pendente (usar a do disco / manter a minha / salvar como cópia)
+- [x] Abrir pelo duplo clique, Enter, Ctrl+N e resultado da busca; remover a edição dentro do cartão
 
 Cartões, cor e ícone:
 
-- [ ] Cartão compacto: ícone, título, cor, tamanho; prévia só para notas curtas
-- [ ] Cor (8 + nenhuma) e ícone (~30) por nota, no metadado; menu de contexto e cabeçalho do painel
-- [ ] Filtros `cor:` e `icone:`
+- [x] Cartão compacto: ícone, título, cor, tamanho; prévia só para notas curtas
+- [x] Cor (8 + nenhuma) e ícone (~30) por nota, no metadado; menu de contexto e cabeçalho do painel
+- [x] Filtros `cor:` e `icone:`
 
 Copiar:
 
-- [ ] Botão no cartão e no painel, menu de contexto, Ctrl+Shift+C, Ctrl+Enter na busca
-- [ ] Cópia feita pelo processo principal (ou pelo editor, se houver edição pendente); aviso com contagem de palavras
+- [x] Botão no cartão e no painel, menu de contexto, Ctrl+Shift+C, Ctrl+Enter na busca
+- [x] Cópia feita pelo processo principal (ou pelo editor, se houver edição pendente); aviso com contagem de palavras
 
 Testes:
 
-- [ ] e2e: abrir, editar e salvar arquivo de 5 mil palavras; conflito com edição externa; redimensionar o painel; copiar e conferir a área de transferência
+- [x] e2e: abrir, editar e salvar arquivo de 5 mil palavras; conflito com edição externa; redimensionar o painel; copiar e conferir a área de transferência
 
 ## Fase 7 — Revisão espaçada (aba Estudos)
 

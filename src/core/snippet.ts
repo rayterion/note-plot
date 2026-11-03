@@ -1,6 +1,6 @@
 // Trecho do corpo da nota em volta do primeiro termo encontrado, com os destaques.
 
-import { findTerm, type Range } from './fold'
+import { findTerm, foldText, type Range } from './fold'
 import { bodyFromText } from './text'
 
 export interface Snippet {
@@ -8,8 +8,13 @@ export interface Snippet {
   highlights: Range[]
 }
 
+/** O trecho só procura os termos neste começo do corpo: custo limitado em arquivos enormes. */
+export const SNIPPET_SCAN_CHARS = 20_000
+
 export function highlightRanges(text: string, terms: string[]): Range[] {
-  const ranges = terms.flatMap((t) => findTerm(text, t)).sort((a, b) => a[0] - b[0])
+  if (terms.length === 0) return []
+  const folded = foldText(text) // uma vez por texto, não uma vez por termo
+  const ranges = terms.flatMap((t) => findTerm(folded, t)).sort((a, b) => a[0] - b[0])
   const merged: Range[] = []
   for (const r of ranges) {
     const last = merged.at(-1)
@@ -21,7 +26,7 @@ export function highlightRanges(text: string, terms: string[]): Range[] {
 
 export function makeSnippet(noteText: string, terms: string[], max = 120): Snippet {
   const body = bodyFromText(noteText).replace(/\s+/g, ' ').trim()
-  const ranges = highlightRanges(body, terms)
+  const ranges = highlightRanges(body.slice(0, SNIPPET_SCAN_CHARS), terms)
   const first = ranges[0]
   if (!first) {
     return { text: body.length > max ? body.slice(0, max) + '…' : body, highlights: [] }

@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
+import { titleFromText } from '../../core/text'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
 import { ShortcutHelp } from './components/ShortcutHelp'
 import { matchShortcut } from './shortcuts'
+import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
+import { Toast } from './components/Toast'
+import { SidePanel } from './panel/SidePanel'
+import { TextEditor } from './panel/TextEditor'
+import { Workspace } from './panel/Workspace'
 import type { BoardStore } from './store/boardStore'
 
 export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const state = useStore(store)
 
   const [helpOpen, setHelpOpen] = useState(false)
+  const [menu, setMenu] = useState<{ noteId: string; x: number; y: number } | null>(null)
+  const [maximized, setMaximized] = useState(false)
 
   useEffect(() => {
     void store.getState().init()
@@ -27,11 +35,26 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       } else if (action === 'help') {
         e.preventDefault()
         setHelpOpen((open) => !open)
+      } else if (action === 'copyNote') {
+        // Com o foco no painel, copia a nota aberta; senão, a selecionada no canvas.
+        const { panel, selectedNoteId } = store.getState()
+        const inPanel = document.activeElement?.closest('.side-panel') !== null
+        const target = (inPanel ? panel?.noteId : selectedNoteId) ?? panel?.noteId
+        if (target) {
+          e.preventDefault()
+          void store.getState().copyNote(target)
+        }
+      } else if (action === 'closePanel' && !helpOpen && !menu) {
+        if (store.getState().panel) {
+          e.preventDefault()
+          setMaximized(false)
+          void store.getState().closePanel()
+        }
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [store])
+  }, [store, helpOpen, menu])
 
   const { nodes, edges } = useMemo(
     () => toCanvas(Object.values(state.notes), Object.values(state.blocks), state.links),
@@ -46,7 +69,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     [state.search.results, state.search.matches]
   )
 
-  const { screen } = state
+  const { screen, panel } = state
+  const panelNote = panel ? state.notes[panel.noteId] : undefined
+  const menuNote = menu ? state.notes[menu.noteId] : undefined
 
   return (
     <div className="app">
@@ -69,7 +94,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               warnings={state.search.warnings}
               semantic={state.semantic}
               onQueryChange={state.setSearchQuery}
-              onPick={state.focusNote}
+              onPick={(noteId) => {
+                state.focusNote(noteId)
+                void state.openNote(noteId)
+              }}
+              onCopy={(noteId) => void state.copyNote(noteId)}
               onClear={state.clearSearch}
             />
             <FolderMenu
@@ -102,28 +131,73 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           />
         )}
         {screen.kind === 'board' && (
-          <Canvas
-            key={screen.folder}
-            nodes={nodes}
-            edges={edges}
-            highlight={highlight}
-            focus={state.focus}
-            editingNoteId={state.editingNoteId}
-            onNodeMoved={(id, kind, position) =>
-              kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
+          <Workspace
+            maximized={maximized}
+            canvas={
+              <Canvas
+                key={screen.folder}
+                nodes={nodes}
+                edges={edges}
+                highlight={highlight}
+                focus={state.focus}
+                openNoteId={panel?.noteId ?? null}
+                onNodeMoved={(id, kind, position) =>
+                  kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
+                }
+                onNoteOpen={(id) => void state.openNote(id)}
+                onNoteCopy={(id) => void state.copyNote(id)}
+                onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
+                onNoteSelect={state.selectNote}
+                onBlockRename={state.renameBlock}
+                onCreateNote={state.createNote}
+                onCreateBlock={state.createBlock}
+                onAddNoteToBlock={state.addNoteToBlock}
+                onNoteCategoryChange={state.changeNoteCategory}
+                onLinkCreate={state.createLink}
+                onLinkRemove={state.removeLink}
+                onNoteEditRequest={(id) => void state.requestEdit(id)}
+              />
             }
-            onNoteTextChange={state.editNoteText}
-            onBlockRename={state.renameBlock}
-            onCreateNote={state.createNote}
-            onCreateBlock={state.createBlock}
-            onAddNoteToBlock={state.addNoteToBlock}
-            onNoteCategoryChange={state.changeNoteCategory}
-            onLinkCreate={state.createLink}
-            onLinkRemove={state.removeLink}
-            onNoteEditRequest={state.requestEdit}
+            panel={
+              panel && (
+                <SidePanel
+                  key={panel.noteId}
+                  panel={panel}
+                  title={titleFromText(panel.text) || (panelNote?.title ?? '')}
+                  icon={panelNote?.icon ?? null}
+                  color={panelNote?.color ?? null}
+                  maximized={maximized}
+                  Editor={TextEditor}
+                  onChange={state.editPanel}
+                  onSave={() => void state.savePanel()}
+                  onClose={() => {
+                    setMaximized(false)
+                    void state.closePanel()
+                  }}
+                  onCopy={() => void state.copyNote(panel.noteId)}
+                  onResolve={(choice) => void state.resolveConflict(choice)}
+                  onToggleMaximize={() => setMaximized((m) => !m)}
+                />
+              )
+            }
           />
         )}
       </main>
+      {menu && menuNote && (
+        <NoteContextMenu
+          x={menu.x}
+          y={menu.y}
+          color={menuNote.color}
+          icon={menuNote.icon}
+          onOpen={() => void state.openNote(menu.noteId)}
+          onCopy={() => void state.copyNote(menu.noteId)}
+          onCopyBody={() => void state.copyNote(menu.noteId, { withoutTitle: true })}
+          onColor={(color) => void state.setNoteStyle(menu.noteId, { color })}
+          onIcon={(icon) => void state.setNoteStyle(menu.noteId, { icon })}
+          onClose={() => setMenu(null)}
+        />
+      )}
+      <Toast toast={state.toast} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     </div>
   )
