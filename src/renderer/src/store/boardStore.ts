@@ -54,7 +54,11 @@ export interface BoardState extends PanelSlice, StudySlice, TrashSlice {
   createBlock(position: Point): Promise<void>
   renameBlock(id: Id, name: string): Promise<void>
   moveBlock(id: Id, position: Point): Promise<void>
-  changeNoteCategory(noteId: Id, blockId: Id | null): Promise<void>
+  /** Põe a nota também neste bloco. */
+  addNoteCategory(noteId: Id, blockId: Id): Promise<void>
+  removeNoteCategory(noteId: Id, blockId: Id): Promise<void>
+  /** O fio de categoria foi arrastado de um bloco para outro. */
+  moveNoteCategory(noteId: Id, fromBlockId: Id, toBlockId: Id): Promise<void>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<void>
   removeLink(id: Id): Promise<void>
   applySnapshot(snapshot: BoardSummary): void
@@ -187,7 +191,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
       addNoteToBlock: (blockId) =>
         attempt(async () => {
-          const note = await api.createNote({ categoryId: blockId })
+          const note = await api.createNote({ categoryIds: [blockId] })
           putNote(note)
           await get().openNote(note.id, { focusTitle: true })
         }),
@@ -227,8 +231,14 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         )
       },
 
-      changeNoteCategory: (noteId, blockId) =>
-        attempt(async () => putNote(await api.setNoteCategory(noteId, blockId))),
+      addNoteCategory: (noteId, blockId) =>
+        attempt(async () => putNote(await api.addNoteCategory(noteId, blockId))),
+
+      removeNoteCategory: (noteId, blockId) =>
+        attempt(async () => putNote(await api.removeNoteCategory(noteId, blockId))),
+
+      moveNoteCategory: (noteId, fromBlockId, toBlockId) =>
+        attempt(async () => putNote(await api.moveNoteCategory(noteId, fromBlockId, toBlockId))),
 
       createLink: (fromNoteId, toNoteId) =>
         attempt(async () => {

@@ -125,7 +125,7 @@ export function createStudy({
     const reviews = byNote.get(note.id) ?? []
     return {
       noteId: note.id,
-      categoryId: note.categoryId,
+      categoryIds: note.categoryIds,
       meta,
       state: stateOf(meta),
       firstReviewAt: reviews[0]?.at ?? null,

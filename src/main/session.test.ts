@@ -281,11 +281,14 @@ describe('createSession (watching)', () => {
     await session.openFolder('/notas')
     const a = await session.createBlock({ name: 'A', position: { x: 0, y: 0 } })
     const b = await session.createBlock({ name: 'B', position: { x: 3000, y: 0 } })
-    const n1 = await session.createNote({ categoryId: a.id })
+    const n1 = await session.createNote({ categoryIds: [a.id] })
     const n2 = await session.createNote({ position: { x: -3000, y: 0 } })
 
-    expect((await session.setNoteCategory(n1.id, b.id)).categoryId).toBe(b.id)
+    expect((await session.moveNoteCategory(n1.id, a.id, b.id)).categoryIds).toEqual([b.id])
     expect((await session.moveBlock(b.id, { x: 3100, y: 0 })).notes).toHaveLength(1)
+    expect((await session.addNoteCategory(n2.id, a.id)).categoryIds).toEqual([a.id])
+    expect((await session.addNoteCategory(n2.id, b.id)).categoryIds).toEqual([a.id, b.id])
+    expect((await session.removeNoteCategory(n2.id, a.id)).categoryIds).toEqual([b.id])
     const link = await session.createLink(n1.id, n2.id)
     await expect(session.removeLink(link.id)).resolves.toBeUndefined()
   })
@@ -752,7 +755,7 @@ describe('createSession (real folder)', () => {
     await first.openFolder(notesDir)
     const block = await first.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
     const note = await first.createNote({
-      categoryId: block.id,
+      categoryIds: [block.id],
       title: 'Trocar lâmpada',
       text: 'da cozinha'
     })
@@ -767,7 +770,7 @@ describe('createSession (real folder)', () => {
     const reopened = await second.openFolder(notesDir)
     expect(reopened.ok && reopened.snapshot.notes[0]).toMatchObject({
       id: note.id,
-      categoryId: block.id,
+      categoryIds: [block.id],
       title: 'Trocar lâmpada'
     })
   })
@@ -920,7 +923,7 @@ describe('createSession (study, Fase 7)', () => {
     const session = createSession(deps())
     await session.openFolder('/notas')
     const bio = await session.createBlock({ name: 'Bio', position: { x: 0, y: 0 }, space: 'study' })
-    const a = await session.createNote({ categoryId: bio.id, title: 'Mitose' })
+    const a = await session.createNote({ categoryIds: [bio.id], title: 'Mitose' })
     await session.createNote({ position: { x: 900, y: 0 }, title: 'Avulsa', space: 'study' })
 
     await expect(session.getStudyStats()).resolves.toMatchObject({ new: 2, total: 2 })
@@ -1039,13 +1042,13 @@ describe('createSession (deleting)', () => {
     const session = createSession(deps())
     await session.openFolder('/notas')
     const block = await session.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
-    const note = await session.createNote({ categoryId: block.id })
+    const note = await session.createNote({ categoryIds: [block.id] })
 
     const result = await session.deleteBlock(block.id)
 
-    expect(result.notes).toEqual([expect.objectContaining({ id: note.id, categoryId: null })])
+    expect(result.notes).toEqual([expect.objectContaining({ id: note.id, categoryIds: [] })])
     const restored = await session.restoreFromTrash(result.trashId)
-    expect(restored.notes[0]?.categoryId).toBe(block.id)
+    expect(restored.notes[0]?.categoryIds).toEqual([block.id])
   })
 })
 

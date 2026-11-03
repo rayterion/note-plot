@@ -80,7 +80,7 @@ describe.skipIf(!hasModel)('semantic index with the real model', () => {
     id,
     fileName: `${id}.txt`,
     position: { x: 0, y: 0 },
-    categoryId: null,
+    categoryIds: [],
     tags: [],
     createdAt: '',
     updatedAt: '',

@@ -1,7 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { Space } from '../../../core/model'
+import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, NOTE_ICONS, type NoteColor, type NoteIcon } from '../../../core/style'
 import { COLOR_HEX, ICON_LABELS, NoteIconView } from '../style'
+
+export interface MenuBlock {
+  id: Id
+  name: string
+  color: string
+}
 
 interface NoteContextMenuProps {
   x: number
@@ -9,6 +15,12 @@ interface NoteContextMenuProps {
   color: NoteColor | null
   icon: NoteIcon | null
   space: Space
+  /** Blocos da aba aberta (a nota só pode entrar em blocos do mesmo espaço). */
+  blocks: MenuBlock[]
+  /** Blocos em que a nota está. */
+  categoryIds: Id[]
+  /** Marcar põe a nota no bloco; desmarcar tira. O menu fica aberto para marcar outros. */
+  onToggleCategory: (blockId: Id, checked: boolean) => void
   onOpen: () => void
   onCopy: () => void
   onCopyWithTitle: () => void
@@ -28,6 +40,9 @@ export function NoteContextMenu({
   color,
   icon,
   space,
+  blocks,
+  categoryIds,
+  onToggleCategory,
   onOpen,
   onCopy,
   onCopyWithTitle,
@@ -89,6 +104,30 @@ export function NoteContextMenu({
       >
         {space === 'notes' ? 'Mover para Estudos' : 'Mover para Notas'}
       </button>
+      <div className="context-section">Categorias</div>
+      {blocks.length === 0 ? (
+        <div className="context-empty">Nenhum bloco nesta aba</div>
+      ) : (
+        blocks.map((b) => {
+          const checked = categoryIds.includes(b.id)
+          return (
+            <button
+              key={b.id}
+              type="button"
+              role="menuitemcheckbox"
+              aria-checked={checked}
+              className="context-category"
+              onClick={() => onToggleCategory(b.id, !checked)}
+            >
+              <span className="context-check" aria-hidden>
+                {checked ? '✓' : ''}
+              </span>
+              <span className="context-category-dot" style={{ background: b.color }} />
+              <span className="context-category-name">{b.name}</span>
+            </button>
+          )
+        })
+      )}
       <div className="context-section">Cor</div>
       <div className="context-swatches">
         <button

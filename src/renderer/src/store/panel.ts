@@ -212,7 +212,7 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
             ? { x: source.position.x + COPY_OFFSET, y: source.position.y }
             : undefined
           putNote(
-            await api.createNote({ position, text: p.text, categoryId: source?.categoryId ?? null })
+            await api.createNote({ position, text: p.text, categoryIds: source?.categoryIds ?? [] })
           )
         }
         if (p.conflict === null || p.conflict === undefined) {

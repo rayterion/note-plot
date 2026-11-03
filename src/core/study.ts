@@ -48,7 +48,8 @@ const daysBetween = (a: string, b: string) =>
 
 export interface StudyCard {
   noteId: Id
-  categoryId: Id | null
+  /** Blocos da nota: o card entra no baralho de cada um. */
+  categoryIds: Id[]
   meta: StudyCardMeta
   state: CardState
   firstReviewAt: string | null
@@ -91,7 +92,8 @@ export function buildQueue(
   scheduler: Scheduler,
   options: { blockId?: Id } = {}
 ): QueueItem[] {
-  const scoped = options.blockId ? cards.filter((c) => c.categoryId === options.blockId) : cards
+  const { blockId } = options
+  const scoped = blockId ? cards.filter((c) => c.categoryIds.includes(blockId)) : cards
   const today = dayKey(now, settings.dayStartHour)
   const withStatus = scoped.map((c) => ({ card: c, status: cardStatus(c, now, settings) }))
 

@@ -12,7 +12,7 @@ const block = {
 }
 
 async function openStore(over: Partial<NotePlotApi> = {}) {
-  const notes = [summary({ id: 'N1', categoryId: 'B1' }), summary({ id: 'N2' })]
+  const notes = [summary({ id: 'N1', categoryIds: ['B1'] }), summary({ id: 'N2' })]
   const fake = fakeApi(
     {
       openFolder: async (folder) => ({
@@ -114,14 +114,14 @@ describe('deleting a category', () => {
   it('removes the block, keeps its notes uncategorized and offers undo', async () => {
     const deleteBlock = vi.fn(async () => ({
       trashId: 'T2',
-      notes: [summary({ id: 'N1', categoryId: null })]
+      notes: [summary({ id: 'N1', categoryIds: [] })]
     }))
     const { store } = await openStore({ deleteBlock })
 
     await store.getState().deleteBlock('B1')
 
     expect(store.getState().blocks.B1).toBeUndefined()
-    expect(store.getState().notes.N1?.categoryId).toBeNull()
+    expect(store.getState().notes.N1?.categoryIds).toEqual([])
     expect(store.getState().toast).toMatchObject({
       message: 'Categoria excluída (as notas ficaram, sem categoria)',
       undoTrashId: 'T2'

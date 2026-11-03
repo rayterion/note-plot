@@ -6,8 +6,14 @@ import { NoteContextMenu } from './ContextMenu'
 
 afterEach(cleanup)
 
-function setup() {
+const BLOCKS = [
+  { id: 'B1', name: 'Casa', color: '#f6c344' },
+  { id: 'B2', name: 'Trabalho', color: '#7bc47f' }
+]
+
+function setup(categoryIds: string[] = ['B1'], blocks = BLOCKS) {
   const handlers = {
+    onToggleCategory: vi.fn(),
     onOpen: vi.fn(),
     onCopy: vi.fn(),
     onCopyWithTitle: vi.fn(),
@@ -18,7 +24,18 @@ function setup() {
     onDelete: vi.fn(),
     onClose: vi.fn()
   }
-  render(<NoteContextMenu x={10} y={20} color="azul" icon={null} space="notes" {...handlers} />)
+  render(
+    <NoteContextMenu
+      x={10}
+      y={20}
+      color="azul"
+      icon={null}
+      space="notes"
+      blocks={blocks}
+      categoryIds={categoryIds}
+      {...handlers}
+    />
+  )
   return { ...handlers, user: userEvent.setup() }
 }
 
@@ -46,6 +63,30 @@ describe('NoteContextMenu', () => {
 
     await h.user.click(screen.getByRole('menuitemradio', { name: 'Sem cor' }))
     expect(h.onColor).toHaveBeenLastCalledWith(null)
+  })
+
+  it('lists the blocks of the tab and checks the ones the note is in', () => {
+    setup(['B2'])
+    const item = (name: string) => screen.getByRole('menuitemcheckbox', { name })
+    expect(item('Casa').getAttribute('aria-checked')).toBe('false')
+    expect(item('Trabalho').getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('puts the note in a block, or takes it out, and stays open to pick more', async () => {
+    const h = setup(['B1'])
+
+    await h.user.click(screen.getByRole('menuitemcheckbox', { name: 'Trabalho' }))
+    expect(h.onToggleCategory).toHaveBeenCalledWith('B2', true)
+
+    await h.user.click(screen.getByRole('menuitemcheckbox', { name: 'Casa' }))
+    expect(h.onToggleCategory).toHaveBeenLastCalledWith('B1', false)
+    expect(h.onClose).not.toHaveBeenCalled()
+  })
+
+  it('says when there is no block to pick', () => {
+    setup([], [])
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull()
+    expect(screen.getByText(/nenhum bloco/i)).toBeTruthy()
   })
 
   it('picks an icon, or none', async () => {
@@ -99,6 +140,9 @@ describe('NoteContextMenu — stays inside the window', () => {
         color={null}
         icon={null}
         space="notes"
+        blocks={[]}
+        categoryIds={[]}
+        onToggleCategory={vi.fn()}
         onOpen={vi.fn()}
         onCopy={vi.fn()}
         onCopyWithTitle={vi.fn()}

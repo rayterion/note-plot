@@ -100,6 +100,11 @@ function spacesFor(f: QueryFilters, context: SearchContext): Set<Space> | null {
   return context.space ? new Set([context.space]) : null
 }
 
+/** Nomes dos blocos da nota que existem, na ordem dela. */
+function categoryNames(note: NoteView, ctx: Context): string[] {
+  return note.categoryIds.flatMap((id) => ctx.blocks.get(id)?.name ?? [])
+}
+
 function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean {
   if (f.colors.length > 0) {
     const ok = f.colors.some((c) =>
@@ -112,9 +117,9 @@ function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean 
     if (!ok) return false
   }
   if (f.categories.length > 0) {
-    const block = note.categoryId ? ctx.blocks.get(note.categoryId) : undefined
+    const names = categoryNames(note, ctx).map(fold)
     const ok = f.categories.some((c) =>
-      fold(c) === NO_CATEGORY ? !block : block !== undefined && fold(block.name).includes(fold(c))
+      fold(c) === NO_CATEGORY ? names.length === 0 : names.some((n) => n.includes(fold(c)))
     )
     if (!ok) return false
   }
@@ -228,7 +233,7 @@ export function createSearch(index: TextIndex): Search {
             titleHighlights: highlightRanges(note.title, terms),
             snippet: snippet.text,
             snippetHighlights: snippet.highlights,
-            categoryName: note.categoryId ? (ctx.blocks.get(note.categoryId)?.name ?? null) : null,
+            categoryName: categoryNames(note, ctx).join(', ') || null,
             score,
             match
           }

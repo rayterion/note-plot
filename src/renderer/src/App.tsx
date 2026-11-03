@@ -92,6 +92,15 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const { screen, panel } = state
   const panelNote = panel ? state.notes[panel.noteId] : undefined
   const menuNote = menu ? state.notes[menu.noteId] : undefined
+  const menuBlocks = useMemo(
+    () =>
+      menuNote
+        ? Object.values(state.blocks)
+            .filter((b) => (b.space ?? 'notes') === menuNote.space)
+            .sort((a, b) => a.name.localeCompare(b.name))
+        : [],
+    [state.blocks, menuNote]
+  )
   const stats = state.studyStats
   const pending = stats ? stats.overdue + stats.dueToday + stats.new : 0
   const reviewNote = state.review?.current ? state.notes[state.review.current.noteId] : undefined
@@ -181,7 +190,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onCreateNote={state.createNote}
                   onCreateBlock={state.createBlock}
                   onAddNoteToBlock={state.addNoteToBlock}
-                  onNoteCategoryChange={state.changeNoteCategory}
+                  onNoteCategoryAdd={state.addNoteCategory}
+                  onNoteCategoryRemove={state.removeNoteCategory}
+                  onNoteCategoryMove={state.moveNoteCategory}
                   onLinkCreate={state.createLink}
                   onLinkRemove={state.removeLink}
                   onNoteEditRequest={(id) => void state.requestEdit(id)}
@@ -255,6 +266,13 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           color={menuNote.color}
           icon={menuNote.icon}
           space={menuNote.space}
+          blocks={menuBlocks}
+          categoryIds={menuNote.categoryIds}
+          onToggleCategory={(blockId, checked) =>
+            void (checked
+              ? state.addNoteCategory(menu.noteId, blockId)
+              : state.removeNoteCategory(menu.noteId, blockId))
+          }
           onMove={(space) => void state.moveToSpace(menu.noteId, space)}
           onDelete={() => void state.deleteNote(menu.noteId)}
           onOpen={() => void state.openNote(menu.noteId)}

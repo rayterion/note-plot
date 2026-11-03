@@ -17,7 +17,7 @@ export type NoteCardData = {
 }
 
 export type CanvasNode =
-  | ({ id: Id; kind: 'note'; position: Point; categoryId: Id | null } & NoteCardData)
+  | ({ id: Id; kind: 'note'; position: Point; categoryIds: Id[] } & NoteCardData)
   | { id: Id; kind: 'block'; position: Point; name: string; color: string; reviewable: boolean }
 
 export type CanvasNodeKind = CanvasNode['kind']
@@ -46,8 +46,12 @@ export interface CanvasActions {
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void
   onAddNoteToBlock: (blockId: Id) => void
+  /** Fio puxado da nota até um bloco (ou do bloco até a nota): põe a nota no bloco. */
+  onNoteCategoryAdd: (noteId: Id, blockId: Id) => void
+  /** Fio de categoria selecionado e apagado: tira a nota do bloco. */
+  onNoteCategoryRemove: (noteId: Id, blockId: Id) => void
   /** A ponta do fio de categoria foi solta sobre outro bloco. */
-  onNoteCategoryChange: (noteId: Id, blockId: Id) => void
+  onNoteCategoryMove: (noteId: Id, fromBlockId: Id, toBlockId: Id) => void
   onLinkCreate: (fromNoteId: Id, toNoteId: Id) => void
   onLinkRemove: (linkId: Id) => void
   /** Duplo clique numa nota vista de longe (só o título): aproximar e abrir.*/

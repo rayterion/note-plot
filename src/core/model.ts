@@ -26,7 +26,10 @@ export interface NoteMeta {
   /** Título da nota. Fica só aqui, nunca dentro do .txt. Ausente em metadados antigos (migrado ao abrir). */
   title?: string
   position: Point
+  /** Primeira categoria (ou null). Mantida para versões antigas do app; ver `categories.ts`. */
   categoryId: Id | null
+  /** Todas as categorias (blocos) da nota. Ausente em metadados antigos (= só `categoryId`). */
+  categoryIds?: Id[]
   tags: string[]
   createdAt: string
   updatedAt: string
@@ -45,7 +48,7 @@ export interface Block {
   space?: Space
 }
 
-/** Fio nota↔nota (.noteplot/links/<id>.json). O fio nota→bloco vem de NoteMeta.categoryId. */
+/** Fio nota↔nota (.noteplot/links/<id>.json). Os fios nota→bloco vêm de NoteMeta.categoryIds. */
 export interface Link {
   id: Id
   fromNoteId: Id

@@ -12,6 +12,7 @@ import {
   type Rect
 } from './layout'
 import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
+import { categoryFields, categoryIdsOf } from './categories'
 import { contentHash } from './hash'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { StudyBadge } from './studyService'
@@ -23,7 +24,12 @@ export interface NoteStylePatch {
   icon?: NoteIcon | null
 }
 
-export interface NoteView extends NoteMeta {
+/** No disco, `categoryId` + `categoryIds` (ver categories.ts); na memória, só a lista. */
+type StoredCategories = 'categoryId' | 'categoryIds'
+
+export interface NoteView extends Omit<NoteMeta, StoredCategories> {
+  /** Blocos em que a nota está (pode ser nenhum, um ou vários). */
+  categoryIds: Id[]
   space: Space
   color: NoteColor | null
   icon: NoteIcon | null
@@ -36,7 +42,8 @@ export interface NoteView extends NoteMeta {
 }
 
 /** O que a janela recebe de cada nota: nunca o texto completo (pode ter milhares de palavras). */
-export interface NoteSummary extends NoteMeta {
+export interface NoteSummary extends Omit<NoteMeta, StoredCategories> {
+  categoryIds: Id[]
   space: Space
   color: NoteColor | null
   icon: NoteIcon | null
@@ -89,7 +96,8 @@ export interface BoardSnapshot {
 
 export interface CreateNoteInput {
   position?: Point
-  categoryId?: Id | null
+  /** Blocos da nota (todos do mesmo espaço). Sem posição, ela nasce perto do primeiro. */
+  categoryIds?: Id[]
   /** Ignorado se há categoria: a nota fica no espaço do bloco. Padrão: 'notes'. */
   space?: Space
   title?: string
@@ -136,18 +144,23 @@ export interface NoteBoard {
   setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
   /** Muda o título (no metadado) e renomeia o .txt se o nome é do app; o conteúdo não muda. */
   setNoteTitle(id: Id, title: string): Promise<NoteView>
-  setNoteCategory(id: Id, categoryId: Id | null): Promise<NoteView>
+  /** Põe a nota também neste bloco. Uma nota sem categoria vai para perto dele. */
+  addNoteCategory(id: Id, blockId: Id): Promise<NoteView>
+  /** Tira a nota deste bloco; as outras categorias e o lugar ficam. */
+  removeNoteCategory(id: Id, blockId: Id): Promise<NoteView>
+  /** Troca um bloco por outro (o fio foi arrastado até outro bloco); as outras ficam. */
+  moveNoteCategory(id: Id, fromBlockId: Id, toBlockId: Id): Promise<NoteView>
   /** Move a nota para a outra aba: sem categoria, na coluna de entrada, sem fios. */
   setNoteSpace(id: Id, space: Space): Promise<NoteView>
   createBlock(input: CreateBlockInput): Promise<Block>
   updateBlock(id: Id, patch: BlockPatch): Promise<Block>
-  /** Move o bloco e arrasta junto as notas da categoria. */
+  /** Move o bloco e arrasta junto as notas que só estão nele (as de vários blocos ficam). */
   moveBlock(id: Id, position: Point): Promise<MovedBlock>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<Link>
   removeLink(id: Id): Promise<void>
   /** Move a nota (texto, metadado e fios) para a lixeira da pasta. */
   deleteNote(id: Id): Promise<{ trashId: Id }>
-  /** Remove o bloco; as notas dele ficam, sem categoria, no mesmo lugar. */
+  /** Remove o bloco; as notas dele ficam no mesmo lugar, sem esta categoria. */
   deleteBlock(id: Id): Promise<{ trashId: Id; notes: NoteView[] }>
   /** Desfaz uma exclusão. */
   restore(trashId: Id): Promise<BoardSnapshot>
@@ -258,12 +271,17 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     return block
   }
 
-  function view(m: NoteMeta, text: string, entry?: CachedFile): NoteView {
+  function view(
+    { categoryId, categoryIds, ...m }: NoteMeta,
+    text: string,
+    entry?: CachedFile
+  ): NoteView {
     const e = entry ?? cacheEntry(0, 0, text)
     return {
       color: null,
       icon: null,
       ...m,
+      categoryIds: categoryIdsOf({ categoryId, categoryIds }),
       space: m.space ?? 'notes',
       title: m.title ?? '',
       text,
@@ -273,8 +291,35 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
   }
 
   // O título é do metadado (é gravado); texto, hash e palavras vêm do .txt.
-  function metaOf({ text: _t, hash: _h, words: _w, ...m }: NoteView): NoteMeta {
-    return m
+  function metaOf({ text: _t, hash: _h, words: _w, categoryIds, ...m }: NoteView): NoteMeta {
+    return { ...m, ...categoryFields(categoryIds) }
+  }
+
+  /** Blocos da nota que existem (um id pode apontar para um bloco apagado por fora). */
+  function blocksOf(note: NoteView): Block[] {
+    const s = loaded()
+    return note.categoryIds.flatMap((id) => s.blocks.get(id) ?? [])
+  }
+
+  function checkSpace(block: Block, space: Space): void {
+    if ((block.space ?? 'notes') !== space) {
+      throw new Error('O bloco é de outro espaço (Notas/Estudos)')
+    }
+  }
+
+  /**
+   * Grava as novas categorias. Se nenhuma das antigas ficou e entrou um bloco novo, a nota vai
+   * para perto dele (como ao arrastar o fio); senão fica onde está.
+   */
+  function saveCategories(current: NoteView, ids: Id[]): Promise<NoteView> {
+    const next = [...new Set(ids)]
+    const kept = next.some((id) => current.categoryIds.includes(id))
+    const added = next.find((id) => !current.categoryIds.includes(id))
+    const position =
+      !kept && added !== undefined
+        ? slotNearBlock(blockById(added), occupied(loaded(), current.space, { note: current.id }))
+        : current.position
+    return saveMeta({ ...current, categoryIds: next, position })
   }
 
   async function saveMeta(note: NoteView): Promise<NoteView> {
@@ -372,24 +417,28 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
     async createNote({
       position,
-      categoryId = null,
+      categoryIds = [],
       space: requestedSpace = 'notes',
       title: rawTitle = '',
       text: raw = ''
     }) {
       const s = loaded()
-      if (categoryId !== null && !s.blocks.has(categoryId)) {
-        throw new Error(`Categoria não encontrada: ${categoryId}`)
-      }
-      const space = categoryId !== null ? (blockById(categoryId).space ?? 'notes') : requestedSpace
+      const blocks = [...new Set(categoryIds)].map((categoryId) => {
+        const block = s.blocks.get(categoryId)
+        if (!block) throw new Error(`Categoria não encontrada: ${categoryId}`)
+        return block
+      })
+      const first = blocks[0]
+      const space = first ? (first.space ?? 'notes') : requestedSpace
+      for (const b of blocks) checkSpace(b, space)
       const id = newId()
       const text = normalizeText(raw)
       const stamp = now().toISOString()
       const spot =
         position !== undefined
           ? findFreeSpot(position, occupied(s, space))
-          : categoryId !== null
-            ? slotNearBlock(blockById(categoryId), occupied(s, space))
+          : first
+            ? slotNearBlock(first, occupied(s, space))
             : findFreeSpot({ x: 0, y: 0 }, occupied(s, space))
       const note = view(
         {
@@ -398,7 +447,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
           title: rawTitle.trim(),
           space,
           position: spot,
-          categoryId,
+          ...categoryFields(blocks.map((b) => b.id)),
           tags: [],
           createdAt: stamp,
           updatedAt: stamp
@@ -467,26 +516,41 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       const s = loaded()
       const current = noteById(id)
       const others = occupied(s, current.space, { note: id })
-      const block = current.categoryId ? s.blocks.get(current.categoryId) : undefined
+      // Perto de qualquer um dos seus blocos está bom; longe de todos, volta para o mais próximo.
+      const nearest = blocksOf(current)
+        .map((block) => ({ block, d: distance(position, block.position) }))
+        .sort((a, b) => a.d - b.d)[0]
       const spot =
-        block && distance(position, block.position) > ATTRACTION_RADIUS
-          ? slotNearBlock(block, others)
+        nearest && nearest.d > ATTRACTION_RADIUS
+          ? slotNearBlock(nearest.block, others)
           : findFreeSpot(position, others)
       return saveMeta({ ...current, position: spot })
     },
 
-    async setNoteCategory(id, categoryId) {
-      const s = loaded()
+    async addNoteCategory(id, blockId) {
       const current = noteById(id)
-      if (current.categoryId === categoryId) return current
-      if (categoryId !== null && (blockById(categoryId).space ?? 'notes') !== current.space) {
-        throw new Error('O bloco é de outro espaço (Notas/Estudos)')
-      }
-      const position =
-        categoryId === null
-          ? current.position
-          : slotNearBlock(blockById(categoryId), occupied(s, current.space, { note: id }))
-      return saveMeta({ ...current, categoryId, position })
+      checkSpace(blockById(blockId), current.space)
+      if (current.categoryIds.includes(blockId)) return current
+      return saveCategories(current, [...current.categoryIds, blockId])
+    },
+
+    async removeNoteCategory(id, blockId) {
+      const current = noteById(id)
+      if (!current.categoryIds.includes(blockId)) return current
+      return saveCategories(
+        current,
+        current.categoryIds.filter((c) => c !== blockId)
+      )
+    },
+
+    async moveNoteCategory(id, fromBlockId, toBlockId) {
+      const current = noteById(id)
+      checkSpace(blockById(toBlockId), current.space)
+      if (fromBlockId === toBlockId) return current
+      const ids = current.categoryIds.includes(fromBlockId)
+        ? current.categoryIds.map((c) => (c === fromBlockId ? toBlockId : c))
+        : [...current.categoryIds, toBlockId]
+      return saveCategories(current, ids)
     },
 
     async setNoteSpace(id, space) {
@@ -500,7 +564,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         }
       }
       const position = findFreeSpot(inboxAnchor(), occupied(s, space, { note: id }))
-      return saveMeta({ ...current, space, categoryId: null, position })
+      return saveMeta({ ...current, space, categoryIds: [], position })
     },
 
     async createBlock({ name, position, space = 'notes' }) {
@@ -532,7 +596,11 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       const block = { ...current, position }
       await meta.blocks.write(block)
       s.blocks.set(id, block)
-      const members = [...s.notes.values()].filter((n) => n.categoryId === id)
+      // Notas de vários blocos ficam: arrastá-las afastaria a nota dos outros.
+      const members = [...s.notes.values()].filter((n) => {
+        const blocks = blocksOf(n)
+        return blocks.length === 1 && blocks[0]!.id === id
+      })
       const notes = await Promise.all(
         members.map((n) =>
           saveMeta({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } })
@@ -594,7 +662,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     async deleteBlock(id) {
       const s = loaded()
       const block = blockById(id)
-      const members = [...s.notes.values()].filter((n) => n.categoryId === id)
+      const members = [...s.notes.values()].filter((n) => n.categoryIds.includes(id))
       const entry: TrashEntry = {
         id: newId(),
         deletedAt: now().toISOString(),
@@ -603,7 +671,9 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         noteIds: members.map((n) => n.id)
       }
       await meta.trash.put(entry)
-      const notes = await Promise.all(members.map((n) => saveMeta({ ...n, categoryId: null })))
+      const notes = await Promise.all(
+        members.map((n) => saveMeta({ ...n, categoryIds: n.categoryIds.filter((c) => c !== id) }))
+      )
       await meta.blocks.remove(id)
       s.blocks.delete(id)
       return { trashId: entry.id, notes }
@@ -635,8 +705,9 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         s.blocks.set(entry.block.id, entry.block)
         for (const noteId of entry.noteIds) {
           const n = s.notes.get(noteId)
-          if (n && n.categoryId === null && n.space === (entry.block.space ?? 'notes')) {
-            await saveMeta({ ...n, categoryId: entry.block.id })
+          const { id: blockId, space = 'notes' } = entry.block
+          if (n && n.space === space && !n.categoryIds.includes(blockId)) {
+            await saveMeta({ ...n, categoryIds: [...n.categoryIds, blockId] })
           }
         }
       }

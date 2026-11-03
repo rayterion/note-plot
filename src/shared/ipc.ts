@@ -67,7 +67,11 @@ export interface IpcHandlers {
   setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
   setNoteTitle: (id: Id, title: string) => Promise<NoteSummary>
   moveNote: (id: Id, position: Point) => Promise<NoteSummary>
-  setNoteCategory: (id: Id, categoryId: Id | null) => Promise<NoteSummary>
+  /** Põe a nota também neste bloco (uma nota pode estar em vários). */
+  addNoteCategory: (id: Id, blockId: Id) => Promise<NoteSummary>
+  removeNoteCategory: (id: Id, blockId: Id) => Promise<NoteSummary>
+  /** Troca um dos blocos da nota por outro. */
+  moveNoteCategory: (id: Id, fromBlockId: Id, toBlockId: Id) => Promise<NoteSummary>
   createBlock: (input: CreateBlockInput) => Promise<Block>
   updateBlock: (id: Id, patch: BlockPatch) => Promise<Block>
   moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
@@ -122,7 +126,9 @@ export const IPC_CHANNELS = [
   'setNoteStyle',
   'setNoteTitle',
   'moveNote',
-  'setNoteCategory',
+  'addNoteCategory',
+  'removeNoteCategory',
+  'moveNoteCategory',
   'createBlock',
   'updateBlock',
   'moveBlock',

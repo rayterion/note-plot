@@ -17,12 +17,19 @@ describe('isNoteMeta', () => {
     expect(isNoteMeta({ ...meta, categoryId: 'b1' })).toBe(true)
   })
 
+  it('accepts a note in several categories', () => {
+    expect(isNoteMeta({ ...meta, categoryId: 'b1', categoryIds: ['b1', 'b2'] })).toBe(true)
+    expect(isNoteMeta({ ...meta, categoryIds: [] })).toBe(true)
+  })
+
   it.each([
     ['null', null],
     ['missing id', { ...meta, id: undefined }],
     ['bad position', { ...meta, position: { x: '1', y: 2 } }],
     ['bad tags', { ...meta, tags: [1] }],
     ['bad category', { ...meta, categoryId: 3 }],
+    ['categories not a list', { ...meta, categoryIds: 'b1' }],
+    ['bad category in the list', { ...meta, categoryIds: ['b1', 2] }],
     ['missing fileName', { ...meta, fileName: undefined }]
   ])('rejects %s', (_label, value) => {
     expect(isNoteMeta(value)).toBe(false)

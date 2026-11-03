@@ -31,9 +31,11 @@ import { BlockCard } from './BlockCard'
 import {
   findDropTarget,
   HANDLES,
+  SIDES,
   createMatchStore,
   matchStates,
   pointerOf,
+  sideHandle,
   toFlowEdges,
   toFlowNodes,
   type BlockNode,
@@ -46,6 +48,7 @@ import {
 import { FarNoteCard, NoteCard } from './NoteCard'
 import { farTitlePx, isFarZoom } from './farScale'
 import { matchShortcut } from '../shortcuts'
+import type { Box, Side } from './sides'
 import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
 // Contextos com valor estável: mudar as props do canvas não re-renderiza milhares de nós.
@@ -86,6 +89,42 @@ function useActions(): CanvasActions {
   return actions
 }
 
+const POSITION: Record<Side, Position> = {
+  top: Position.Top,
+  right: Position.Right,
+  bottom: Position.Bottom,
+  left: Position.Left
+}
+
+/** Pontas invisíveis dos fios, em cada lado; `toFlowEdges` escolhe os lados que se olham. */
+function SideHandles(): React.JSX.Element {
+  return (
+    <>
+      {SIDES.map((side) => (
+        <Handle
+          key={`s-${side}`}
+          id={sideHandle('source', side)}
+          type="source"
+          position={POSITION[side]}
+          isConnectable={false}
+        />
+      ))}
+      {SIDES.map((side) => (
+        <Handle
+          key={`t-${side}`}
+          id={sideHandle('target', side)}
+          type="target"
+          position={POSITION[side]}
+          isConnectable={false}
+        />
+      ))}
+    </>
+  )
+}
+
+/** Tamanho usado até o React Flow medir o cartão. */
+const UNMEASURED = { note: { w: 220, h: 120 }, block: { w: 220, h: 60 } }
+
 const NoteNodeView = memo(function NoteNodeView({
   id,
   data
@@ -96,8 +135,7 @@ const NoteNodeView = memo(function NoteNodeView({
   const far = useFlowStore(isFar)
   return (
     <div data-note-id={id} className={isOpen ? 'np-node open' : 'np-node'} data-match={match}>
-      <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
-      <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
+      <SideHandles />
       {far ? (
         <FarNoteCard
           title={data.title}
@@ -117,7 +155,7 @@ const NoteNodeView = memo(function NoteNodeView({
         type="source"
         position={Position.Right}
         className="link-handle"
-        title="Arraste até outra nota para ligar"
+        title="Arraste até outra nota para ligar, ou até um bloco para pôr a nota nele"
       />
     </div>
   )
@@ -139,7 +177,14 @@ const BlockNodeView = memo(function BlockNodeView({
         onReview={data.reviewable ? () => actions.onBlockReview(id) : undefined}
         onDelete={() => actions.onBlockDelete(id)}
       />
-      <Handle id={HANDLES.catOut} type="source" position={Position.Bottom} isConnectable={false} />
+      <SideHandles />
+      <Handle
+        id={HANDLES.catOut}
+        type="source"
+        position={Position.Bottom}
+        className="cat-handle"
+        title="Arraste até uma nota para pô-la nesta categoria"
+      />
     </div>
   )
 })
@@ -194,7 +239,9 @@ function CanvasInner({
       onCreateNote: (...a) => actionsRef.current.onCreateNote(...a),
       onCreateBlock: (...a) => actionsRef.current.onCreateBlock(...a),
       onAddNoteToBlock: (...a) => actionsRef.current.onAddNoteToBlock(...a),
-      onNoteCategoryChange: (...a) => actionsRef.current.onNoteCategoryChange(...a),
+      onNoteCategoryAdd: (...a) => actionsRef.current.onNoteCategoryAdd(...a),
+      onNoteCategoryRemove: (...a) => actionsRef.current.onNoteCategoryRemove(...a),
+      onNoteCategoryMove: (...a) => actionsRef.current.onNoteCategoryMove(...a),
       onLinkCreate: (...a) => actionsRef.current.onLinkCreate(...a),
       onLinkRemove: (...a) => actionsRef.current.onLinkRemove(...a),
       onNoteEditRequest: (...a) => actionsRef.current.onNoteEditRequest(...a)
@@ -202,10 +249,28 @@ function CanvasInner({
     []
   )
 
-  const flowEdges = useMemo(
-    () => toFlowEdges(edges).map((e) => ({ ...e, selected: selectedEdges.has(e.id) })),
-    [edges, selectedEdges]
-  )
+  // Os lados de cada fio seguem os cartões (também durante o arrasto); fios que não mudaram
+  // continuam os mesmos objetos e não re-renderizam.
+  const [flowEdges, setFlowEdges] = useState<FlowEdge[]>([])
+  const [edgeInputs, setEdgeInputs] = useState<unknown[]>([])
+  if (edgeInputs[0] !== edges || edgeInputs[1] !== flowNodes || edgeInputs[2] !== selectedEdges) {
+    setEdgeInputs([edges, flowNodes, selectedEdges])
+    const boxes = new Map<string, Box>(
+      flowNodes.map((n) => {
+        const fallback = UNMEASURED[n.type]
+        const box = {
+          x: n.position.x,
+          y: n.position.y,
+          w: n.measured?.width ?? fallback.w,
+          h: n.measured?.height ?? fallback.h
+        }
+        return [n.id, box]
+      })
+    )
+    setFlowEdges((previous) =>
+      toFlowEdges(edges, { boxOf: (id) => boxes.get(id), selected: selectedEdges, previous })
+    )
+  }
   function onEdgesChange(changes: EdgeChange<FlowEdge>[]) {
     const selects = changes.filter((c) => c.type === 'select')
     if (selects.length === 0) return
@@ -307,25 +372,36 @@ function CanvasInner({
                 for (const n of dragged)
                   actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
               }}
-              // Fio de categoria: soltar a ponta do bloco sobre outro bloco muda a categoria.
+              // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
               onReconnect={() => {}}
               onReconnectEnd={(event, edge) => {
                 const target = targetUnderPointer(event)
                 if (target?.kind === 'block' && target.id !== edge.source) {
-                  actions.onNoteCategoryChange(edge.target, target.id)
+                  actions.onNoteCategoryMove(edge.target, edge.source, target.id)
                 }
               }}
-              // Fio nota↔nota: arrastar do ponto à direita da nota e soltar sobre outra nota.
+              // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
+              // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
               onConnectEnd={(event, state) => {
-                const from = state.fromNode?.id
+                const from = state.fromNode
                 const target = targetUnderPointer(event)
-                if (from && target?.kind === 'note' && target.id !== from) {
-                  actions.onLinkCreate(from, target.id)
+                if (!from || !target || target.id === from.id) return
+                if (from.type === 'note' && target.kind === 'note') {
+                  actions.onLinkCreate(from.id, target.id)
+                } else if (from.type === 'note' && target.kind === 'block') {
+                  actions.onNoteCategoryAdd(from.id, target.id)
+                } else if (from.type === 'block' && target.kind === 'note') {
+                  actions.onNoteCategoryAdd(target.id, from.id)
                 }
               }}
               onEdgesChange={onEdgesChange}
+              // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
               onEdgesDelete={(deleted) => {
-                for (const e of deleted) if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+                for (const e of deleted) {
+                  if (e.data?.kind === 'note-block')
+                    actions.onNoteCategoryRemove(e.target, e.source)
+                  else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+                }
               }}
               deleteKeyCode={['Delete', 'Backspace']}
               zoomOnDoubleClick={false}

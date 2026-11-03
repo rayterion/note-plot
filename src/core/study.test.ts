@@ -54,7 +54,7 @@ function card(
   const sorted = [...reviews].sort((a, b) => a.at.localeCompare(b.at))
   return {
     noteId,
-    categoryId: null,
+    categoryIds: [],
     meta,
     state,
     firstReviewAt: sorted[0]?.at ?? null,
@@ -173,12 +173,20 @@ describe('buildQueue', () => {
 
   it('can be limited to one block (deck)', () => {
     const cards = [
-      card('A', [], {}, { categoryId: 'BIO' }),
-      card('B', [], {}, { categoryId: 'HIS' })
+      card('A', [], {}, { categoryIds: ['BIO'] }),
+      card('B', [], {}, { categoryIds: ['HIS'] })
     ]
     expect(
       buildQueue(cards, at(10), settings, scheduler, { blockId: 'BIO' }).map((q) => q.noteId)
     ).toEqual(['A'])
+  })
+
+  it('a card in two blocks is in both decks', () => {
+    const cards = [card('A', [], {}, { categoryIds: ['BIO', 'HIS'] })]
+    const deck = (blockId: string) =>
+      buildQueue(cards, at(10), settings, scheduler, { blockId }).map((q) => q.noteId)
+    expect(deck('BIO')).toEqual(['A'])
+    expect(deck('HIS')).toEqual(['A'])
   })
 
   it('no daily limit by default; optional limits cap new cards and reviews', () => {

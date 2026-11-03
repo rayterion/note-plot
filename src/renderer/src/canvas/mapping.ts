@@ -28,18 +28,21 @@ export function toCanvas(
       color: n.color,
       icon: n.icon,
       study: n.study ?? null,
-      categoryId: n.categoryId
+      categoryIds: n.categoryIds
     }))
   ]
   const edges: CanvasEdge[] = [
-    ...notes
-      .filter((n) => n.categoryId !== null && blockIds.has(n.categoryId))
-      .map((n): CanvasEdge => ({
-        id: `cat-${n.id}`,
-        kind: 'note-block',
-        source: n.categoryId!,
-        target: n.id
-      })),
+    // Um fio por bloco da nota (pode ter vários); bloco que sumiu não ganha fio.
+    ...notes.flatMap((n) =>
+      n.categoryIds
+        .filter((blockId) => blockIds.has(blockId))
+        .map((blockId): CanvasEdge => ({
+          id: `cat-${n.id}-${blockId}`,
+          kind: 'note-block',
+          source: blockId,
+          target: n.id
+        }))
+    ),
     ...links.map((l): CanvasEdge => ({
       id: `link-${l.id}`,
       kind: 'note-note',

@@ -13,7 +13,7 @@ function note(id: string, text: string, over: Partial<NoteView> = {}): NoteView 
     id,
     fileName: `${id}.txt`,
     position: { x: 0, y: 0 },
-    categoryId: null,
+    categoryIds: [],
     tags: [],
     createdAt: new Date(2026, 0, 1).toISOString(),
     updatedAt: new Date(2026, 10, 1).toISOString(),
@@ -40,9 +40,9 @@ beforeEach(() => {
     blocks: [casa, trabalho],
     links: [{ id: 'L1', fromNoteId: 'N1', toNoteId: 'N3' } satisfies Link],
     notes: [
-      note('N1', 'Trocar lâmpada\nda cozinha #urgente', { categoryId: 'BCASA' }),
+      note('N1', 'Trocar lâmpada\nda cozinha #urgente', { categoryIds: ['BCASA'] }),
       note('N2', 'Relatório mensal\nentregar sexta', {
-        categoryId: 'BTRAB',
+        categoryIds: ['BTRAB'],
         tags: ['urgente'],
         updatedAt: new Date(2026, 10, 3, 9).toISOString()
       }),
@@ -86,6 +86,12 @@ describe('text search', () => {
     expect(r!.title.slice(s, e)).toBe('lâmpada')
   })
 
+  it('a note in two blocks shows both names', () => {
+    snapshot.notes[0] = { ...snapshot.notes[0]!, categoryIds: ['BCASA', 'BTRAB'] }
+    const r = createSearch(index).query('lâmpada', snapshot, now).results[0]!
+    expect(r.categoryName).toBe('Casa, Trabalho')
+  })
+
   it('a note without category has a null category name', () => {
     expect(createSearch(index).query('luz', snapshot, now).results[0]!.categoryName).toBeNull()
   })
@@ -103,6 +109,18 @@ describe('filters', () => {
 
   it('several cat: filters mean either category', () => {
     expect(ids('cat:casa cat:trabalho').sort()).toEqual(['N1', 'N2'])
+  })
+
+  it('a note in two blocks is found by either of them, and not as uncategorized', () => {
+    snapshot.notes[0] = { ...snapshot.notes[0]!, categoryIds: ['BCASA', 'BTRAB'] }
+    expect(ids('cat:casa')).toEqual(['N1'])
+    expect(ids('cat:trab').sort()).toEqual(['N1', 'N2'])
+    expect(ids('cat:nenhuma')).toEqual(['N3'])
+  })
+
+  it('a note whose only block is gone counts as uncategorized', () => {
+    snapshot.notes[0] = { ...snapshot.notes[0]!, categoryIds: ['SUMIU'] }
+    expect(ids('cat:nenhuma').sort()).toEqual(['N1', 'N3'])
   })
 
   it('tag: uses metadata tags and #hashtags in the text', () => {

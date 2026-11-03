@@ -4,11 +4,14 @@ import {
   createMatchStore,
   findDropTarget,
   matchStates,
+  BLOCK_Z,
   toFlowEdges,
   toFlowNodes,
+  type EdgeOptions,
   type FlowNode
 } from './flow'
-import type { CanvasNode } from './types'
+import type { Box } from './sides'
+import type { CanvasEdge, CanvasNode } from './types'
 
 const noteNode = (x: number, y: number): CanvasNode => ({
   id: 'N1',
@@ -21,7 +24,7 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   color: null,
   icon: null,
   study: null,
-  categoryId: null
+  categoryIds: []
 })
 
 describe('toFlowNodes', () => {
@@ -84,30 +87,89 @@ describe('toFlowNodes', () => {
 })
 
 describe('toFlowEdges', () => {
-  it('only the block end of a category wire can be dragged', () => {
-    const [edge] = toFlowEdges([{ id: 'cat-N1', kind: 'note-block', source: 'B1', target: 'N1' }])
-    expect(edge).toMatchObject({ reconnectable: 'source', selectable: false, deletable: false })
+  const cat: CanvasEdge = { id: 'cat-N1-B1', kind: 'note-block', source: 'B1', target: 'N1' }
+  const link: CanvasEdge = {
+    id: 'link-L1',
+    kind: 'note-note',
+    source: 'N1',
+    target: 'N2',
+    linkId: 'L1'
+  }
+  const boxes = new Map<string, Box>([
+    ['B1', { x: 0, y: 0, w: 200, h: 60 }],
+    ['N1', { x: 0, y: 400, w: 200, h: 100 }],
+    ['N2', { x: 600, y: 400, w: 200, h: 100 }]
+  ])
+  const flowEdges = (edges: CanvasEdge[], over: Partial<EdgeOptions> = {}) =>
+    toFlowEdges(edges, { boxOf: (id) => boxes.get(id), ...over })
+
+  it('the block end of a category wire can be dragged to another block', () => {
+    const [edge] = flowEdges([cat])
+    expect(edge).toMatchObject({ reconnectable: 'source' })
+  })
+
+  it('category wires can be selected and deleted (takes the note out of the block)', () => {
+    const [edge] = flowEdges([cat])
+    expect(edge).toMatchObject({
+      selectable: true,
+      deletable: true,
+      className: 'edge-note-block',
+      data: { kind: 'note-block' }
+    })
   })
 
   it('note-to-note wires can be selected and deleted, with their own style', () => {
-    const [edge] = toFlowEdges([
-      { id: 'link-L1', kind: 'note-note', source: 'N1', target: 'N2', linkId: 'L1' }
-    ])
+    const [edge] = flowEdges([link])
     expect(edge).toMatchObject({
       reconnectable: false,
       selectable: true,
       deletable: true,
-      className: 'edge-note-note'
+      className: 'edge-note-note',
+      data: { kind: 'note-note', linkId: 'L1' }
     })
   })
 
-  it('connects each wire kind to its own handles', () => {
-    const [cat, link] = toFlowEdges([
-      { id: 'cat-N1', kind: 'note-block', source: 'B1', target: 'N1' },
-      { id: 'link-L1', kind: 'note-note', source: 'N1', target: 'N2', linkId: 'L1' }
-    ])
-    expect(cat).toMatchObject({ sourceHandle: 'cat-out', targetHandle: 'cat-in' })
-    expect(link).toMatchObject({ sourceHandle: 'link-out', targetHandle: 'link-in' })
+  it('wires leave from the sides that face each other', () => {
+    const [down, across] = flowEdges([cat, link])
+    expect(down).toMatchObject({ sourceHandle: 's-bottom', targetHandle: 't-top' })
+    expect(across).toMatchObject({ sourceHandle: 's-right', targetHandle: 't-left' })
+  })
+
+  it('a note above its block gets a wire going up, not one looping over the block', () => {
+    const above = new Map(boxes).set('N1', { x: 0, y: -400, w: 200, h: 100 })
+    const [edge] = toFlowEdges([cat], { boxOf: (id) => above.get(id) })
+    expect(edge).toMatchObject({ sourceHandle: 's-top', targetHandle: 't-bottom' })
+  })
+
+  it('falls back to the usual sides while a node is not measured yet', () => {
+    const [c, l] = toFlowEdges([cat, link], { boxOf: () => undefined })
+    expect(c).toMatchObject({ sourceHandle: 's-bottom', targetHandle: 't-top' })
+    expect(l).toMatchObject({ sourceHandle: 's-right', targetHandle: 't-left' })
+  })
+
+  it('draws every wire beneath the cards, so wires never cover a note or a block', () => {
+    for (const edge of flowEdges([cat, link])) expect(edge.zIndex).toBeLessThan(BLOCK_Z)
+  })
+
+  it('marks the selected wires', () => {
+    const [c, l] = flowEdges([cat, link], { selected: new Set(['link-L1']) })
+    expect(c!.selected).toBe(false)
+    expect(l!.selected).toBe(true)
+  })
+
+  it('returns the very same edge object when nothing changed (no re-render while dragging)', () => {
+    const first = flowEdges([cat, link])
+    const again = flowEdges([cat, link], { previous: first })
+    expect(again[0]).toBe(first[0])
+    expect(again[1]).toBe(first[1])
+  })
+
+  it('builds a new edge when its sides change', () => {
+    const first = flowEdges([cat])
+    const moved = new Map(boxes).set('N1', { x: 900, y: 0, w: 200, h: 100 })
+    const [edge] = toFlowEdges([cat], { boxOf: (id) => moved.get(id), previous: first })
+    expect(edge).not.toBe(first[0])
+    expect(edge).toMatchObject({ sourceHandle: 's-right', targetHandle: 't-left' })
   })
 })
 
@@ -172,7 +234,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
-      categoryId: 'B1'
+      categoryIds: ['B1']
     },
     {
       id: 'N2',
@@ -185,7 +247,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
-      categoryId: 'B2'
+      categoryIds: ['B2']
     },
     {
       id: 'N3',
@@ -198,7 +260,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
-      categoryId: null
+      categoryIds: ['B1', 'B2']
     }
   ]
 
@@ -218,7 +280,8 @@ describe('matchStates', () => {
       new Map([
         ['N1', 'text'],
         ['N3', 'semantic'],
-        ['B1', 'block']
+        ['B1', 'block'],
+        ['B2', 'block']
       ])
     )
   })
@@ -279,7 +342,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       color: null,
       icon: null,
       study: null,
-      categoryId: null
+      categoryIds: []
     },
     {
       id: 'N2',
@@ -292,7 +355,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       color: null,
       icon: null,
       study: null,
-      categoryId: null
+      categoryIds: ['B1', 'B2']
     }
   ]
 

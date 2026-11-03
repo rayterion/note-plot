@@ -193,8 +193,14 @@ export function createSession(deps: SessionDeps): Session {
     setNoteStyle: onBoard(async (b, id, patch) => summary(await b.setNoteStyle(id, patch))),
     setNoteTitle: onBoard(async (b, id, title) => summary(await b.setNoteTitle(id, title))),
     moveNote: onBoard(async (b, id, position) => summary(await b.moveNote(id, position))),
-    setNoteCategory: onBoard(async (b, id, categoryId) =>
-      summary(await b.setNoteCategory(id, categoryId))
+    addNoteCategory: onBoard(async (b, id, blockId) =>
+      summary(await b.addNoteCategory(id, blockId))
+    ),
+    removeNoteCategory: onBoard(async (b, id, blockId) =>
+      summary(await b.removeNoteCategory(id, blockId))
+    ),
+    moveNoteCategory: onBoard(async (b, id, fromBlockId, toBlockId) =>
+      summary(await b.moveNoteCategory(id, fromBlockId, toBlockId))
     ),
     deleteNote: onBoard((b, id) => b.deleteNote(id)),
     deleteBlock: onBoard(async (b, id) => {

@@ -54,7 +54,7 @@ function note(id: string, text: string): NoteView {
     id,
     fileName: `${id}.txt`,
     position: { x: 0, y: 0 },
-    categoryId: null,
+    categoryIds: [],
     tags: [],
     createdAt: '',
     updatedAt: '',

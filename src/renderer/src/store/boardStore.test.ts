@@ -14,7 +14,7 @@ function note(over: Partial<NoteSummary> = {}): NoteSummary {
     id: 'N1',
     fileName: 'N1-oi.txt',
     position: { x: 0, y: 0 },
-    categoryId: null,
+    categoryIds: [],
     tags: [],
     createdAt: '2026-11-03T00:00:00.000Z',
     updatedAt: '2026-11-03T00:00:00.000Z',
@@ -63,7 +63,9 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     setNoteStyle: fail,
     setNoteTitle: fail,
     moveNote: fail,
-    setNoteCategory: fail,
+    addNoteCategory: fail,
+    removeNoteCategory: fail,
+    moveNoteCategory: fail,
     createBlock: fail,
     updateBlock: fail,
     moveBlock: fail,
@@ -196,14 +198,14 @@ describe('board actions', () => {
   })
 
   it('adds a note to a block', async () => {
-    const created = note({ id: 'N2', categoryId: 'B1' })
+    const created = note({ id: 'N2', categoryIds: ['B1'] })
     const createNote = vi.fn().mockResolvedValue(created)
     const store = await openStore({ createNote })
 
     await store.getState().addNoteToBlock('B1')
 
-    expect(createNote).toHaveBeenCalledWith({ categoryId: 'B1' })
-    expect(store.getState().notes.N2?.categoryId).toBe('B1')
+    expect(createNote).toHaveBeenCalledWith({ categoryIds: ['B1'] })
+    expect(store.getState().notes.N2?.categoryIds).toEqual(['B1'])
   })
 
   it('moves a note optimistically before the save finishes', async () => {
@@ -295,7 +297,7 @@ describe('Phase 2 actions', () => {
   it('moving a block also moves the notes the main process returned', async () => {
     const moveBlock = vi.fn().mockResolvedValue({
       block: { ...block, position: { x: 100, y: 0 } },
-      notes: [note({ categoryId: 'B1', position: { x: 100, y: 100 } })]
+      notes: [note({ categoryIds: ['B1'], position: { x: 100, y: 100 } })]
     })
     const store = await openStore({ moveBlock })
 
@@ -315,15 +317,48 @@ describe('Phase 2 actions', () => {
     expect(store.getState().error).toMatch(/falhou/)
   })
 
-  it('changes the category of a note', async () => {
-    const moved = note({ categoryId: 'B1', position: { x: 0, y: 100 } })
-    const setNoteCategory = vi.fn().mockResolvedValue(moved)
-    const store = await openStore({ setNoteCategory })
+  it('puts a note in a block', async () => {
+    const added = note({ categoryIds: ['B1'], position: { x: 0, y: 100 } })
+    const addNoteCategory = vi.fn().mockResolvedValue(added)
+    const store = await openStore({ addNoteCategory })
 
-    await store.getState().changeNoteCategory('N1', 'B1')
+    await store.getState().addNoteCategory('N1', 'B1')
 
-    expect(setNoteCategory).toHaveBeenCalledWith('N1', 'B1')
+    expect(addNoteCategory).toHaveBeenCalledWith('N1', 'B1')
+    expect(store.getState().notes.N1).toEqual(added)
+  })
+
+  it('takes a note out of a block', async () => {
+    const removed = note({ categoryIds: [] })
+    const removeNoteCategory = vi.fn().mockResolvedValue(removed)
+    const store = await openStore({ removeNoteCategory })
+
+    await store.getState().removeNoteCategory('N1', 'B1')
+
+    expect(removeNoteCategory).toHaveBeenCalledWith('N1', 'B1')
+    expect(store.getState().notes.N1).toEqual(removed)
+  })
+
+  it('moves a note from one block to another', async () => {
+    const moved = note({ categoryIds: ['B2'], position: { x: 3000, y: 100 } })
+    const moveNoteCategory = vi.fn().mockResolvedValue(moved)
+    const store = await openStore({ moveNoteCategory })
+
+    await store.getState().moveNoteCategory('N1', 'B1', 'B2')
+
+    expect(moveNoteCategory).toHaveBeenCalledWith('N1', 'B1', 'B2')
     expect(store.getState().notes.N1).toEqual(moved)
+  })
+
+  it('a failed category change shows the error and keeps the note as it was', async () => {
+    const store = await openStore({
+      addNoteCategory: vi.fn().mockRejectedValue(new Error('O bloco é de outro espaço'))
+    })
+
+    await store.getState().addNoteCategory('N1', 'B1')
+
+    expect(store.getState().notes.N1?.categoryIds).toEqual([])
+    expect(store.getState().error).toMatch(/outro espaço/)
   })
 
   it('adds a link once, even if the main process returns an existing one', async () => {

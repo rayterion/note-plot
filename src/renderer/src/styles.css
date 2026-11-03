@@ -467,8 +467,21 @@ button.danger-outline {
   transition: opacity 120ms;
 }
 
+/* Ponto embaixo do bloco: arrastar até uma nota a põe na categoria. */
+.react-flow__handle.cat-handle {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  pointer-events: all;
+  background: #9a9384;
+  border: 2px solid var(--paper);
+  transition: opacity 120ms;
+}
+
 .react-flow__node:hover .link-handle,
-.react-flow__handle.link-handle.connectingfrom {
+.react-flow__handle.link-handle.connectingfrom,
+.react-flow__node:hover .cat-handle,
+.react-flow__handle.cat-handle.connectingfrom {
   opacity: 1;
 }
 
@@ -477,8 +490,13 @@ button.danger-outline {
   cursor: grab;
 }
 
-.react-flow__edge.edge-note-note.selected path {
+.react-flow__edge.edge-note-note.selected path,
+.react-flow__edge.edge-note-block.selected path {
   stroke-width: 3;
+}
+
+.react-flow__edge.edge-note-block.selected path {
+  stroke: var(--accent);
 }
 
 /* Movimentos decididos pelo app (atração, bloco arrastando notas, outra máquina) deslizam. */
@@ -883,6 +901,37 @@ body.resizing {
   color: var(--muted);
   border-top: 1px solid var(--line);
   margin-top: 4px;
+}
+
+.context-empty {
+  padding: 4px 12px 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.context-menu > .context-category {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.context-check {
+  width: 12px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.context-category-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.context-category-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .context-swatches,

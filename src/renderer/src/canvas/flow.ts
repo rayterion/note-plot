@@ -2,19 +2,36 @@
 
 import type { Edge, Node } from '@xyflow/react'
 import type { Id } from '../../../core/model'
-import type { CanvasEdge, CanvasNode, NoteCardData } from './types'
+import { facingSides, type Box, type Side, type Sides } from './sides'
+import type { CanvasEdge, CanvasEdgeKind, CanvasNode, NoteCardData } from './types'
 
 export type NoteNode = Node<NoteCardData, 'note'>
 export type BlockNode = Node<{ name: string; color: string; reviewable: boolean }, 'block'>
 export type FlowNode = NoteNode | BlockNode
-export type FlowEdge = Edge<{ linkId?: Id }>
+export type FlowEdge = Edge<{ kind: CanvasEdgeKind; linkId?: Id }>
 
+/** Pontos que o usuário arrasta para criar fios. */
 export const HANDLES = {
+  /** No bloco: arrastar até uma nota a põe na categoria. */
   catOut: 'cat-out',
-  catIn: 'cat-in',
-  linkOut: 'link-out',
-  linkIn: 'link-in'
+  /** Na nota: até outra nota liga as duas; até um bloco põe a nota na categoria. */
+  linkOut: 'link-out'
 } as const
+
+export const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left']
+
+/** Pontas invisíveis, uma de cada lado do cartão; o fio usa as dos lados que se olham. */
+export const sideHandle = (role: 'source' | 'target', side: Side): string =>
+  `${role === 'source' ? 's' : 't'}-${side}`
+
+/** Blocos ficam sob as notas; os fios, sob os dois: nunca cobrem um cartão. */
+export const BLOCK_Z = -1
+export const EDGE_Z = -2
+
+const DEFAULT_SIDES: Record<CanvasEdgeKind, Sides> = {
+  'note-block': { source: 'bottom', target: 'top' },
+  'note-note': { source: 'right', target: 'left' }
+}
 
 const ANIMATE = 'np-animate'
 
@@ -57,7 +74,7 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
     }
     return n.kind === 'note'
       ? { ...common, type: 'note', data: data as NoteNode['data'] }
-      : { ...common, type: 'block', data: data as BlockNode['data'], zIndex: -1 }
+      : { ...common, type: 'block', data: data as BlockNode['data'], zIndex: BLOCK_Z }
   })
 }
 
@@ -85,33 +102,63 @@ function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
   return d.name === n.name && d.color === n.color && d.reviewable === n.reviewable
 }
 
-export function toFlowEdges(edges: CanvasEdge[]): FlowEdge[] {
-  return edges.map((e) =>
-    e.kind === 'note-block'
+export interface EdgeOptions {
+  /** Posição e tamanho atuais de cada nó; undefined enquanto não foi medido. */
+  boxOf: (id: Id) => Box | undefined
+  selected?: ReadonlySet<string>
+  /** Fios da última vez: os que não mudaram são devolvidos iguais (sem re-renderizar). */
+  previous?: readonly FlowEdge[]
+}
+
+export function toFlowEdges(
+  edges: CanvasEdge[],
+  { boxOf, selected, previous = [] }: EdgeOptions
+): FlowEdge[] {
+  const prev = new Map(previous.map((e) => [e.id, e]))
+  return edges.map((e): FlowEdge => {
+    const from = boxOf(e.source)
+    const to = boxOf(e.target)
+    const sides = from && to ? facingSides(from, to) : DEFAULT_SIDES[e.kind]
+    const sourceHandle = sideHandle('source', sides.source)
+    const targetHandle = sideHandle('target', sides.target)
+    const isSelected = selected?.has(e.id) ?? false
+    const old = prev.get(e.id)
+    if (
+      old &&
+      old.source === e.source &&
+      old.target === e.target &&
+      old.sourceHandle === sourceHandle &&
+      old.targetHandle === targetHandle &&
+      old.selected === isSelected
+    ) {
+      return old
+    }
+    const common = {
+      id: e.id,
+      source: e.source,
+      target: e.target,
+      sourceHandle,
+      targetHandle,
+      zIndex: EDGE_Z,
+      selected: isSelected,
+      selectable: true,
+      deletable: true
+    }
+    return e.kind === 'note-block'
       ? {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          sourceHandle: HANDLES.catOut,
-          targetHandle: HANDLES.catIn,
+          ...common,
           className: 'edge-note-block',
+          // Só a ponta do bloco se arrasta (até outro bloco).
           reconnectable: 'source',
-          selectable: false,
-          deletable: false
+          data: { kind: e.kind }
         }
       : {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          sourceHandle: HANDLES.linkOut,
-          targetHandle: HANDLES.linkIn,
+          ...common,
           className: 'edge-note-note',
           reconnectable: false,
-          selectable: true,
-          deletable: true,
-          data: { linkId: e.linkId }
+          data: { kind: e.kind, linkId: e.linkId }
         }
-  )
+  })
 }
 
 export type DropTarget = { kind: 'note' | 'block'; id: Id }
@@ -151,7 +198,7 @@ export function matchStates(
     const match = highlight.get(n.id)
     if (!match) continue
     states.set(n.id, match)
-    if (n.categoryId) states.set(n.categoryId, 'block')
+    for (const blockId of n.categoryIds) states.set(blockId, 'block')
   }
   return states
 }

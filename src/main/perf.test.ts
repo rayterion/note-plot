@@ -108,7 +108,7 @@ describe(`desempenho com ${NOTES} notas`, () => {
       searchTimes.push(ms)
     }
     const [, moveMs] = await time(() => board.moveNote('N5', { x: 100_000, y: 100_000 }))
-    const [, categoryMs] = await time(() => board.setNoteCategory('N6', 'B3'))
+    const [, categoryMs] = await time(() => board.addNoteCategory('N6', 'B3'))
 
     console.table({
       load: loadMs,
