@@ -4,6 +4,9 @@ import type { NoteColor, NoteIcon } from './style'
 
 export type Id = string
 
+/** Aba a que a nota/bloco pertence (Fase 7). Ausente em metadados antigos = 'notes'. */
+export type Space = 'notes' | 'study'
+
 export interface Point {
   x: number
   y: number
@@ -30,6 +33,7 @@ export interface NoteMeta {
   /** Fase 6. Ausente em metadados antigos (= nenhuma). */
   color?: NoteColor | null
   icon?: NoteIcon | null
+  space?: Space
 }
 
 /** Bloco de categoria (.noteplot/blocks/<id>.json). */
@@ -38,6 +42,7 @@ export interface Block {
   name: string
   position: Point
   color: string
+  space?: Space
 }
 
 /** Fio nota↔nota (.noteplot/links/<id>.json). O fio nota→bloco vem de NoteMeta.categoryId. */
@@ -51,4 +56,57 @@ export interface Link {
 export interface LocalConfig {
   lastFolder: string | null
   recentFolders: string[]
+}
+
+// ---- Revisão espaçada (Fase 7) ----
+
+/** 1 Errei · 2 Difícil · 3 Bom · 4 Fácil */
+export type Rating = 1 | 2 | 3 | 4
+
+export type CardPhase = 'new' | 'learning' | 'review' | 'relearning'
+
+/** Estado de agendamento de um card; sempre recalculável a partir do histórico de revisões. */
+export interface CardState {
+  due: string
+  stability: number
+  difficulty: number
+  scheduledDays: number
+  learningSteps: number
+  reps: number
+  lapses: number
+  phase: CardPhase
+  lastReview: string | null
+}
+
+/** Uma revisão (.noteplot/reviews/<noteId>/<id>.json). Criada uma vez, nunca editada. */
+export interface Review {
+  id: Id
+  noteId: Id
+  at: string
+  rating: Rating
+  durationMs: number
+  /** Hash do conteúdo revisado: detecta "mudou desde a última revisão". */
+  contentHash: string
+  /** Instalação que revisou (para depurar revisões vindas de duas máquinas). */
+  installId: string
+}
+
+/** Configurações do card (.noteplot/study/<noteId>.json). `id` = id da nota. */
+export interface StudyCardMeta {
+  id: Id
+  addedAt: string
+  suspended: boolean
+  /** Adiado até esta data (fim do dia de estudo); null = não adiado. */
+  buriedUntil: string | null
+}
+
+/** Configurações de estudo da pasta (.noteplot/settings/study.json), iguais nas duas máquinas. */
+export interface StudySettings {
+  /** Retenção desejada (0–1). */
+  retention: number
+  /** Hora local em que o dia de estudo vira. */
+  dayStartHour: number
+  /** null = sem limite (padrão: mostrar tudo o que venceu e todas as novas). */
+  newPerDay: number | null
+  reviewsPerDay: number | null
 }

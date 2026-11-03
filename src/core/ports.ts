@@ -1,7 +1,19 @@
 // Interfaces que isolam o núcleo das dependências externas (fs, chokidar, MiniSearch, ONNX).
 // As implementações concretas ficam em src/main/adapters.
 
-import type { Block, Id, Link, LocalConfig, NoteContent, NoteMeta } from './model'
+import type {
+  Block,
+  CardState,
+  Id,
+  Link,
+  LocalConfig,
+  NoteContent,
+  NoteMeta,
+  Rating,
+  Review,
+  StudyCardMeta,
+  StudySettings
+} from './model'
 
 export interface FileStat {
   fileName: string
@@ -85,4 +97,29 @@ export interface StoredEmbedding {
 export interface EmbeddingStore {
   load(modelId: string): Promise<Map<Id, StoredEmbedding>>
   save(modelId: string, entries: Map<Id, StoredEmbedding>): Promise<void>
+}
+
+/** Algoritmo de repetição espaçada (FSRS no app). Determinístico: mesmo histórico, mesmo estado. */
+export interface Scheduler {
+  empty(now: Date): CardState
+  next(state: CardState, rating: Rating, now: Date): CardState
+  /** Chance estimada (0–1) de lembrar agora; 0 para card novo. */
+  retrievability(state: CardState, now: Date): number
+}
+
+/** Histórico de revisões: um arquivo por revisão. */
+export interface ReviewRepository {
+  list(): Promise<Review[]>
+  add(review: Review): Promise<void>
+  /** Só para desfazer a revisão que acabou de ser feita nesta máquina. */
+  remove(review: Review): Promise<void>
+}
+
+export interface StudyRepository {
+  cards: EntityRepository<StudyCardMeta>
+  reviews: ReviewRepository
+  settings: {
+    load(): Promise<StudySettings | null>
+    save(settings: StudySettings): Promise<void>
+  }
 }

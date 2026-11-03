@@ -63,7 +63,8 @@ function note(id: string, text: string): NoteView {
     hash: contentHash(text),
     words: text.split(/\s+/).filter(Boolean).length,
     color: null,
-    icon: null
+    icon: null,
+    space: 'notes'
   }
 }
 

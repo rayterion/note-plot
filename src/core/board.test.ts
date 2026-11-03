@@ -12,6 +12,7 @@ import {
   BLOCK_FOOTPRINT,
   NOTE_FOOTPRINT,
   distance,
+  inboxAnchor,
   overlaps,
   rectAt
 } from './layout'
@@ -120,7 +121,7 @@ describe('load', () => {
 
     const snapshot = await createBoard(deps).load()
 
-    expect(snapshot.blocks).toEqual([block])
+    expect(snapshot.blocks).toEqual([{ ...block, space: 'notes' }])
   })
 })
 
@@ -852,5 +853,108 @@ describe('setNoteTitle', () => {
     files.files.delete(note.fileName)
 
     await expect(board.setNoteTitle(note.id, 'B')).rejects.toThrow(/arquivo/i)
+  })
+})
+
+describe('spaces (Notas | Estudos)', () => {
+  it('notes and blocks default to the Notas space; old metadata without space reads as Notas', async () => {
+    files.files.set('N1-a.txt', 'a')
+    await meta.notes.write(existingMeta({ fileName: 'N1-a.txt', title: 'A' }))
+    const board = createBoard(deps)
+
+    const { notes } = await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+
+    expect(notes[0]!.space).toBe('notes')
+    expect(block.space).toBe('notes')
+  })
+
+  it('creates notes and blocks directly in the Estudos space', async () => {
+    const board = createBoard(deps)
+    await board.load()
+
+    const block = await board.createBlock({
+      name: 'Biologia',
+      position: { x: 0, y: 0 },
+      space: 'study'
+    })
+    const note = await board.createNote({ categoryId: block.id, title: 'Mitose' })
+
+    expect(block.space).toBe('study')
+    expect(note.space).toBe('study')
+  })
+
+  it('a note created in a block takes the space of the block', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Bio', position: { x: 0, y: 0 }, space: 'study' })
+
+    const note = await board.createNote({ categoryId: block.id, space: 'notes' })
+
+    expect(note.space).toBe('study')
+  })
+
+  it('overlap rules are per space: a study note may sit where a Notas note is', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await board.createNote({ position: { x: 0, y: 0 } })
+
+    const study = await board.createNote({ position: { x: 0, y: 0 }, space: 'study' })
+
+    expect(study.position).toEqual({ x: 0, y: 0 })
+  })
+
+  it('moving a note to the other space drops its category and puts it in that space inbox', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: block.id, title: 'Mitose' })
+
+    const moved = await board.setNoteSpace(note.id, 'study')
+
+    expect(moved).toMatchObject({ space: 'study', categoryId: null })
+    expect(moved.position).toEqual(inboxAnchor())
+    expect(meta.notes.items.get(note.id)).toMatchObject({ space: 'study', categoryId: null })
+  })
+
+  it('moving to the same space is a no-op', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 500, y: 500 } })
+
+    const same = await board.setNoteSpace(note.id, 'notes')
+
+    expect(same.position).toEqual({ x: 500, y: 500 })
+  })
+
+  it('moving to another space removes its links (no links across spaces)', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+    await board.createLink(a.id, b.id)
+
+    await board.setNoteSpace(a.id, 'study')
+
+    expect(board.snapshot().links).toEqual([])
+    expect(meta.links.items.size).toBe(0)
+  })
+
+  it('refuses a link between notes of different spaces', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 0, y: 0 }, space: 'study' })
+
+    await expect(board.createLink(a.id, b.id)).rejects.toThrow(/espaço/i)
+  })
+
+  it('refuses to put a note in a block of another space', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Bio', position: { x: 0, y: 0 }, space: 'study' })
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(board.setNoteCategory(note.id, block.id)).rejects.toThrow(/espaço/i)
   })
 })

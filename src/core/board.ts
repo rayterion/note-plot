@@ -11,7 +11,7 @@ import {
   slotNearBlock,
   type Rect
 } from './layout'
-import type { Block, Id, Link, NoteMeta, Point } from './model'
+import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
 import { contentHash } from './hash'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { MetadataRepository, NoteRepository } from './ports'
@@ -23,6 +23,7 @@ export interface NoteStylePatch {
 }
 
 export interface NoteView extends NoteMeta {
+  space: Space
   color: NoteColor | null
   icon: NoteIcon | null
   text: string
@@ -35,6 +36,7 @@ export interface NoteView extends NoteMeta {
 
 /** O que a janela recebe de cada nota: nunca o texto completo (pode ter milhares de palavras). */
 export interface NoteSummary extends NoteMeta {
+  space: Space
   color: NoteColor | null
   icon: NoteIcon | null
   title: string
@@ -85,6 +87,8 @@ export interface BoardSnapshot {
 export interface CreateNoteInput {
   position?: Point
   categoryId?: Id | null
+  /** Ignorado se há categoria: a nota fica no espaço do bloco. Padrão: 'notes'. */
+  space?: Space
   title?: string
   text?: string
 }
@@ -92,6 +96,7 @@ export interface CreateNoteInput {
 export interface CreateBlockInput {
   name: string
   position: Point
+  space?: Space
 }
 
 export interface BlockPatch {
@@ -129,6 +134,8 @@ export interface NoteBoard {
   /** Muda o título (no metadado) e renomeia o .txt se o nome é do app; o conteúdo não muda. */
   setNoteTitle(id: Id, title: string): Promise<NoteView>
   setNoteCategory(id: Id, categoryId: Id | null): Promise<NoteView>
+  /** Move a nota para a outra aba: sem categoria, na coluna de entrada, sem fios. */
+  setNoteSpace(id: Id, space: Space): Promise<NoteView>
   createBlock(input: CreateBlockInput): Promise<Block>
   updateBlock(id: Id, patch: BlockPatch): Promise<Block>
   /** Move o bloco e arrasta junto as notas da categoria. */
@@ -218,6 +225,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       color: null,
       icon: null,
       ...m,
+      space: m.space ?? 'notes',
       title: m.title ?? '',
       text,
       hash: e.hash,
@@ -236,13 +244,16 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     return note
   }
 
-  function occupied(s: State, except?: { note?: Id; block?: Id }): Rect[] {
+  /** Espaço ocupado num canvas (cada aba tem o seu). */
+  function occupied(s: State, space: Space, except?: { note?: Id; block?: Id }): Rect[] {
     const rects: Rect[] = []
     for (const n of s.notes.values()) {
-      if (n.id !== except?.note) rects.push(rectAt(n.position, NOTE_FOOTPRINT))
+      if (n.space === space && n.id !== except?.note) rects.push(rectAt(n.position, NOTE_FOOTPRINT))
     }
     for (const b of s.blocks.values()) {
-      if (b.id !== except?.block) rects.push(rectAt(b.position, BLOCK_FOOTPRINT))
+      if ((b.space ?? 'notes') === space && b.id !== except?.block) {
+        rects.push(rectAt(b.position, BLOCK_FOOTPRINT))
+      }
     }
     return rects
   }
@@ -269,7 +280,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     const metaByFile = new Map(metas.map((m) => [m.fileName, m]))
     const next: State = {
       notes: new Map(),
-      blocks: new Map(blocks.map((b) => [b.id, b])),
+      blocks: new Map(blocks.map((b) => [b.id, { ...b, space: b.space ?? 'notes' }])),
       links: new Map(links.map((l) => [l.id, l]))
     }
     const orphans: { fileName: string; text: string; entry: CachedFile }[] = []
@@ -292,7 +303,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         id: newId(),
         fileName,
         title: titleFromFileName(fileName),
-        position: findFreeSpot(inboxAnchor(), occupied(next)),
+        space: 'notes',
+        position: findFreeSpot(inboxAnchor(), occupied(next, 'notes')),
         categoryId: null,
         tags: [],
         createdAt: stamp,
@@ -319,25 +331,33 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       return { changed: fingerprint(snapshot) !== before, snapshot }
     },
 
-    async createNote({ position, categoryId = null, title: rawTitle = '', text: raw = '' }) {
+    async createNote({
+      position,
+      categoryId = null,
+      space: requestedSpace = 'notes',
+      title: rawTitle = '',
+      text: raw = ''
+    }) {
       const s = loaded()
       if (categoryId !== null && !s.blocks.has(categoryId)) {
         throw new Error(`Categoria não encontrada: ${categoryId}`)
       }
+      const space = categoryId !== null ? (blockById(categoryId).space ?? 'notes') : requestedSpace
       const id = newId()
       const text = normalizeText(raw)
       const stamp = now().toISOString()
       const spot =
         position !== undefined
-          ? findFreeSpot(position, occupied(s))
+          ? findFreeSpot(position, occupied(s, space))
           : categoryId !== null
-            ? slotNearBlock(blockById(categoryId), occupied(s))
-            : findFreeSpot({ x: 0, y: 0 }, occupied(s))
+            ? slotNearBlock(blockById(categoryId), occupied(s, space))
+            : findFreeSpot({ x: 0, y: 0 }, occupied(s, space))
       const note = view(
         {
           id,
           fileName: appFileName(id, rawTitle.trim()),
           title: rawTitle.trim(),
+          space,
           position: spot,
           categoryId,
           tags: [],
@@ -407,7 +427,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     async moveNote(id, position) {
       const s = loaded()
       const current = noteById(id)
-      const others = occupied(s, { note: id })
+      const others = occupied(s, current.space, { note: id })
       const block = current.categoryId ? s.blocks.get(current.categoryId) : undefined
       const spot =
         block && distance(position, block.position) > ATTRACTION_RADIUS
@@ -420,19 +440,37 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       const s = loaded()
       const current = noteById(id)
       if (current.categoryId === categoryId) return current
+      if (categoryId !== null && (blockById(categoryId).space ?? 'notes') !== current.space) {
+        throw new Error('O bloco é de outro espaço (Notas/Estudos)')
+      }
       const position =
         categoryId === null
           ? current.position
-          : slotNearBlock(blockById(categoryId), occupied(s, { note: id }))
+          : slotNearBlock(blockById(categoryId), occupied(s, current.space, { note: id }))
       return saveMeta({ ...current, categoryId, position })
     },
 
-    async createBlock({ name, position }) {
+    async setNoteSpace(id, space) {
+      const s = loaded()
+      const current = noteById(id)
+      if (current.space === space) return current
+      for (const link of [...s.links.values()]) {
+        if (link.fromNoteId === id || link.toNoteId === id) {
+          await meta.links.remove(link.id)
+          s.links.delete(link.id)
+        }
+      }
+      const position = findFreeSpot(inboxAnchor(), occupied(s, space, { note: id }))
+      return saveMeta({ ...current, space, categoryId: null, position })
+    },
+
+    async createBlock({ name, position, space = 'notes' }) {
       const s = loaded()
       const block: Block = {
         id: newId(),
         name,
-        position: findFreeSpot(position, occupied(s), BLOCK_FOOTPRINT),
+        space,
+        position: findFreeSpot(position, occupied(s, space), BLOCK_FOOTPRINT),
         color: BLOCK_COLORS[s.blocks.size % BLOCK_COLORS.length]!
       }
       await meta.blocks.write(block)
@@ -466,9 +504,10 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
     async createLink(fromNoteId, toNoteId) {
       const s = loaded()
-      noteById(fromNoteId)
-      noteById(toNoteId)
+      const from = noteById(fromNoteId)
+      const to = noteById(toNoteId)
       if (fromNoteId === toNoteId) throw new Error('Uma nota não pode ser ligada a ela mesma')
+      if (from.space !== to.space) throw new Error('Não dá para ligar notas de espaços diferentes')
       const existing = [...s.links.values()].find(
         (l) =>
           (l.fromNoteId === fromNoteId && l.toNoteId === toNoteId) ||

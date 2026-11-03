@@ -22,6 +22,7 @@ function note(id: string, text: string, over: Partial<NoteView> = {}): NoteView 
     words: text.split(/\s+/).filter(Boolean).length,
     color: null,
     icon: null,
+    space: 'notes',
     ...over
   }
 }

@@ -90,7 +90,8 @@ describe.skipIf(!hasModel)('semantic index with the real model', () => {
     hash: contentHash(text),
     words: text.split(/\s+/).filter(Boolean).length,
     color: null,
-    icon: null
+    icon: null,
+    space: 'notes'
   })
   const notes = [
     note('LAMP', 'Trocar lâmpada\nda cozinha'),

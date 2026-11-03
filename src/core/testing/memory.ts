@@ -1,6 +1,14 @@
 // Repositórios em memória para testes do núcleo.
 
-import type { Id, NoteContent } from '../model'
+import type {
+  CardState,
+  Id,
+  NoteContent,
+  Rating,
+  Review,
+  StudyCardMeta,
+  StudySettings
+} from '../model'
 import { fold } from '../fold'
 import { contentHash } from '../hash'
 import type {
@@ -9,6 +17,9 @@ import type {
   IndexedDoc,
   MetadataRepository,
   NoteRepository,
+  ReviewRepository,
+  Scheduler,
+  StudyRepository,
   TextHit,
   TextIndex
 } from '../ports'
@@ -106,5 +117,80 @@ export class NaiveTextIndex implements TextIndex {
       if (score > 0) hits.push({ id: doc.id, score, terms })
     }
     return hits.sort((a, b) => b.score - a.score)
+  }
+}
+
+const MINUTE = 60_000
+const DAY = 86_400_000
+
+/** Agendador simples e previsível para testes do núcleo (o app usa FSRS). */
+export class FakeScheduler implements Scheduler {
+  empty(now: Date): CardState {
+    return {
+      due: now.toISOString(),
+      stability: 0,
+      difficulty: 0,
+      scheduledDays: 0,
+      learningSteps: 0,
+      reps: 0,
+      lapses: 0,
+      phase: 'new',
+      lastReview: null
+    }
+  }
+
+  next(state: CardState, rating: Rating, now: Date): CardState {
+    const days =
+      rating === 1 ? 0 : rating === 2 ? 1 : rating === 3 ? 2 ** state.reps : 4 ** (state.reps + 1)
+    const due = new Date(now.getTime() + (rating === 1 ? 10 * MINUTE : days * DAY))
+    return {
+      ...state,
+      due: due.toISOString(),
+      scheduledDays: days,
+      stability: days,
+      reps: state.reps + 1,
+      lapses: state.lapses + (rating === 1 && state.reps > 0 ? 1 : 0),
+      phase: rating === 1 ? (state.reps > 0 ? 'relearning' : 'learning') : 'review',
+      lastReview: now.toISOString()
+    }
+  }
+
+  retrievability(state: CardState, now: Date): number {
+    if (!state.lastReview) return 0
+    const last = Date.parse(state.lastReview)
+    const span = Math.max(Date.parse(state.due) - last, MINUTE)
+    return 0.9 ** ((now.getTime() - last) / span)
+  }
+}
+
+export class MemoryReviewRepository implements ReviewRepository {
+  items = new Map<Id, Review>()
+  async list(): Promise<Review[]> {
+    return [...this.items.values()].map((r) => ({ ...r }))
+  }
+  async add(review: Review): Promise<void> {
+    this.items.set(review.id, { ...review })
+  }
+  async remove(review: Review): Promise<void> {
+    this.items.delete(review.id)
+  }
+}
+
+export function memoryStudy(): StudyRepository & {
+  reviews: MemoryReviewRepository
+  cards: MemoryEntityRepository<StudyCardMeta>
+  saved: { settings: StudySettings | null }
+} {
+  const saved: { settings: StudySettings | null } = { settings: null }
+  return {
+    cards: new MemoryEntityRepository<StudyCardMeta>(),
+    reviews: new MemoryReviewRepository(),
+    settings: {
+      load: async () => (saved.settings ? { ...saved.settings } : null),
+      save: async (s) => {
+        saved.settings = { ...s }
+      }
+    },
+    saved
   }
 }
