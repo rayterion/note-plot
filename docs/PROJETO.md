@@ -161,7 +161,7 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 21. **Desempenho (3 000 notas):** abrir ~0,4 s no disco e ~1,7 s até o canvas; busca no processo principal ≤ 25 ms; de tecla a realce ~100–200 ms. Técnicas: trecho/destaque só dos 50 primeiros resultados; realce por nó (`data-match`) com assinatura individual; nós reaproveitados; de longe (zoom < 40 %) o cartão mostra só o título; só o que está na tela é desenhado. Duplo clique numa nota vista de longe aproxima e abre o editor.
 
-22. **Empacotamento:** electron-builder. Ubuntu: AppImage (~155 MB) e .deb (~124 MB). Windows: instalador NSIS (por usuário, pasta escolhível). Ficam de fora: provedores de GPU do onnxruntime, binários de outras plataformas, onnxruntime-web (já embutido no transformers.js) e as bibliotecas da janela (já compiladas). Binários nativos ficam fora do asar. O modelo de embeddings não vai no instalador (baixado no primeiro uso). Metadados provisórios a trocar: `author`, `homepage` e `linux.maintainer`.
+22. **Empacotamento:** electron-builder. Ubuntu: AppImage (~155 MB) e .deb (~124 MB). Windows: instalador NSIS (por usuário, pasta escolhível). Ficam de fora: provedores de GPU do onnxruntime, binários de outras plataformas, onnxruntime-web (já embutido no transformers.js) e as bibliotecas da janela (já compiladas). Binários nativos ficam fora do asar. O modelo de embeddings não vai no instalador (baixado no primeiro uso). Metadados provisórios a trocar: `author` e `linux.maintainer` (o `homepage` aponta para as releases).
 
 ---
 
@@ -375,3 +375,12 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Desfazer:** o aviso mostra "Desfazer" por 7 s. Restaurar uma nota devolve arquivo, conteúdo, posição e os fios cujas outras pontas ainda existem. Se o nome do arquivo foi ocupado nesse meio-tempo, ela volta como `…-restaurada.txt`, e nada é sobrescrito: o disco é conferido, não só a memória do app. Restaurar uma categoria devolve o bloco e põe de volta nele as notas que continuam sem categoria. As que foram para outro bloco nesse meio-tempo ficam onde estão.
     - **Depois do aviso:** o que está na lixeira pode ser recuperado à mão, abrindo `.noteplot/trash/`. A lixeira não é esvaziada automaticamente.
     - **Estudos:** o histórico de revisões de uma nota excluída fica guardado. Se ela for restaurada, continua de onde parou.
+
+## Atualização automática (Windows)
+
+51. **O app instalado no Windows se atualiza sozinho** (`electron-updater`, atrás da interface `Updater`). Passo a passo de publicação em [RELEASE.md](RELEASE.md).
+    - **Onde ficam as versões:** releases do repositório público `rayterion/note-plot-releases`, que só guarda instaladores. O código continua no repositório privado. O app lê sem token; embutir um token do repositório privado foi descartado, porque daria para extraí-lo do instalador.
+    - **Quando publica:** só com uma tag de versão (`npm version patch` + `git push --follow-tags`). O CI gera o instalador NSIS num runner Windows e publica com o segredo `RELEASES_TOKEN`. Push comum só roda os testes.
+    - **Quando procura:** 10 s depois de abrir e a cada 6 h. Baixa sozinho; na barra do topo, "Reiniciar e atualizar" instala na hora (salvando a nota aberta antes). Sem clique, instala ao fechar o app. Falhas viram o aviso "Falha ao atualizar" e nunca travam nem derrubam o app.
+    - **Onde roda:** só no app instalado no Windows. Em dev, no Linux e no macOS fica desligada. `NOTE_PLOT_UPDATES=off` desliga também no app instalado; `NOTE_PLOT_UPDATE_URL` aponta para um servidor de teste, mas só fora do app instalado.
+    - **Por que electron-updater:** o `update-electron-app` (update.electronjs.org) só funciona com Squirrel.Windows, não com o instalador NSIS.

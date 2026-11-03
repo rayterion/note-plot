@@ -130,6 +130,10 @@ Testes:
 - [x] Excluir notas e categorias, indo para a lixeira da pasta, com "Desfazer" (decisão 50)
 - [x] Intervalos de revisão em dias, sem passos no mesmo dia; esquecer volta no dia seguinte; teto de 1 ano (decisão 49)
 - [ ] Tela da lixeira (listar, restaurar depois do aviso e esvaziar)
+- [x] Atualização automática no Windows (decisão 51): electron-updater atrás de interface, aviso na barra do topo, testes com servidor local (integração e e2e)
+- [x] CI: testes em push/PR; release por tag gera o NSIS no Windows e publica em `rayterion/note-plot-releases`
+- [ ] Configuração única no GitHub (README no repositório público, token, segredo `RELEASES_TOKEN`) — ver `docs/RELEASE.md`
+- [ ] Teste manual no Windows: instalar a primeira release à mão e ver a seguinte chegar sozinha
 
 ## Ideias futuras (fora do plano)
 
