@@ -5,7 +5,7 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 ## Fase 0 — Base
 
 - [x] Fechar as perguntas em aberto do `PROJETO.md`
-- [ ] Inicializar repositório git
+- [x] Inicializar repositório git
 - [ ] Scaffold Electron + TypeScript + React (dependências locais via npm)
 - [ ] Configurar lint, formatação, Vitest e Playwright
 - [ ] Definir interfaces do núcleo: armazenamento de notas, metadados, config local, observador de pasta, índice de busca, canvas
