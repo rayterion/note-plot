@@ -62,11 +62,24 @@ jobs:
       - name: Criar o rascunho da release
         run: |
           tag="$GITHUB_REF_NAME"
-          draft="$(gh release view "$tag" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          hint="Confira o token do segredo RELEASES_TOKEN: acesso só a $RELEASES_REPO e Contents: Read and write (veja docs/RELEASE.md)."
+          # Só "release not found" quer dizer "ainda não existe"; qualquer outro erro (ex.: 403) para aqui.
+          if draft="$(gh release view "$tag" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>&1)"; then
+            :
+          elif grep -q "release not found" <<< "$draft"; then
+            draft=none
+          else
+            echo "::error::Não consegui ler as releases de $RELEASES_REPO: $draft. $hint"
+            exit 1
+          fi
           case "$draft" in
             none)
-              gh release create "$tag" --repo "$RELEASES_REPO" --draft \
-                --title "${tag#v}" --notes "Note Plot ${tag#v}" ;;
+              if ! out="$(gh release create "$tag" --repo "$RELEASES_REPO" --draft \
+                --title "${tag#v}" --notes "Note Plot ${tag#v}" 2>&1)"; then
+                echo "::error::Não consegui criar o rascunho em $RELEASES_REPO: $out. $hint"
+                exit 1
+              fi
+              echo "Rascunho $tag criado." ;;
             true)
               echo "O rascunho $tag já existe (workflow repetido): os builds enviam para ele." ;;
             *)

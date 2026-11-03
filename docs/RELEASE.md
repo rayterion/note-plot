@@ -165,6 +165,12 @@ Se algo falhar, o log do atualizador fica no console do processo principal (no L
   - Adicione os segredos `CSC_LINK` e `CSC_KEY_PASSWORD` e passe-os ao job `windows`.
   - O electron-builder passa a gravar o nome do editor no `app-update.yml`, e o app então recusa atualizações sem a mesma assinatura. A partir daí, toda release precisa ser assinada.
 - **Token vencido.** Os jobs falham com 401/403. Gere um novo token (passo 2) e troque o segredo.
+- **`HTTP 403: Resource not accessible by personal access token`** no job `draft`: o token não pode criar releases em `rayterion/note-plot-releases`. Abra o token em <https://github.com/settings/personal-access-tokens> e confira:
+  - **Repository access:** _Only select repositories_ com `note-plot-releases`.
+  - **Contents:** _Read and write_. Ao adicionar a permissão, ela vem como _Read-only_.
+  - Se `rayterion` for uma organização que aprova tokens, o token não pode estar pendente de aprovação.
+
+  Mudar as permissões não troca o valor do token, então o segredo continua valendo. Depois, em **Actions**, use **Re-run failed jobs**.
 
 ## Variáveis de ambiente
 
