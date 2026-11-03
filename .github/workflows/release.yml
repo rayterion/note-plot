@@ -1,0 +1,70 @@
+# Release: disparada por uma tag de versão (ex.: v0.1.1). Testa, gera o instalador NSIS no Windows
+# (o onnxruntime-node e o sharp têm binários por sistema) e publica em rayterion/note-plot-releases,
+# o repositório público de onde o app instalado baixa as atualizações. Passo a passo em docs/RELEASE.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Conferir se a tag bate com a versão do package.json
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::A tag $GITHUB_REF_NAME não bate com o package.json ($version). Use npm version."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Conferir o segredo RELEASES_TOKEN
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Falta o segredo RELEASES_TOKEN (token com escrita em rayterion/note-plot-releases). Veja docs/RELEASE.md."
+            exit 1
+          fi
+      - run: npm ci
+      - run: npm run build
+      # O GITHUB_TOKEN padrão não escreve em outro repositório: por isso o token próprio.
+      - name: Gerar o instalador e publicar a release
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: |
+            dist/*.exe
+            dist/*.blockmap
+            dist/latest.yml
+          retention-days: 14

@@ -27,7 +27,7 @@ Gere cada um no próprio sistema (o `sharp` instala binários só da plataforma 
 
 ```bash
 npm run dist:linux     # Ubuntu: dist/*.AppImage e dist/*.deb
-npm run dist:win       # Windows: dist/*Setup*.exe
+npm run dist:win       # Windows: dist/note-plot-setup-<versão>.exe
 npm run test:e2e:packaged  # roda a suíte e2e contra dist/linux-unpacked
 ```
 
