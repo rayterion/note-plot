@@ -6,10 +6,10 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 - [x] Fechar as perguntas em aberto do `PROJETO.md`
 - [x] Inicializar repositório git
-- [ ] Scaffold Electron + TypeScript + React (dependências locais via npm)
-- [ ] Configurar lint, formatação, Vitest e Playwright
-- [ ] Definir interfaces do núcleo: armazenamento de notas, metadados, config local, observador de pasta, índice de busca, canvas
-- [ ] Ponte IPC tipada via `preload`
+- [x] Scaffold Electron + TypeScript + React (dependências locais via npm)
+- [x] Configurar lint, formatação, Vitest e Playwright
+- [x] Definir interfaces do núcleo: armazenamento de notas, metadados, config local, observador de pasta, índice de busca, canvas
+- [x] Ponte IPC tipada via `preload`
 
 ## Fase 1 — MVP
 

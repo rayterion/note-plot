@@ -15,17 +15,20 @@ App desktop multiplataforma (Windows + Ubuntu) de notas em texto puro, organizad
 ## Requisitos funcionais
 
 ### Canvas
+
 - Ao abrir, o app cai direto no canvas com as notas.
 - Navegação: arrastar (pan) e zoom.
 - Notas aparecem como cartões; dá para criar, editar e arrastar.
 
 ### Categorias e fios
+
 - **Bloco de categoria:** as notas da categoria ficam fisicamente próximas do bloco.
 - **Fio nota → bloco:** fio simples ligando cada nota ao seu bloco.
 - **Mover entre blocos:** arrastar a ponta do fio para outro bloco; a nota muda de categoria e se desloca fisicamente para perto do novo bloco.
 - **Fio nota ↔ nota:** estilo visual diferente, independente de bloco.
 
 ### Busca
+
 - Barra fixa no topo, atualiza a cada tecla.
 - Resultados ordenados por relevância: título, trecho com termo destacado, categoria.
 - No canvas: notas que combinam acendem, as outras esmaecem.
@@ -46,6 +49,7 @@ App desktop multiplataforma (Windows + Ubuntu) de notas em texto puro, organizad
 - Lista de pastas recentes: opcional.
 
 ### Cuidados com NTFS compartilhado
+
 - Nomes de arquivo seguros no Windows: `<id>-<slug>.txt` (slug só com `[a-z0-9-]`, tamanho limitado). O título real fica nos metadados.
 - Ler CRLF e LF; escrever sempre LF.
 - Escrever em UTF-8 sem BOM (aceitar BOM na leitura).
@@ -68,17 +72,18 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 ## Decisões técnicas
 
-| Camada | Escolha | Motivo |
-|---|---|---|
-| Shell | Electron + TypeScript | Stack só em TS/Node; canvas idêntico nos dois SOs |
-| UI | React | Ecossistema e integração com libs de canvas |
-| Canvas | React Flow | Canvas infinito pronto, pan/zoom, nós e arestas; MIT |
-| Busca | MiniSearch ou FlexSearch | Índice em memória, fuzzy, rápido |
-| Embeddings | onnxruntime-node | Modelos locais, sem servidor |
+| Camada     | Escolha                  | Motivo                                               |
+| ---------- | ------------------------ | ---------------------------------------------------- |
+| Shell      | Electron + TypeScript    | Stack só em TS/Node; canvas idêntico nos dois SOs    |
+| UI         | React                    | Ecossistema e integração com libs de canvas          |
+| Canvas     | React Flow               | Canvas infinito pronto, pan/zoom, nós e arestas; MIT |
+| Busca      | MiniSearch ou FlexSearch | Índice em memória, fuzzy, rápido                     |
+| Embeddings | onnxruntime-node         | Modelos locais, sem servidor                         |
 
 **Descartado na v1:** Tauri — exige Rust e o WebView varia entre distros Linux.
 
 ### Divisão de processos
+
 - **Processo principal (Node):** ler/escrever arquivos, vigiar a pasta, índice de busca, config local.
 - **Janela (React):** canvas, blocos, fios, barra de busca.
 - Comunicação via IPC com API mínima e tipada exposta por `preload` (sem `nodeIntegration` na janela).

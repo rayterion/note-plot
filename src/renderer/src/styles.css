@@ -1,0 +1,36 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  font-family: system-ui, sans-serif;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid #ddd;
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.app-info {
+  color: #777;
+  font-size: 12px;
+}
+
+.canvas-area,
+.canvas {
+  flex: 1;
+  height: 100%;
+}
