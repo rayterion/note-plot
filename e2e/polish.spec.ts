@@ -29,9 +29,11 @@ test('Ctrl+N cria uma nota já em edição; digitar e sair grava o .txt', async 
   await win.locator('.react-flow__pane').click()
 
   await win.keyboard.press('Control+n')
-  await expect(win.locator('textarea.note-editor')).toBeFocused()
-  await win.keyboard.type('Criada pelo atalho\nsegunda linha')
-  await win.keyboard.press('Escape')
+  const editor = win.locator('textarea.note-editor')
+  await expect(editor).toBeFocused()
+  // fill() é atômico: digitação tecla a tecla pode receber teclas do teclado real da máquina.
+  await editor.fill('Criada pelo atalho\nsegunda linha')
+  await editor.press('Escape')
 
   await expect(win.getByText('Criada pelo atalho')).toBeVisible()
   await expect

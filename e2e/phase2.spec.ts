@@ -157,6 +157,13 @@ test('mudanças feitas por fora aparecem sem reabrir o app', async () => {
   await writeFile(join(folder, 'externa.txt'), 'Criada no outro PC')
 
   await expect(win.getByText('da cozinha, editado no Windows')).toBeVisible({ timeout: 5000 })
-  await expect(win.getByText('Criada no outro PC')).toBeVisible({ timeout: 5000 })
-  await expect(win.getByTestId('note-card')).toHaveCount(3)
+  // A nota nova entra na coluna de entrada, fora da tela: Ctrl+0 enquadra tudo.
+  await expect
+    .poll(async () => {
+      await win.locator('.react-flow__pane').click()
+      await win.keyboard.press('Control+0')
+      return win.getByTestId('note-card').count()
+    })
+    .toBe(3)
+  await expect(win.getByText('Criada no outro PC')).toBeVisible()
 })

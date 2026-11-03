@@ -312,6 +312,8 @@ describe('createSession (search)', () => {
   it('returns no results while no folder is open', async () => {
     await expect(createSession(deps()).search('luz')).resolves.toEqual({
       results: [],
+      matches: [],
+      total: 0,
       warnings: []
     })
   })

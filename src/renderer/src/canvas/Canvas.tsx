@@ -10,50 +10,94 @@ import {
   ReactFlow,
   ReactFlowProvider,
   useReactFlow,
+  useStore as useFlowStore,
   type EdgeChange,
   type NodeChange,
   type NodeProps
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  memo,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore
+} from 'react'
 import { BlockCard } from './BlockCard'
 import {
   findDropTarget,
   HANDLES,
+  createMatchStore,
+  matchStates,
   pointerOf,
   toFlowEdges,
   toFlowNodes,
   type BlockNode,
   type FlowEdge,
   type FlowNode,
+  type MatchState,
+  type MatchStore,
   type NoteNode
 } from './flow'
 import { NoteCard } from './NoteCard'
 import { matchShortcut } from '../shortcuts'
 import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
-const ActionsContext = createContext<(CanvasActions & { editingNoteId: string | null }) | null>(
-  null
-)
+// Contextos com valor estável: mudar as props do canvas não re-renderiza milhares de nós.
+const ActionsContext = createContext<CanvasActions | null>(null)
+const EditingContext = createContext<string | null>(null)
+const MatchContext = createContext<MatchStore | null>(null)
 
-function useActions() {
+/** Abaixo deste zoom o texto fica ilegível: o cartão mostra só o título (bem menos para desenhar). */
+const DETAIL_ZOOM = 0.4
+const isFar = (s: { transform: [number, number, number] }) => s.transform[2] < DETAIL_ZOOM
+
+function useMatch(id: string): MatchState | undefined {
+  const store = useContext(MatchContext)!
+  return useSyncExternalStore(
+    (listener) => store.subscribe(id, listener),
+    () => store.get(id)
+  )
+}
+
+function useActions(): CanvasActions {
   const actions = useContext(ActionsContext)
   if (!actions) throw new Error('Canvas actions ausentes')
   return actions
 }
 
-function NoteNodeView({ id, data }: NodeProps<NoteNode>): React.JSX.Element {
-  const { onNoteTextChange, editingNoteId } = useActions()
+const NoteNodeView = memo(function NoteNodeView({
+  id,
+  data
+}: NodeProps<NoteNode>): React.JSX.Element {
+  const actions = useActions()
+  const editingNoteId = useContext(EditingContext)
+  const match = useMatch(id)
+  const far = useFlowStore(isFar)
   return (
-    <div data-note-id={id}>
+    <div data-note-id={id} className="np-node" data-match={match}>
       <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
       <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
-      <NoteCard
-        title={data.title}
-        text={data.text}
-        onSave={(text) => onNoteTextChange(id, text)}
-        startEditing={editingNoteId === id}
-      />
+      {far && editingNoteId !== id ? (
+        <div
+          className="note-card far"
+          data-testid="note-card"
+          onDoubleClick={() => actions.onNoteEditRequest(id)}
+        >
+          {data.title || 'Sem título'}
+        </div>
+      ) : (
+        <NoteCard
+          title={data.title}
+          text={data.text}
+          onSave={(text) => actions.onNoteTextChange(id, text)}
+          startEditing={editingNoteId === id}
+        />
+      )}
       <Handle
         id={HANDLES.linkOut}
         type="source"
@@ -63,22 +107,26 @@ function NoteNodeView({ id, data }: NodeProps<NoteNode>): React.JSX.Element {
       />
     </div>
   )
-}
+})
 
-function BlockNodeView({ id, data }: NodeProps<BlockNode>): React.JSX.Element {
-  const { onBlockRename, onAddNoteToBlock } = useActions()
+const BlockNodeView = memo(function BlockNodeView({
+  id,
+  data
+}: NodeProps<BlockNode>): React.JSX.Element {
+  const actions = useActions()
+  const match = useMatch(id)
   return (
-    <div data-block-id={id}>
+    <div data-block-id={id} className="np-node" data-match={match}>
       <BlockCard
         name={data.name}
         color={data.color}
-        onRename={(name) => onBlockRename(id, name)}
-        onAddNote={() => onAddNoteToBlock(id)}
+        onRename={(name) => actions.onBlockRename(id, name)}
+        onAddNote={() => actions.onAddNoteToBlock(id)}
       />
       <Handle id={HANDLES.catOut} type="source" position={Position.Bottom} isConnectable={false} />
     </div>
   )
-}
+})
 
 const nodeTypes = { note: NoteNodeView, block: BlockNodeView }
 
@@ -98,16 +146,41 @@ function CanvasInner({
   editingNoteId,
   ...actions
 }: CanvasProps): React.JSX.Element {
-  const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, [], highlight))
-  const [last, setLast] = useState({ nodes, highlight })
-  if (nodes !== last.nodes || highlight !== last.highlight) {
+  const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, []))
+  const [lastNodes, setLastNodes] = useState(nodes)
+  if (nodes !== lastNodes) {
     // Sincroniza com as props durante a renderização (padrão recomendado pelo React).
-    setLast({ nodes, highlight })
-    setFlowNodes((prev) => toFlowNodes(nodes, prev, highlight))
+    setLastNodes(nodes)
+    setFlowNodes((prev) => toFlowNodes(nodes, prev))
   }
+  const [matchStore] = useState(createMatchStore)
+  useLayoutEffect(() => {
+    matchStore.set(matchStates(nodes, highlight))
+  }, [matchStore, nodes, highlight])
 
   // Fios vêm das props; só a seleção (para apagar com Delete) é estado local.
   const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set())
+  // As props mudam a cada render do App; os nós recebem funções estáveis que leem a versão atual.
+  const actionsRef = useRef(actions)
+  useLayoutEffect(() => {
+    actionsRef.current = actions
+  })
+  const stableActions = useMemo<CanvasActions>(
+    () => ({
+      onNodeMoved: (...a) => actionsRef.current.onNodeMoved(...a),
+      onNoteTextChange: (...a) => actionsRef.current.onNoteTextChange(...a),
+      onBlockRename: (...a) => actionsRef.current.onBlockRename(...a),
+      onCreateNote: (...a) => actionsRef.current.onCreateNote(...a),
+      onCreateBlock: (...a) => actionsRef.current.onCreateBlock(...a),
+      onAddNoteToBlock: (...a) => actionsRef.current.onAddNoteToBlock(...a),
+      onNoteCategoryChange: (...a) => actionsRef.current.onNoteCategoryChange(...a),
+      onLinkCreate: (...a) => actionsRef.current.onLinkCreate(...a),
+      onLinkRemove: (...a) => actionsRef.current.onLinkRemove(...a),
+      onNoteEditRequest: (...a) => actionsRef.current.onNoteEditRequest(...a)
+    }),
+    []
+  )
+
   const flowEdges = useMemo(
     () => toFlowEdges(edges).map((e) => ({ ...e, selected: selectedEdges.has(e.id) })),
     [edges, selectedEdges]
@@ -130,14 +203,27 @@ function CanvasInner({
   // Clique num resultado da busca: leva o canvas até a nota.
   useEffect(() => {
     if (!focus) return
-    const node = getNode(focus.noteId)
-    if (!node) return
-    const w = node.measured?.width ?? 0
-    const h = node.measured?.height ?? 0
-    void setCenter(node.position.x + w / 2, node.position.y + h / 2, {
-      zoom: Math.max(getZoom(), FOCUS_ZOOM),
-      duration: FOCUS_MS
+    const center = (duration: number) => {
+      const node = getNode(focus.noteId)
+      if (!node) return
+      const w = node.measured?.width ?? 0
+      const h = node.measured?.height ?? 0
+      return setCenter(node.position.x + w / 2, node.position.y + h / 2, {
+        zoom: Math.max(getZoom(), FOCUS_ZOOM),
+        duration
+      })
+    }
+    // De longe o cartão tem outro tamanho (só o título); depois de aproximar, centraliza de novo
+    // com a medida do cartão completo.
+    let cancelled = false
+    void center(FOCUS_MS)?.then(() => {
+      requestAnimationFrame(() => {
+        if (!cancelled) void center(FOCUS_MS / 2)
+      })
     })
+    return () => {
+      cancelled = true
+    }
   }, [focus, getNode, getZoom, setCenter])
 
   function viewportCenter() {
@@ -168,67 +254,73 @@ function CanvasInner({
   }, [fitView, screenToFlowPosition, onCreateNote, onCreateBlock])
 
   return (
-    <ActionsContext.Provider value={{ ...actions, editingNoteId }}>
-      <div
-        className={highlight ? 'canvas searching' : 'canvas'}
-        data-testid="canvas"
-        ref={wrapper}
-        onDoubleClick={(e) => {
-          if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
-            actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
-          }
-        }}
-      >
-        <ReactFlow<FlowNode, FlowEdge>
-          nodes={flowNodes}
-          edges={flowEdges}
-          nodeTypes={nodeTypes}
-          onNodesChange={(changes: NodeChange<FlowNode>[]) =>
-            setFlowNodes((ns) => applyNodeChanges(changes, ns))
-          }
-          onNodeDragStop={(_event, _node, dragged) => {
-            for (const n of dragged) actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
-          }}
-          // Fio de categoria: soltar a ponta do bloco sobre outro bloco muda a categoria.
-          onReconnect={() => {}}
-          onReconnectEnd={(event, edge) => {
-            const target = targetUnderPointer(event)
-            if (target?.kind === 'block' && target.id !== edge.source) {
-              actions.onNoteCategoryChange(edge.target, target.id)
-            }
-          }}
-          // Fio nota↔nota: arrastar do ponto à direita da nota e soltar sobre outra nota.
-          onConnectEnd={(event, state) => {
-            const from = state.fromNode?.id
-            const target = targetUnderPointer(event)
-            if (from && target?.kind === 'note' && target.id !== from) {
-              actions.onLinkCreate(from, target.id)
-            }
-          }}
-          onEdgesChange={onEdgesChange}
-          onEdgesDelete={(deleted) => {
-            for (const e of deleted) if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
-          }}
-          deleteKeyCode={['Delete', 'Backspace']}
-          zoomOnDoubleClick={false}
-          minZoom={0.1}
-          maxZoom={4}
-          fitView
-          fitViewOptions={{ maxZoom: 1 }}
-          proOptions={{ hideAttribution: true }}
-        >
-          <Background />
-          <Controls showInteractive={false} />
-          <Panel position="top-left" className="canvas-toolbar">
-            <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
-              Nova nota
-            </button>
-            <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
-              Novo bloco
-            </button>
-          </Panel>
-        </ReactFlow>
-      </div>
+    <ActionsContext.Provider value={stableActions}>
+      <MatchContext.Provider value={matchStore}>
+        <EditingContext.Provider value={editingNoteId}>
+          <div
+            className={highlight ? 'canvas searching' : 'canvas'}
+            data-testid="canvas"
+            ref={wrapper}
+            onDoubleClick={(e) => {
+              if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
+                actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+              }
+            }}
+          >
+            <ReactFlow<FlowNode, FlowEdge>
+              nodes={flowNodes}
+              edges={flowEdges}
+              nodeTypes={nodeTypes}
+              onNodesChange={(changes: NodeChange<FlowNode>[]) =>
+                setFlowNodes((ns) => applyNodeChanges(changes, ns))
+              }
+              onNodeDragStop={(_event, _node, dragged) => {
+                for (const n of dragged)
+                  actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
+              }}
+              // Fio de categoria: soltar a ponta do bloco sobre outro bloco muda a categoria.
+              onReconnect={() => {}}
+              onReconnectEnd={(event, edge) => {
+                const target = targetUnderPointer(event)
+                if (target?.kind === 'block' && target.id !== edge.source) {
+                  actions.onNoteCategoryChange(edge.target, target.id)
+                }
+              }}
+              // Fio nota↔nota: arrastar do ponto à direita da nota e soltar sobre outra nota.
+              onConnectEnd={(event, state) => {
+                const from = state.fromNode?.id
+                const target = targetUnderPointer(event)
+                if (from && target?.kind === 'note' && target.id !== from) {
+                  actions.onLinkCreate(from, target.id)
+                }
+              }}
+              onEdgesChange={onEdgesChange}
+              onEdgesDelete={(deleted) => {
+                for (const e of deleted) if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+              }}
+              deleteKeyCode={['Delete', 'Backspace']}
+              zoomOnDoubleClick={false}
+              minZoom={0.05}
+              maxZoom={4}
+              fitView
+              fitViewOptions={{ maxZoom: 1 }}
+              onlyRenderVisibleElements
+              proOptions={{ hideAttribution: true }}
+            >
+              <Background />
+              <Controls showInteractive={false} />
+              <Panel position="top-left" className="canvas-toolbar">
+                <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
+                  Nova nota
+                </button>
+                <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
+                  Novo bloco
+                </button>
+              </Panel>
+            </ReactFlow>
+          </div>
+        </EditingContext.Provider>
+      </MatchContext.Provider>
     </ActionsContext.Provider>
   )
 }

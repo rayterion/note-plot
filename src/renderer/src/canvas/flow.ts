@@ -17,28 +17,15 @@ export const HANDLES = {
 } as const
 
 const ANIMATE = 'np-animate'
-const MATCH = 'np-match'
-const DIM = 'np-dim'
-const RELATED = 'np-related'
 
 export type MatchKind = 'text' | 'semantic'
 
 /**
- * Preserva o que só o React Flow conhece (medidas, seleção, arrasto), anima movimentos feitos
- * pelo app e marca o resultado da busca (casa acende, o resto esmaece).
+ * Preserva o que só o React Flow conhece (medidas, seleção, arrasto) e anima movimentos feitos
+ * pelo app. O realce da busca não passa por aqui: ver `searchStyles`.
  */
-export function toFlowNodes(
-  nodes: CanvasNode[],
-  previous: FlowNode[],
-  highlight: ReadonlyMap<Id, MatchKind> | null = null
-): FlowNode[] {
+export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode[] {
   const prev = new Map(previous.map((n) => [n.id, n]))
-  const litBlocks = new Set<Id>()
-  if (highlight) {
-    for (const n of nodes) {
-      if (n.kind === 'note' && n.categoryId && highlight.has(n.id)) litBlocks.add(n.categoryId)
-    }
-  }
   return nodes.map((n): FlowNode => {
     const old = prev.get(n.id)
     const movedByApp =
@@ -46,33 +33,46 @@ export function toFlowNodes(
       !old.dragging &&
       (old.position.x !== n.position.x || old.position.y !== n.position.y)
     const animate = movedByApp || (old?.className?.includes(ANIMATE) ?? false)
-    const match = n.kind === 'note' ? highlight?.get(n.id) : undefined
-    const searchClass =
-      highlight === null
-        ? null
-        : n.kind === 'note'
-          ? match === 'text'
-            ? MATCH
-            : match === 'semantic'
-              ? RELATED
-              : DIM
-          : litBlocks.has(n.id)
-            ? null
-            : DIM
-    const className = [animate && ANIMATE, searchClass].filter(Boolean).join(' ') || undefined
+    const className = animate ? ANIMATE : undefined
+    const position = old?.dragging ? old.position : n.position
+    const data = sameData(old, n) ? old!.data : dataOf(n)
+    // Nada mudou: devolve o mesmo objeto, e o React Flow nem re-renderiza o nó.
+    if (
+      old &&
+      data === old.data &&
+      className === old.className &&
+      position.x === old.position.x &&
+      position.y === old.position.y
+    ) {
+      return old
+    }
     const common = {
       id: n.id,
       deletable: false,
       measured: old?.measured,
       selected: old?.selected,
       dragging: old?.dragging,
-      position: old?.dragging ? old.position : n.position,
+      position,
       className
     }
     return n.kind === 'note'
-      ? { ...common, type: 'note', data: { title: n.title, text: n.text } }
-      : { ...common, type: 'block', data: { name: n.name, color: n.color }, zIndex: -1 }
+      ? { ...common, type: 'note', data: data as NoteNode['data'] }
+      : { ...common, type: 'block', data: data as BlockNode['data'], zIndex: -1 }
   })
+}
+
+function dataOf(n: CanvasNode): FlowNode['data'] {
+  return n.kind === 'note' ? { title: n.title, text: n.text } : { name: n.name, color: n.color }
+}
+
+function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
+  if (!old || old.type !== n.kind) return false
+  if (n.kind === 'note') {
+    const d = old.data as NoteNode['data']
+    return d.title === n.title && d.text === n.text
+  }
+  const d = old.data as BlockNode['data']
+  return d.name === n.name && d.color === n.color
 }
 
 export function toFlowEdges(edges: CanvasEdge[]): FlowEdge[] {
@@ -125,4 +125,58 @@ export function pointerOf(event: MouseEvent | TouchEvent): { x: number; y: numbe
     return t ? { x: t.clientX, y: t.clientY } : null
   }
   return { x: event.clientX, y: event.clientY }
+}
+
+export type MatchState = MatchKind | 'block'
+
+/** Estado de realce de cada nó: nota casou (texto/significado) ou bloco que contém uma nota que casou. */
+export function matchStates(
+  nodes: CanvasNode[],
+  highlight: ReadonlyMap<Id, MatchKind> | null
+): Map<Id, MatchState> {
+  const states = new Map<Id, MatchState>()
+  if (!highlight) return states
+  for (const n of nodes) {
+    if (n.kind !== 'note') continue
+    const match = highlight.get(n.id)
+    if (!match) continue
+    states.set(n.id, match)
+    if (n.categoryId) states.set(n.categoryId, 'block')
+  }
+  return states
+}
+
+export interface MatchStore {
+  get(id: Id): MatchState | undefined
+  subscribe(id: Id, listener: () => void): () => void
+  set(states: ReadonlyMap<Id, MatchState>): void
+}
+
+/**
+ * Guarda o realce fora dos nós do React Flow. Cada nó assina só o próprio estado, então a cada
+ * tecla re-renderizam apenas as notas que entraram ou saíram do resultado — e não milhares.
+ */
+export function createMatchStore(): MatchStore {
+  let current: ReadonlyMap<Id, MatchState> = new Map()
+  const listeners = new Map<Id, Set<() => void>>()
+  return {
+    get: (id) => current.get(id),
+    subscribe(id, listener) {
+      const set = listeners.get(id) ?? new Set()
+      set.add(listener)
+      listeners.set(id, set)
+      return () => {
+        set.delete(listener)
+        if (set.size === 0) listeners.delete(id)
+      }
+    },
+    set(next) {
+      const previous = current
+      current = next
+      const changed = new Set<Id>()
+      for (const [id, state] of next) if (previous.get(id) !== state) changed.add(id)
+      for (const id of previous.keys()) if (!next.has(id)) changed.add(id)
+      for (const id of changed) listeners.get(id)?.forEach((l) => l())
+    }
+  }
 }

@@ -85,10 +85,14 @@ test('bloco de categoria: criar, renomear e adicionar nota ligada por fio', asyn
 test('arrastar uma nota salva a nova posição e ela volta no mesmo lugar', async () => {
   const win = await open()
   await win.getByRole('button', { name: 'Nova nota' }).click()
-  // Nota nova abre no editor; fecha antes de arrastar.
+  // Nota nova abre no editor (o foco chega quando o nó aparece); fecha antes de arrastar.
+  await expect(win.locator('textarea.note-editor')).toBeFocused()
   await win.locator('textarea.note-editor').press('Escape')
+  await expect(win.locator('textarea.note-editor')).toHaveCount(0)
   const card = win.getByTestId('note-card')
   await expect(card).toHaveCount(1)
+  await expect(card).toBeVisible()
+  await expect.poll(async () => (await readNoteMetas(notes)).length).toBe(1)
   const before = (await readNoteMetas(notes))[0]!.position as { x: number; y: number }
 
   const box = (await card.boundingBox())!

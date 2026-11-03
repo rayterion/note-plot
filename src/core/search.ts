@@ -20,10 +20,22 @@ export interface SearchResult {
   match: 'text' | 'semantic'
 }
 
+export interface SearchMatch {
+  noteId: Id
+  match: 'text' | 'semantic'
+}
+
 export interface SearchResponse {
+  /** Os melhores resultados, com trecho e destaques (só estes aparecem na lista). */
   results: SearchResult[]
+  /** Todas as notas que casam, na ordem, para o realce no canvas. */
+  matches: SearchMatch[]
+  total: number
   warnings: string[]
 }
+
+/** Montar trechos com destaque custa caro; só os primeiros vão detalhados. */
+export const DETAILED_RESULTS = 50
 
 export interface Search {
   query(input: string, snapshot: BoardSnapshot, now: Date, semantic?: SemanticHit[]): SearchResponse
@@ -112,7 +124,7 @@ export function createSearch(index: TextIndex): Search {
   return {
     query(input, snapshot, now, semantic = []) {
       const parsed = parseQuery(input, now)
-      if (parsed.isEmpty) return { results: [], warnings: parsed.warnings }
+      if (parsed.isEmpty) return { results: [], matches: [], total: 0, warnings: parsed.warnings }
       sync(snapshot.notes)
       const ctx = contextOf(snapshot)
 
@@ -143,8 +155,9 @@ export function createSearch(index: TextIndex): Search {
         }
       }
 
-      const results = candidates
-        .filter(({ note }) => matchesFilters(note, parsed.filters, ctx))
+      const matching = candidates.filter(({ note }) => matchesFilters(note, parsed.filters, ctx))
+      const results = matching
+        .slice(0, DETAILED_RESULTS)
         .map(({ note, score, terms, match }): SearchResult => {
           const snippet = makeSnippet(note.text, terms)
           return {
@@ -158,7 +171,12 @@ export function createSearch(index: TextIndex): Search {
             match
           }
         })
-      return { results, warnings: parsed.warnings }
+      return {
+        results,
+        matches: matching.map(({ note, match }) => ({ noteId: note.id, match })),
+        total: matching.length,
+        warnings: parsed.warnings
+      }
     }
   }
 }

@@ -53,7 +53,12 @@ const ids = (input: string) =>
 
 describe('text search', () => {
   it('returns nothing for an empty query', () => {
-    expect(createSearch(index).query('  ', snapshot, now)).toEqual({ results: [], warnings: [] })
+    expect(createSearch(index).query('  ', snapshot, now)).toEqual({
+      results: [],
+      matches: [],
+      total: 0,
+      warnings: []
+    })
   })
 
   it('finds notes by title or body, best first', () => {
@@ -205,5 +210,26 @@ describe('semantic hits', () => {
   it('are not used when there is no free text', () => {
     const { results } = search('cat:casa', [{ id: 'N2', score: 0.9 }])
     expect(results.map((r) => r.noteId)).toEqual(['N1'])
+  })
+})
+
+describe('large result sets', () => {
+  it('details only the top results but reports every match for the canvas', () => {
+    snapshot.notes = Array.from({ length: 120 }, (_, i) => note(`M${i}`, `Lâmpada ${i}\ncorpo`))
+
+    const response = createSearch(index).query('lampada', snapshot, now)
+
+    expect(response.results).toHaveLength(50)
+    expect(response.total).toBe(120)
+    expect(response.matches).toHaveLength(120)
+    expect(response.matches[0]).toEqual({ noteId: response.results[0]!.noteId, match: 'text' })
+  })
+
+  it('matches carry the match kind, including meaning-only ones', () => {
+    const response = createSearch(index).query('cozinha', snapshot, now, [{ id: 'N3', score: 0.9 }])
+    expect(response.matches).toEqual([
+      { noteId: 'N1', match: 'text' },
+      { noteId: 'N3', match: 'semantic' }
+    ])
   })
 })

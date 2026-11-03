@@ -29,6 +29,8 @@ export interface CanvasActions {
   onNoteCategoryChange: (noteId: Id, blockId: Id) => void
   onLinkCreate: (fromNoteId: Id, toNoteId: Id) => void
   onLinkRemove: (linkId: Id) => void
+  /** Duplo clique numa nota vista de longe (só o título): aproximar e editar. */
+  onNoteEditRequest: (noteId: Id) => void
 }
 
 export interface CanvasProps extends CanvasActions {

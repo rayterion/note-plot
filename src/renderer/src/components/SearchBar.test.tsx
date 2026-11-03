@@ -160,3 +160,8 @@ describe('SearchBar — meaning search', () => {
     expect(screen.queryByTestId('semantic-status')).toBeNull()
   })
 })
+
+it('shows the full total when only part of the results is listed', () => {
+  setup({ query: 'x', results: [result({ noteId: 'A' })], total: 340 })
+  expect(screen.getByText(/340 notas \(mostrando 1\)/)).toBeTruthy()
+})

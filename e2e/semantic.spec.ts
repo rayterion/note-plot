@@ -72,9 +72,9 @@ test('acha notas pelo significado, sem a palavra exata, e as marca à parte', as
   await expect(lamp).toBeVisible()
   await expect(lamp).toContainText('por significado')
   await expect(win.getByRole('option').filter({ hasText: 'Comprar pão' })).toHaveCount(0)
-  await expect(win.locator('.react-flow__node:has([data-note-id="NLAMP"])')).toHaveClass(
-    /np-related/
-  )
+  const card = win.locator('[data-note-id="NLAMP"]').getByTestId('note-card')
+  await expect(card).toHaveCSS('border-top-style', 'dashed')
+  await expect(win.locator('[data-note-id="NPAO"]')).toHaveCSS('opacity', '0.25')
 })
 
 test('o que casa pelo texto vem antes do que casa só pelo significado', async () => {

@@ -135,7 +135,7 @@ export function createSession(deps: SessionDeps): Session {
       return exclusive(async () =>
         board && search
           ? search.query(query, board.snapshot(), deps.now(), hits)
-          : { results: [], warnings: [] }
+          : { results: [], matches: [], total: 0, warnings: [] }
       )
     },
 

@@ -9,6 +9,13 @@ export const fold = (s: string): string => s.normalize('NFD').replace(MARKS, '')
 
 /** `map[i]` é o índice no original do i-ésimo caractere do texto normalizado. */
 export function foldWithMap(original: string): { folded: string; map: number[] } {
+  // Caminho rápido: texto sem acentos só muda de caixa, e os índices não mudam.
+  if (/^[\x00-\x7f]*$/.test(original)) {
+    return {
+      folded: original.toLowerCase(),
+      map: Array.from({ length: original.length }, (_, i) => i)
+    }
+  }
   let folded = ''
   const map: number[] = []
   let i = 0

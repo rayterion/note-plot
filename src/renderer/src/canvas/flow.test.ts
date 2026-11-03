@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { findDropTarget, toFlowEdges, toFlowNodes, type FlowNode } from './flow'
+import {
+  createMatchStore,
+  findDropTarget,
+  matchStates,
+  toFlowEdges,
+  toFlowNodes,
+  type FlowNode
+} from './flow'
 import type { CanvasNode } from './types'
 
 const noteNode = (x: number, y: number): CanvasNode => ({
@@ -124,54 +131,105 @@ describe('findDropTarget', () => {
   })
 })
 
-describe('toFlowNodes — search highlight', () => {
+describe('matchStates', () => {
   const nodes: CanvasNode[] = [
     { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
     { id: 'B2', kind: 'block', position: { x: 0, y: 0 }, name: 'Trab', color: '#000' },
     { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B1' },
-    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B2' }
+    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B2' },
+    { id: 'N3', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: null }
   ]
-  const cls = (flow: FlowNode[], id: string) => flow.find((n) => n.id === id)!.className ?? ''
 
-  it('lights matching notes and dims the others', () => {
-    const flow = toFlowNodes(nodes, [], new Map([['N1', 'text']]))
-    expect(cls(flow, 'N1')).toContain('np-match')
-    expect(cls(flow, 'N2')).toContain('np-dim')
+  it('is empty without a search', () => {
+    expect(matchStates(nodes, null)).toEqual(new Map())
   })
 
-  it('keeps the block of a matching note lit and dims the rest', () => {
-    const flow = toFlowNodes(nodes, [], new Map([['N1', 'text']]))
-    expect(cls(flow, 'B1')).not.toContain('np-dim')
-    expect(cls(flow, 'B2')).toContain('np-dim')
+  it('marks text and meaning matches, and the blocks that contain them', () => {
+    const states = matchStates(
+      nodes,
+      new Map([
+        ['N1', 'text'],
+        ['N3', 'semantic']
+      ])
+    )
+    expect(states).toEqual(
+      new Map([
+        ['N1', 'text'],
+        ['N3', 'semantic'],
+        ['B1', 'block']
+      ])
+    )
   })
 
-  it('no highlight without a search', () => {
-    const flow = toFlowNodes(nodes, [], null)
-    expect(flow.map((n) => n.className ?? '').join(' ')).not.toMatch(/np-(match|dim)/)
-  })
-
-  it('keeps the animation class alongside the highlight', () => {
-    const prev = toFlowNodes(nodes, [])
-    const moved = nodes.map((n) => (n.id === 'N1' ? { ...n, position: { x: 99, y: 0 } } : n))
-    const flow = toFlowNodes(moved, prev, new Map([['N1', 'text']]))
-    expect(cls(flow, 'N1')).toContain('np-animate')
-    expect(cls(flow, 'N1')).toContain('np-match')
+  it('ignores matches for notes not on the canvas', () => {
+    expect(matchStates(nodes, new Map([['SUMIU', 'text']]))).toEqual(new Map())
   })
 })
 
-describe('toFlowNodes — meaning matches', () => {
+describe('createMatchStore', () => {
+  it('notifies only nodes whose state changed', () => {
+    const store = createMatchStore()
+    const seen: Record<string, (string | undefined)[]> = { A: [], B: [] }
+    for (const id of ['A', 'B']) {
+      store.subscribe(id, () => seen[id]!.push(store.get(id)))
+    }
+
+    store.set(new Map([['A', 'text']]))
+    store.set(new Map([['A', 'text']]))
+    store.set(new Map([['A', 'semantic']]))
+
+    expect(seen.A).toEqual(['text', 'semantic'])
+    expect(seen.B).toEqual([])
+  })
+
+  it('clears every state and tells the affected nodes', () => {
+    const store = createMatchStore()
+    const calls: string[] = []
+    store.subscribe('A', () => calls.push('A'))
+    store.set(new Map([['A', 'text']]))
+
+    store.set(new Map())
+
+    expect(store.get('A')).toBeUndefined()
+    expect(calls).toEqual(['A', 'A'])
+  })
+
+  it('unsubscribe stops notifications', () => {
+    const store = createMatchStore()
+    const calls: string[] = []
+    const off = store.subscribe('A', () => calls.push('A'))
+    off()
+    store.set(new Map([['A', 'text']]))
+    expect(calls).toEqual([])
+  })
+})
+
+describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
   const nodes: CanvasNode[] = [
-    { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
-    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B1' },
-    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: null }
+    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: 'A', text: 'A', categoryId: null },
+    { id: 'N2', kind: 'note', position: { x: 300, y: 0 }, title: 'B', text: 'B', categoryId: null }
   ]
 
-  it('marks meaning-only matches as related, not dimmed, and keeps their block lit', () => {
-    const flow = toFlowNodes(nodes, [], new Map([['N1', 'semantic']]))
-    const cls = (id: string) => flow.find((n) => n.id === id)!.className ?? ''
-    expect(cls('N1')).toContain('np-related')
-    expect(cls('N1')).not.toContain('np-dim')
-    expect(cls('B1')).not.toContain('np-dim')
-    expect(cls('N2')).toContain('np-dim')
+  it('returns the very same node object when nothing changed', () => {
+    const prev = toFlowNodes(nodes, [])
+    const next = toFlowNodes(nodes, prev)
+    expect(next[0]).toBe(prev[0])
+    expect(next[1]).toBe(prev[1])
+  })
+
+  it('keeps the same data object when only the position changes', () => {
+    const prev = toFlowNodes(nodes, [])
+    const moved = [{ ...nodes[0]!, position: { x: 5, y: 5 } } as CanvasNode, nodes[1]!]
+    const next = toFlowNodes(moved, prev)
+    expect(next[0]).not.toBe(prev[0])
+    expect(next[0]!.data).toBe(prev[0]!.data)
+  })
+
+  it('builds new data when the text changes', () => {
+    const prev = toFlowNodes(nodes, [])
+    const edited = [{ ...nodes[0]!, text: 'A2', title: 'A2' } as CanvasNode, nodes[1]!]
+    const next = toFlowNodes(edited, prev)
+    expect(next[0]!.data).toEqual({ title: 'A2', text: 'A2' })
+    expect(next[1]).toBe(prev[1])
   })
 })

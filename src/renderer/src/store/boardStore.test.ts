@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BoardSnapshot, NoteView } from '../../../core/board'
+import type { SearchResponse, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { Block, Link } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
@@ -23,6 +24,15 @@ function note(over: Partial<NoteView> = {}): NoteView {
 }
 
 let emitBoardChanged: (snapshot: BoardSnapshot) => void = () => {}
+
+function response(results: SearchResult[], warnings: string[] = []): SearchResponse {
+  return {
+    results,
+    matches: results.map((r) => ({ noteId: r.noteId, match: r.match })),
+    total: results.length,
+    warnings
+  }
+}
 let emitSemantic: (status: SemanticStatus) => void = () => {}
 
 function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
@@ -383,11 +393,17 @@ describe('search', () => {
 
   it('starts with no active search', async () => {
     const store = await openStore({})
-    expect(store.getState().search).toEqual({ query: '', results: null, warnings: [] })
+    expect(store.getState().search).toEqual({
+      query: '',
+      results: null,
+      matches: [],
+      total: 0,
+      warnings: []
+    })
   })
 
   it('searches on every change of the query', async () => {
-    const search = vi.fn(async (q: string) => ({ results: [result(q)], warnings: [] }))
+    const search = vi.fn(async (q: string) => response([result(q)], []))
     const store = await openStore({ search })
 
     await store.getState().setSearchQuery('l')
@@ -398,7 +414,7 @@ describe('search', () => {
   })
 
   it('a blank query ends the search without calling the main process', async () => {
-    const search = vi.fn(async () => ({ results: [result('N1')], warnings: [] }))
+    const search = vi.fn(async () => response([result('N1')], []))
     const store = await openStore({ search })
     await store.getState().setSearchQuery('luz')
 
@@ -409,17 +425,15 @@ describe('search', () => {
   })
 
   it('ignores a slow answer to an older query', async () => {
-    const resolvers: Record<string, (r: { results: never[]; warnings: never[] }) => void> = {}
-    const search = vi.fn(
-      (q: string) => new Promise<{ results: never[]; warnings: never[] }>((r) => (resolvers[q] = r))
-    )
-    const store = await openStore({ search: search as unknown as NotePlotApi['search'] })
+    const resolvers: Record<string, (r: SearchResponse) => void> = {}
+    const search = vi.fn((q: string) => new Promise<SearchResponse>((r) => (resolvers[q] = r)))
+    const store = await openStore({ search })
 
     const first = store.getState().setSearchQuery('l')
     const second = store.getState().setSearchQuery('lu')
-    resolvers['lu']!({ results: [result('NEW')] as never[], warnings: [] })
+    resolvers['lu']!(response([result('NEW')], []))
     await second
-    resolvers['l']!({ results: [result('OLD')] as never[], warnings: [] })
+    resolvers['l']!(response([result('OLD')], []))
     await first
 
     expect(store.getState().search.results).toEqual([result('NEW')])
@@ -427,7 +441,7 @@ describe('search', () => {
 
   it('exposes parser warnings', async () => {
     const store = await openStore({
-      search: async () => ({ results: [], warnings: ['Data inválida em data:x'] })
+      search: async () => response([], ['Data inválida em data:x'])
     })
 
     await store.getState().setSearchQuery('data:x')
@@ -436,7 +450,7 @@ describe('search', () => {
   })
 
   it('re-runs the search when the board changes', async () => {
-    const search = vi.fn(async () => ({ results: [result('N1')], warnings: [] }))
+    const search = vi.fn(async () => response([result('N1')], []))
     const store = await openStore({ search })
     await store.getState().setSearchQuery('luz')
 
@@ -447,13 +461,19 @@ describe('search', () => {
 
   it('clearSearch resets everything', async () => {
     const store = await openStore({
-      search: async () => ({ results: [result('N1')], warnings: ['w'] })
+      search: async () => response([result('N1')], ['w'])
     })
     await store.getState().setSearchQuery('luz')
 
     store.getState().clearSearch()
 
-    expect(store.getState().search).toEqual({ query: '', results: null, warnings: [] })
+    expect(store.getState().search).toEqual({
+      query: '',
+      results: null,
+      matches: [],
+      total: 0,
+      warnings: []
+    })
   })
 
   it('focusNote issues a new request each time, even for the same note', async () => {
@@ -498,7 +518,7 @@ describe('semantic status', () => {
   })
 
   it('re-runs an active search once meaning search becomes ready', async () => {
-    const search = vi.fn(async () => ({ results: [], warnings: [] }))
+    const search = vi.fn(async () => response([], []))
     const store = createBoardStore(openApi({ search }))
     await store.getState().init()
     await store.getState().setSearchQuery('eletricidade')
@@ -595,4 +615,41 @@ it('the new note and its editing flag arrive in the same update (the card mounts
   await store.getState().createNote({ x: 0, y: 0 })
 
   expect(seen.find(([hasNote]) => hasNote)).toEqual([true, 'N2'])
+})
+
+it('keeps every match for the canvas and the total for the count', async () => {
+  const store = createBoardStore(
+    fakeApi({
+      getStartup: async () => ({ kind: 'open', folder: '/notas' }),
+      search: async () => ({
+        results: [],
+        matches: [
+          { noteId: 'A', match: 'text' },
+          { noteId: 'B', match: 'semantic' }
+        ],
+        total: 2,
+        warnings: []
+      })
+    })
+  )
+  await store.getState().init()
+
+  await store.getState().setSearchQuery('x')
+
+  expect(store.getState().search).toMatchObject({
+    total: 2,
+    matches: [{ noteId: 'A' }, { noteId: 'B' }]
+  })
+})
+
+it('asking to edit a far-away note zooms to it and opens its editor', async () => {
+  const store = createBoardStore(
+    fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }) })
+  )
+  await store.getState().init()
+
+  store.getState().requestEdit('N1')
+
+  expect(store.getState().editingNoteId).toBe('N1')
+  expect(store.getState().focus?.noteId).toBe('N1')
 })

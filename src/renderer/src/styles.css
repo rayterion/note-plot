@@ -216,6 +216,13 @@ kbd {
   word-break: break-word;
 }
 
+.note-card.far {
+  min-height: 120px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .note-card.editing {
   padding: 0;
   max-height: none;
@@ -414,24 +421,24 @@ mark {
   border-radius: 2px;
 }
 
-/* Realce no canvas: o que casa acende, o resto esmaece. */
-.react-flow__node.np-dim {
+/* Realce no canvas: tudo esmaece; cada nó marca o próprio estado em data-match (flow.ts). */
+.canvas.searching .react-flow__edge,
+.canvas.searching .np-node {
   opacity: 0.25;
 }
 
-.react-flow__node.np-match .note-card {
-  border-color: var(--accent);
-  box-shadow:
-    0 0 0 3px rgb(59 111 216 / 35%),
-    0 4px 12px rgb(0 0 0 / 12%);
+.canvas.searching .np-node[data-match] {
+  opacity: 1;
 }
 
-.canvas.searching .react-flow__edge {
-  opacity: 0.25;
+.np-node[data-match='text'] .note-card {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 3px rgb(59 111 216 / 35%);
 }
 
-.react-flow__node {
-  transition: opacity 150ms;
+.np-node[data-match='semantic'] .note-card {
+  border: 1px dashed #9bb6ea;
+  box-shadow: 0 0 0 2px rgb(59 111 216 / 15%);
 }
 
 /* Busca por significado */
@@ -462,10 +469,4 @@ mark {
 .search-chip.meaning {
   background: #dfe9fb;
   color: #2c4f99;
-}
-
-.react-flow__node.np-related .note-card {
-  border-color: #9bb6ea;
-  border-style: dashed;
-  box-shadow: 0 0 0 2px rgb(59 111 216 / 15%);
 }

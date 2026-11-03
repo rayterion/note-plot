@@ -40,6 +40,8 @@ function semanticMessage(s: SemanticStatus): string | null {
 interface SearchBarProps {
   query: string
   results: SearchResult[] | null
+  /** Total de notas que casam (pode ser maior que a lista). */
+  total?: number
   warnings: string[]
   semantic: SemanticStatus
   onQueryChange: (query: string) => void
@@ -50,6 +52,7 @@ interface SearchBarProps {
 export function SearchBar({
   query,
   results,
+  total,
   warnings,
   semantic,
   onQueryChange,
@@ -96,6 +99,7 @@ export function SearchBar({
   }
 
   const showList = open && results !== null
+  const count = total ?? results?.length ?? 0
   const status = semanticMessage(semantic)
 
   return (
@@ -132,9 +136,8 @@ export function SearchBar({
             </div>
           ))}
           <div className="search-count">
-            {results.length === 0
-              ? 'Nada encontrado'
-              : `${results.length} ${results.length === 1 ? 'nota' : 'notas'}`}
+            {count === 0 ? 'Nada encontrado' : `${count} ${count === 1 ? 'nota' : 'notas'}`}
+            {count > listed.length && ` (mostrando ${listed.length})`}
           </div>
           <ul id="search-results" role="listbox" className="search-results">
             {listed.map((r, i) => (

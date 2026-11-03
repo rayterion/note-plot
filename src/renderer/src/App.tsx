@@ -41,9 +41,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const highlight = useMemo(
     () =>
       state.search.results
-        ? new Map(state.search.results.map((r) => [r.noteId, r.match] as const))
+        ? new Map(state.search.matches.map((m) => [m.noteId, m.match] as const))
         : null,
-    [state.search.results]
+    [state.search.results, state.search.matches]
   )
 
   const { screen } = state
@@ -65,6 +65,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             <SearchBar
               query={state.search.query}
               results={state.search.results}
+              total={state.search.total}
               warnings={state.search.warnings}
               semantic={state.semantic}
               onQueryChange={state.setSearchQuery}
@@ -119,6 +120,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             onNoteCategoryChange={state.changeNoteCategory}
             onLinkCreate={state.createLink}
             onLinkRemove={state.removeLink}
+            onNoteEditRequest={state.requestEdit}
           />
         )}
       </main>

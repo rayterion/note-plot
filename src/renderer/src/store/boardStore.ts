@@ -3,7 +3,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { BoardSnapshot, NoteView } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
-import type { SearchResult } from '../../../core/search'
+import type { SearchMatch, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
 
@@ -17,6 +17,9 @@ export interface SearchState {
   query: string
   /** null = sem busca ativa (canvas normal). */
   results: SearchResult[] | null
+  /** Todas as notas que casam (o canvas realça todas; a lista mostra só `results`). */
+  matches: SearchMatch[]
+  total: number
   warnings: string[]
 }
 
@@ -51,13 +54,15 @@ export interface BoardState {
   setSearchQuery(query: string): Promise<void>
   clearSearch(): void
   focusNote(noteId: Id): void
+  /** Abre o editor de uma nota (e aproxima o canvas dela, se estiver longe). */
+  requestEdit(noteId: Id): void
   dismissError(): void
 }
 
 export type BoardStore = StoreApi<BoardState>
 
 const NEW_BLOCK_NAME = 'Nova categoria'
-const NO_SEARCH: SearchState = { query: '', results: null, warnings: [] }
+const NO_SEARCH: SearchState = { query: '', results: null, matches: [], total: 0, warnings: [] }
 
 const byId = <T extends { id: Id }>(items: T[]): Record<Id, T> =>
   Object.fromEntries(items.map((i) => [i.id, i]))
@@ -212,8 +217,8 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         }
         set({ search: { ...get().search, query } })
         return attempt(async () => {
-          const { results, warnings } = await api.search(query)
-          if (seq === searchSeq) set({ search: { query, results, warnings } })
+          const { results, matches, total, warnings } = await api.search(query)
+          if (seq === searchSeq) set({ search: { query, results, matches, total, warnings } })
         })
       },
 
@@ -223,6 +228,9 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       },
 
       focusNote: (noteId) => set({ focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
+
+      requestEdit: (noteId) =>
+        set({ editingNoteId: noteId, focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
 
       dismissError: () => set({ error: null })
     }
