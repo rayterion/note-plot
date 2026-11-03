@@ -51,8 +51,10 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 ## Fase 5 — Polimento e empacotamento
 
-- [ ] Atalhos de teclado
-- [ ] Lista de pastas recentes (opcional)
-- [ ] Desempenho com milhares de notas
-- [ ] Empacotar para Windows (instalador) e Ubuntu (AppImage/.deb)
-- [ ] Testar com a mesma pasta NTFS aberta nos dois sistemas
+- [x] Atalhos de teclado (Ctrl+N, Ctrl+B, Ctrl+0, Ctrl+O, Ctrl+K, F1)
+- [x] Lista de pastas recentes (menu da pasta e tela de pasta sumida)
+- [x] Desempenho com milhares de notas (teste com 3 000 notas)
+- [x] Empacotar para Ubuntu (AppImage e .deb) — gerados e testados com a suíte e2e
+- [ ] Empacotar para Windows (NSIS) — configurado; gerar num Windows com `npm run dist:win`
+- [x] Duas instâncias na mesma pasta se enxergando (e2e, simula Windows + Ubuntu)
+- [ ] Teste manual com a mesma partição NTFS no Windows e no Ubuntu (dual boot)

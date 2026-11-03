@@ -142,3 +142,13 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 18. **Combinação com o texto:** só o texto livre (sem os filtros) vai para o modelo, a partir de 3 letras. Resultados do texto vêm primeiro; depois as notas achadas só pelo significado, marcadas "por significado" na lista e com contorno tracejado no canvas. Filtros valem para as duas. Quando o índice fica pronto, a busca aberta é refeita.
 
 **Testes com o modelo real:** `npm run models:download` baixa o modelo para `.models/` (fora do git). Sem ele, os testes que precisam do modelo são pulados.
+
+## Decisões da Fase 5
+
+19. **Atalhos:** Ctrl+N (nota), Ctrl+B (bloco), Ctrl+0 (enquadrar), Ctrl+O (trocar pasta), Ctrl+K (buscar), F1 ou ? (ajuda). Tabela única em `src/renderer/src/shortcuts.ts`, usada também na ajuda. Nota criada abre direto no editor.
+
+20. **Pastas recentes:** até 10, na config local. Menu ao clicar no caminho da pasta (as não encontradas aparecem desabilitadas) e lista na tela de pasta sumida.
+
+21. **Desempenho (3 000 notas):** abrir ~0,4 s no disco e ~1,7 s até o canvas; busca no processo principal ≤ 25 ms; de tecla a realce ~100–200 ms. Técnicas: trecho/destaque só dos 50 primeiros resultados; realce por nó (`data-match`) com assinatura individual; nós reaproveitados; de longe (zoom < 40 %) o cartão mostra só o título; só o que está na tela é desenhado. Duplo clique numa nota vista de longe aproxima e abre o editor.
+
+22. **Empacotamento:** electron-builder. Ubuntu: AppImage (~155 MB) e .deb (~124 MB). Windows: instalador NSIS (por usuário, pasta escolhível). Ficam de fora: provedores de GPU do onnxruntime, binários de outras plataformas, onnxruntime-web (já embutido no transformers.js) e as bibliotecas da janela (já compiladas). Binários nativos ficam fora do asar. O modelo de embeddings não vai no instalador (baixado no primeiro uso). Metadados provisórios a trocar: `author`, `homepage` e `linux.maintainer`.

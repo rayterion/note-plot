@@ -23,8 +23,11 @@ export async function launch(
   // Hosts como o VS Code definem ELECTRON_RUN_AS_NODE, que faria o Electron rodar como Node puro.
   const env = { ...process.env, ...extraEnv }
   delete env['ELECTRON_RUN_AS_NODE']
+  // NOTE_PLOT_E2E_EXECUTABLE roda os mesmos testes contra o app empacotado (ex.: dist/linux-unpacked/note-plot).
+  const packaged = process.env['NOTE_PLOT_E2E_EXECUTABLE']
   const app = await electron.launch({
-    args: ['.', `--user-data-dir=${userDataDir}`],
+    ...(packaged ? { executablePath: packaged } : {}),
+    args: [...(packaged ? [] : ['.']), `--user-data-dir=${userDataDir}`],
     env: env as Record<string, string>
   })
   const win = await app.firstWindow()

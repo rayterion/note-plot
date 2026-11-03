@@ -1,0 +1,72 @@
+# Empacotamento: AppImage e .deb no Ubuntu, instalador NSIS no Windows.
+# Gere cada instalador no próprio sistema (npm run dist:linux / npm run dist:win):
+# o sharp (dependência do transformers.js) instala binários só da plataforma atual.
+appId: app.noteplot.desktop
+productName: Note Plot
+copyright: Note Plot
+directories:
+  output: dist
+  buildResources: build
+# Só módulos N-API (onnxruntime-node, sharp): não precisam ser recompilados para o Electron.
+npmRebuild: false
+# Atenção: uma lista `files` de plataforma só com exclusões vira "tudo menos isso" (e levaria
+# .models/, src/ etc.). Por isso cada plataforma repete as inclusões.
+files:
+  - out/**
+  - package.json
+  - '!.models/**'
+  - '!**/*.map'
+  - '!**/*.d.ts'
+  # O transformers.js já embute o que usa do onnxruntime-web.
+  - '!node_modules/onnxruntime-web/**'
+  # Provedores de GPU (CUDA/TensorRT, ~270 MB): o modelo roda na CPU.
+  - '!node_modules/onnxruntime-node/bin/**/libonnxruntime_providers_cuda*'
+  - '!node_modules/onnxruntime-node/bin/**/libonnxruntime_providers_tensorrt*'
+  - '!node_modules/onnxruntime-node/bin/**/DirectML*'
+  - '!node_modules/onnxruntime-node/bin/napi-v*/darwin/**'
+  - '!node_modules/onnxruntime-node/bin/napi-v*/*/arm64/**'
+asar: true
+# Binários nativos e o worker do modelo ficam fora do asar.
+asarUnpack:
+  - node_modules/onnxruntime-node/**
+  - node_modules/onnxruntime-common/**
+  - node_modules/sharp/**
+  - node_modules/@img/**
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Office
+  icon: build/icon.png
+  maintainer: Note Plot <note-plot@example.invalid>
+  synopsis: Notas em texto puro num canvas infinito
+  files:
+    - out/**
+    - package.json
+    - '!.models/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v*/win32/**'
+win:
+  target:
+    - target: nsis
+      arch: x64
+  icon: build/icon.png
+  files:
+    - out/**
+    - package.json
+    - '!.models/**'
+    - '!node_modules/onnxruntime-node/bin/napi-v*/linux/**'
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  shortcutName: Note Plot
+deb:
+  depends:
+    - libgtk-3-0
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0

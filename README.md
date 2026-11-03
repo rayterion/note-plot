@@ -1,0 +1,41 @@
+# Note Plot
+
+Notas em texto puro (`.txt`) organizadas num canvas infinito. Windows e Ubuntu.
+Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fases: [docs/PLANO.md](docs/PLANO.md).
+
+## Desenvolvimento
+
+```bash
+npm install
+npm run dev            # app com recarga automática
+```
+
+Se o terminal tiver `ELECTRON_RUN_AS_NODE=1` (alguns hosts, como o VS Code, definem), rode `unset ELECTRON_RUN_AS_NODE` antes.
+
+## Testes
+
+```bash
+npm test               # unidade + integração (Vitest)
+npm run test:e2e       # ponta a ponta no Electron (Playwright); abre janelas na tela
+npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
+npm run typecheck && npm run lint
+```
+
+## Instaladores
+
+Gere cada um no próprio sistema (o `sharp` instala binários só da plataforma atual):
+
+```bash
+npm run dist:linux     # Ubuntu: dist/*.AppImage e dist/*.deb
+npm run dist:win       # Windows: dist/*Setup*.exe
+npm run test:e2e:packaged  # roda a suíte e2e contra dist/linux-unpacked
+```
+
+No Ubuntu 22.04+ o AppImage precisa da libfuse2 (`sudo apt install libfuse2t64` no 24.04) ou de `APPIMAGE_EXTRACT_AND_RUN=1`.
+
+## Variáveis de ambiente
+
+| Variável                       | Efeito                                       |
+| ------------------------------ | -------------------------------------------- |
+| `NOTE_PLOT_SEMANTIC=off`       | desliga a busca por significado              |
+| `NOTE_PLOT_MODELS_DIR=<pasta>` | usa modelos já baixados (instalação offline) |

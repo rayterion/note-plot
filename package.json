@@ -1,8 +1,13 @@
 {
   "name": "note-plot",
+  "productName": "Note Plot",
   "version": "0.1.0",
   "private": true,
   "description": "Notas em texto puro num canvas infinito",
+  "author": {
+    "name": "Note Plot"
+  },
+  "homepage": "https://example.invalid/note-plot",
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -14,7 +19,11 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
-    "models:download": "node scripts/download-models.mjs"
+    "models:download": "node scripts/download-models.mjs",
+    "dist:linux": "npm run build && electron-builder --linux",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "test:e2e:packaged": "NOTE_PLOT_E2E_EXECUTABLE=dist/linux-unpacked/note-plot playwright test"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
@@ -25,24 +34,25 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.2.1",
+    "@xyflow/react": "^12.12.1",
     "electron": "^45.2.1",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "eslint": "^10.14.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "jsdom": "^26.1.0",
     "prettier": "^3.9.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.5",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.0",
+    "zustand": "^5.0.16"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
-    "@xyflow/react": "^12.12.1",
     "chokidar": "^5.0.0",
-    "minisearch": "^7.2.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "zustand": "^5.0.16"
+    "minisearch": "^7.2.0"
   }
 }
