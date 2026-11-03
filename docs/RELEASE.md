@@ -61,19 +61,15 @@ O `.deb` não tem como se trocar sozinho: instalar um pacote pede senha de admin
 
 Só o dono das contas no GitHub consegue fazer estes passos.
 
-### 1. Primeiro commit no repositório público
+### 1. Primeiro commit no repositório público (feito)
 
-O `rayterion/note-plot-releases` está **vazio** (sem nenhuma branch nem tag). Ao ser publicada, a release cria a tag no último commit da branch padrão, e sem commit não há onde criar. Por isso, crie um README:
-
-- No GitHub, abra o repositório e clique em **"creating a new file"** (ou **Add file → Create new file**).
-- Nome: `README.md`. Conteúdo, por exemplo: `Instaladores do Note Plot. O código não fica aqui.`
-- Clique em **Commit changes** (na branch `main`).
+Ao ser publicada, a release cria a tag no último commit da branch padrão do repositório público. Por isso, ele precisa de pelo menos um commit. O `README.md` de `rayterion/note-plot-releases` já está na `main` (2026-11-03) e explica o que o repositório guarda e como baixar. Não apague a branch `main` de lá.
 
 ### 2. Token com escrita só no repositório público
 
 O `GITHUB_TOKEN` automático do Actions não escreve em outro repositório. Por isso o CI precisa de um token próprio.
 
-1. GitHub → foto do perfil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**.
+1. Abra <https://github.com/settings/personal-access-tokens/new> (ou: foto do perfil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**).
 2. **Token name:** `note-plot-releases`. **Expiration:** escolha um prazo e anote a data, porque o token precisa ser renovado.
 3. **Resource owner:** `rayterion`.
 4. **Repository access:** **Only select repositories** → `rayterion/note-plot-releases`. Só esse.
@@ -82,7 +78,7 @@ O `GITHUB_TOKEN` automático do Actions não escreve em outro repositório. Por 
 
 ### 3. Segredo no repositório privado
 
-Em `rayterion/note-plot` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**:
+Abra <https://github.com/rayterion/note-plot/settings/secrets/actions/new> (ou: `rayterion/note-plot` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**):
 
 - **Name:** `RELEASES_TOKEN`
 - **Secret:** o token do passo 2
