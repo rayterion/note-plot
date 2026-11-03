@@ -1,0 +1,98 @@
+# Note Plot — Projeto
+
+## Visão
+
+App desktop multiplataforma (Windows + Ubuntu) de notas em texto puro, organizadas num canvas infinito, como papéis espalhados numa mesa.
+
+## Princípios
+
+- **O .txt é a fonte da verdade do conteúdo.** Se o app morrer, as notas continuam legíveis em qualquer editor.
+- **Metadados ficam fora do .txt.** Layout, categorias, tags e fios ficam em arquivos separados.
+- **O app não faz sync.** Ele só aponta para uma pasta escolhida pelo usuário.
+- **Nunca apagar dados por engano.** Pasta ausente, arquivo corrompido ou conflito → avisar, não destruir.
+- **Dependências externas isoladas.** Canvas, índice de busca, sistema de arquivos e embeddings ficam atrás de interfaces próprias, para poderem ser trocados sem mexer no núcleo.
+
+## Requisitos funcionais
+
+### Canvas
+- Ao abrir, o app cai direto no canvas com as notas.
+- Navegação: arrastar (pan) e zoom.
+- Notas aparecem como cartões; dá para criar, editar e arrastar.
+
+### Categorias e fios
+- **Bloco de categoria:** as notas da categoria ficam fisicamente próximas do bloco.
+- **Fio nota → bloco:** fio simples ligando cada nota ao seu bloco.
+- **Mover entre blocos:** arrastar a ponta do fio para outro bloco; a nota muda de categoria e se desloca fisicamente para perto do novo bloco.
+- **Fio nota ↔ nota:** estilo visual diferente, independente de bloco.
+
+### Busca
+- Barra fixa no topo, atualiza a cada tecla.
+- Resultados ordenados por relevância: título, trecho com termo destacado, categoria.
+- No canvas: notas que combinam acendem, as outras esmaecem.
+- Clicar num resultado leva o canvas até a nota.
+- Critérios:
+  - Texto completo com fuzzy.
+  - Filtros: `cat:`, `tag:`, data, `ligada:`.
+  - Busca semântica (embeddings locais) — fase posterior.
+
+## Pasta de dados
+
+- O usuário escolhe uma pasta (ex.: `G:/notas`, compartilhada entre Windows e Ubuntu).
+- **Primeira abertura:** pede a pasta. **Seguintes:** abre automaticamente a última usada.
+- O caminho da última pasta fica numa config local da máquina, **nunca** dentro da pasta de notas:
+  - Windows: `%APPDATA%/note-plot/config.json`
+  - Ubuntu: `~/.config/note-plot/config.json`
+- Pasta inexistente (drive desmontado): avisar e permitir escolher outra, sem apagar nada.
+- Lista de pastas recentes: opcional.
+
+### Cuidados com NTFS compartilhado
+- Nomes de arquivo seguros no Windows: `<id>-<slug>.txt` (slug só com `[a-z0-9-]`, tamanho limitado). O título real fica nos metadados.
+- Ler CRLF e LF; escrever sempre LF.
+- Escrever em UTF-8 sem BOM (aceitar BOM na leitura).
+- Escrita atômica: grava em arquivo temporário e renomeia.
+- Vigiar a pasta e recarregar quando algo mudar por fora (usar polling quando eventos nativos não forem confiáveis, como em NTFS montado no Linux).
+
+### Estrutura proposta da pasta
+
+```
+notas/
+├── 01JX3K…-lista-de-compras.txt
+├── 01JX3M…-ideias-projeto.txt
+└── .noteplot/
+    ├── notes/<id>.json     # título, posição, categoria, tags, datas
+    ├── blocks/<id>.json    # bloco de categoria: nome, posição, cor
+    └── links/<id>.json     # fio nota↔nota
+```
+
+IDs: ULID (ordenável por data, seguro em nome de arquivo).
+
+## Decisões técnicas
+
+| Camada | Escolha | Motivo |
+|---|---|---|
+| Shell | Electron + TypeScript | Stack só em TS/Node; canvas idêntico nos dois SOs |
+| UI | React | Ecossistema e integração com libs de canvas |
+| Canvas | React Flow | Canvas infinito pronto, pan/zoom, nós e arestas; MIT |
+| Busca | MiniSearch ou FlexSearch | Índice em memória, fuzzy, rápido |
+| Embeddings | onnxruntime-node | Modelos locais, sem servidor |
+
+**Descartado na v1:** Tauri — exige Rust e o WebView varia entre distros Linux.
+
+### Divisão de processos
+- **Processo principal (Node):** ler/escrever arquivos, vigiar a pasta, índice de busca, config local.
+- **Janela (React):** canvas, blocos, fios, barra de busca.
+- Comunicação via IPC com API mínima e tipada exposta por `preload` (sem `nodeIntegration` na janela).
+
+## Decisões fechadas (2026-11-03)
+
+1. **Categoria fica nos metadados** (`.noteplot/notes/<id>.json`), nunca no .txt. Mantém o .txt puro e evita que edições externas quebrem a categoria.
+
+2. **Uma categoria principal por nota + várias tags livres.** A categoria define o bloco e a posição física (uma nota não fica perto de dois blocos ao mesmo tempo); tags cobrem a classificação múltipla e são filtráveis por `tag:`.
+
+3. **Um arquivo de metadados por entidade** (nota, bloco, fio) em `.noteplot/`. Menos conflito quando duas máquinas editam a mesma pasta; um arquivo corrompido afeta só uma entidade.
+
+4. **Canvas: React Flow.** Licença MIT e modelo nós+arestas encaixa direto em notas+blocos+fios. Fica isolado atrás de uma interface própria.
+
+5. **Arquivos órfãos:** .txt sem metadados vira nota nova "sem categoria" numa área de entrada; metadado sem .txt é ignorado e mantido (não apagado) até limpeza manual.
+
+6. **Título = primeira linha não vazia do .txt.** O metadado guarda só o título usado no slug. A nota continua autoexplicativa fora do app.
