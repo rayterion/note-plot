@@ -7,6 +7,20 @@ const WORD = /[\p{L}\p{N}]/u
 
 export const fold = (s: string): string => s.normalize('NFD').replace(MARKS, '').toLowerCase()
 
+// Memória por caractere não ASCII: textos longos repetem os mesmos acentos milhares de vezes, e
+// normalizar um caractere de cada vez custa caro. O alfabeto real é pequeno; o teto evita crescer à toa.
+const CHAR_CACHE_MAX = 4096
+const charCache = new Map<string, string>()
+function foldChar(ch: string): string {
+  let f = charCache.get(ch)
+  if (f === undefined) {
+    f = fold(ch)
+    if (charCache.size >= CHAR_CACHE_MAX) charCache.clear()
+    charCache.set(ch, f)
+  }
+  return f
+}
+
 /** `map[i]` é o índice no original do i-ésimo caractere do texto normalizado. */
 export function foldWithMap(original: string): { folded: string; map: number[] } {
   // Caminho rápido: texto sem acentos só muda de caixa, e os índices não mudam.
@@ -31,7 +45,7 @@ export function foldWithMap(original: string): { folded: string; map: number[] }
       continue
     }
     const ch = String.fromCodePoint(original.codePointAt(i)!)
-    const f = fold(ch)
+    const f = foldChar(ch)
     for (let k = 0; k < f.length; k++) map.push(i)
     parts.push(f)
     i += ch.length

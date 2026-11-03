@@ -56,3 +56,24 @@ describe('foldWithMap — speed on large texts', () => {
     expect(ms).toBeLessThan(60)
   })
 })
+
+describe('foldWithMap — many distinct characters', () => {
+  it('stays exact past the per-character memory limit (thousands of distinct symbols)', () => {
+    // 6 000 ideogramas distintos, mais que o teto da memória por caractere, e depois acentos de novo.
+    const cjk = Array.from({ length: 6000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join('')
+    const text = 'Ação ' + cjk + ' Ação'
+    const { folded, map } = foldWithMap(text)
+
+    expect(folded.startsWith('acao ')).toBe(true)
+    expect(folded.endsWith(' acao')).toBe(true)
+    expect(folded.length).toBe(text.length)
+    expect(map.at(-1)).toBe(text.length - 1)
+  })
+
+  it('folds characters outside the BMP and keeps their original index', () => {
+    const text = 'a😀é'
+    const { folded, map } = foldWithMap(text)
+    expect(folded).toBe('a😀e')
+    expect(map[folded.indexOf('e')]).toBe(3)
+  })
+})
