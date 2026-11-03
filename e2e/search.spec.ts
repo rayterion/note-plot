@@ -112,36 +112,44 @@ test('filtros cat:, tag:, data: e ligada:', async () => {
   await expect(win.getByText('Data inválida em data:amanhã')).toBeVisible()
 })
 
-test('clicar num resultado leva o canvas até a nota', async () => {
+/**
+ * Distância do centro da nota ao centro do canvas visível. O canvas é medido na hora: ao abrir a nota,
+ * o painel lateral estreita o canvas, e a nota precisa terminar no centro do que sobrou.
+ */
+async function offCenter(id: string): Promise<number> {
   const canvas = (await win.getByTestId('canvas').boundingBox())!
+  const b = (await node(id).boundingBox())!
+  return Math.hypot(
+    b.x + b.width / 2 - (canvas.x + canvas.width / 2),
+    b.y + b.height / 2 - (canvas.y + canvas.height / 2)
+  )
+}
+
+/** Centralizada e parada: duas medidas seguidas no centro (não um quadro de passagem da animação). */
+async function expectSettledAtCenter(id: string): Promise<void> {
+  await expect(async () => {
+    expect(await offCenter(id)).toBeLessThan(20)
+    await win.waitForTimeout(250)
+    expect(await offCenter(id)).toBeLessThan(20)
+  }).toPass()
+}
+
+test('clicar num resultado leva o canvas até a nota', async () => {
   const before = (await node('NLONGE').boundingBox())!
 
   await searchbox().fill('distante')
   await options().first().click()
 
-  await expect
-    .poll(async () => {
-      const b = (await node('NLONGE').boundingBox())!
-      const dx = b.x + b.width / 2 - (canvas.x + canvas.width / 2)
-      const dy = b.y + b.height / 2 - (canvas.y + canvas.height / 2)
-      return Math.hypot(dx, dy)
-    })
-    .toBeLessThan(20)
+  await expectSettledAtCenter('NLONGE')
   const after = (await node('NLONGE').boundingBox())!
   expect(after.width).toBeGreaterThan(before.width)
 })
 
 test('Enter vai até o primeiro resultado', async () => {
-  const canvas = (await win.getByTestId('canvas').boundingBox())!
   await searchbox().fill('distante')
   await searchbox().press('Enter')
 
-  await expect
-    .poll(async () => {
-      const b = (await node('NLONGE').boundingBox())!
-      return Math.abs(b.x + b.width / 2 - (canvas.x + canvas.width / 2))
-    })
-    .toBeLessThan(20)
+  await expectSettledAtCenter('NLONGE')
 })
 
 test('editar uma nota com busca ativa atualiza os resultados', async () => {
