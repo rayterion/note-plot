@@ -126,6 +126,9 @@ Testes:
 
 ## Ideias futuras (fora do plano)
 
+- **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina
+- **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar
+
 - Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar
 - Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze
 - Vários arquivos abertos em abas no painel

@@ -6,7 +6,7 @@ import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { decideStartup, rememberFolder } from '../core/startup'
-import { bodyFromText, normalizeText } from '../core/text'
+import { normalizeText } from '../core/text'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
 
 export interface SessionDeps {
@@ -131,12 +131,15 @@ export function createSession(deps: SessionDeps): Session {
     }),
     copyNote: (id, options = {}) =>
       exclusive(async () => {
-        const raw = options.text ?? (await current().readNote(id)).text
-        const text = options.withoutTitle ? bodyFromText(raw) : normalizeText(raw)
+        const b = current()
+        const content = normalizeText(options.text ?? (await b.readNote(id)).text)
+        const title = b.snapshot().notes.find((n) => n.id === id)?.title ?? ''
+        const text = options.withTitle && title ? `${title}\n\n${content}` : content
         deps.writeClipboard(text)
         return { words: countWords(text) }
       }),
     setNoteStyle: onBoard(async (b, id, patch) => summarizeNote(await b.setNoteStyle(id, patch))),
+    setNoteTitle: onBoard(async (b, id, title) => summarizeNote(await b.setNoteTitle(id, title))),
     moveNote: onBoard(async (b, id, position) => summarizeNote(await b.moveNote(id, position))),
     setNoteCategory: onBoard(async (b, id, categoryId) =>
       summarizeNote(await b.setNoteCategory(id, categoryId))

@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
-import { titleFromText } from '../../core/text'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { FolderMenu } from './components/FolderMenu'
@@ -163,7 +162,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                 <SidePanel
                   key={panel.noteId}
                   panel={panel}
-                  title={titleFromText(panel.text) || (panelNote?.title ?? '')}
+                  title={panelNote?.title ?? ''}
                   icon={panelNote?.icon ?? null}
                   color={panelNote?.color ?? null}
                   maximized={maximized}
@@ -177,6 +176,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onCopy={() => void state.copyNote(panel.noteId)}
                   onResolve={(choice) => void state.resolveConflict(choice)}
                   onToggleMaximize={() => setMaximized((m) => !m)}
+                  onRename={(title) => void state.renameNote(panel.noteId, title)}
                 />
               )
             }
@@ -191,7 +191,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           icon={menuNote.icon}
           onOpen={() => void state.openNote(menu.noteId)}
           onCopy={() => void state.copyNote(menu.noteId)}
-          onCopyBody={() => void state.copyNote(menu.noteId, { withoutTitle: true })}
+          onCopyWithTitle={() => void state.copyNote(menu.noteId, { withTitle: true })}
           onColor={(color) => void state.setNoteStyle(menu.noteId, { color })}
           onIcon={(icon) => void state.setNoteStyle(menu.noteId, { icon })}
           onClose={() => setMenu(null)}

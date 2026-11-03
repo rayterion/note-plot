@@ -21,6 +21,8 @@ export interface PanelState {
   conflict?: NoteText | null
   /** Muda quando o texto vem de fora (disco), para o editor substituir o conteúdo. */
   revision: number
+  /** Nota recém-criada: o cursor começa no título. */
+  focusTitle: boolean
 }
 
 export type ConflictChoice = 'disk' | 'mine' | 'copy'
@@ -28,12 +30,14 @@ export type ConflictChoice = 'disk' | 'mine' | 'copy'
 export interface PanelSlice {
   panel: PanelState | null
   toast: { message: string; seq: number } | null
-  openNote(noteId: Id): Promise<void>
+  openNote(noteId: Id, options?: { focusTitle?: boolean }): Promise<void>
   editPanel(text: string): void
   savePanel(): Promise<void>
   closePanel(): Promise<void>
   resolveConflict(choice: ConflictChoice): Promise<void>
-  copyNote(noteId: Id, options?: { withoutTitle?: boolean }): Promise<void>
+  copyNote(noteId: Id, options?: { withTitle?: boolean }): Promise<void>
+  /** Título fica no metadado: renomear não mexe no texto do editor. */
+  renameNote(noteId: Id, title: string): Promise<void>
   setNoteStyle(noteId: Id, patch: NoteStylePatch): Promise<void>
   /** Chamado depois de aplicar um snapshot vindo de fora. */
   syncPanelWithBoard(): void
@@ -108,7 +112,7 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
     panel: null,
     toast: null,
 
-    openNote: (noteId) =>
+    openNote: (noteId, options = {}) =>
       attempt(async () => {
         if (get().panel?.noteId === noteId) return
         if (!(await flush())) return
@@ -118,7 +122,8 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
             text: '',
             baseHash: '',
             status: 'loading',
-            revision: (get().panel?.revision ?? 0) + 1
+            revision: (get().panel?.revision ?? 0) + 1,
+            focusTitle: Boolean(options.focusTitle)
           }
         })
         await loadFromDisk(noteId)
@@ -212,12 +217,18 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
         const p = get().panel
         const unsaved = p?.noteId === noteId && p.status !== 'saved' && p.status !== 'loading'
         const { words } = await api.copyNote(noteId, {
-          withoutTitle: Boolean(options.withoutTitle),
+          withTitle: Boolean(options.withTitle),
           text: unsaved ? p.text : undefined
         })
         set({
           toast: { message: `Copiado · ${wordsLabel(words)}`, seq: (get().toast?.seq ?? 0) + 1 }
         })
+      }),
+
+    renameNote: (noteId, title) =>
+      attempt(async () => {
+        if (get().notes[noteId]?.title === title.trim()) return
+        putNote(await api.setNoteTitle(noteId, title))
       }),
 
     setNoteStyle: (noteId, stylePatch) =>

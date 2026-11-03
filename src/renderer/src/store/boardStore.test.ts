@@ -58,6 +58,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     saveNote: fail,
     copyNote: fail,
     setNoteStyle: fail,
+    setNoteTitle: fail,
     moveNote: fail,
     setNoteCategory: fail,
     createBlock: fail,

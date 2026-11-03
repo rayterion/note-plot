@@ -15,7 +15,7 @@ import type { Block, Id, Link, NoteMeta, Point } from './model'
 import { contentHash } from './hash'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { MetadataRepository, NoteRepository } from './ports'
-import { appFileName, bodyFromText, isAppFileName, normalizeText, titleFromText } from './text'
+import { appFileName, isAppFileName, normalizeText, titleFromFileName, titleFromText } from './text'
 
 export interface NoteStylePatch {
   color?: NoteColor | null
@@ -26,6 +26,7 @@ export interface NoteView extends NoteMeta {
   color: NoteColor | null
   icon: NoteIcon | null
   text: string
+  /** Do metadado; o .txt guarda só o conteúdo. */
   title: string
   /** Hash do texto: identifica a versão (conflitos, cache de vetores, revisões). */
   hash: string
@@ -56,7 +57,7 @@ export const PREVIEW_CHARS = 280
 export function summarizeNote({ text, ...rest }: NoteView): NoteSummary {
   return {
     ...rest,
-    preview: bodyFromText(text).slice(0, PREVIEW_CHARS),
+    preview: text.slice(0, PREVIEW_CHARS),
     long: text.length > PREVIEW_CHARS
   }
 }
@@ -84,6 +85,7 @@ export interface BoardSnapshot {
 export interface CreateNoteInput {
   position?: Point
   categoryId?: Id | null
+  title?: string
   text?: string
 }
 
@@ -124,6 +126,8 @@ export interface NoteBoard {
   /** Aplica as regras físicas: não sobrepor e não se afastar demais do bloco. */
   moveNote(id: Id, position: Point): Promise<NoteView>
   setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
+  /** Muda o título (no metadado) e renomeia o .txt se o nome é do app; o conteúdo não muda. */
+  setNoteTitle(id: Id, title: string): Promise<NoteView>
   setNoteCategory(id: Id, categoryId: Id | null): Promise<NoteView>
   createBlock(input: CreateBlockInput): Promise<Block>
   updateBlock(id: Id, patch: BlockPatch): Promise<Block>
@@ -210,10 +214,19 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
   function view(m: NoteMeta, text: string, entry?: CachedFile): NoteView {
     const e = entry ?? cacheEntry(0, 0, text)
-    return { color: null, icon: null, ...m, text, title: e.title, hash: e.hash, words: e.words }
+    return {
+      color: null,
+      icon: null,
+      ...m,
+      title: m.title ?? '',
+      text,
+      hash: e.hash,
+      words: e.words
+    }
   }
 
-  function metaOf({ text: _t, title: _ti, hash: _h, words: _w, ...m }: NoteView): NoteMeta {
+  // O título é do metadado (é gravado); texto, hash e palavras vêm do .txt.
+  function metaOf({ text: _t, hash: _h, words: _w, ...m }: NoteView): NoteMeta {
     return m
   }
 
@@ -261,15 +274,24 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     }
     const orphans: { fileName: string; text: string; entry: CachedFile }[] = []
     for (const [fileName, entry] of cache) {
-      const m = metaByFile.get(fileName)
-      if (m) next.notes.set(m.id, view(m, entry.text, entry))
-      else orphans.push({ fileName, text: entry.text, entry })
+      let m = metaByFile.get(fileName)
+      if (!m) {
+        orphans.push({ fileName, text: entry.text, entry })
+        continue
+      }
+      if (m.title === undefined) {
+        // Metadado antigo: o título era a primeira linha. Copia para o metadado; o .txt não muda.
+        m = { ...m, title: titleFromText(entry.text) }
+        await meta.notes.write(m)
+      }
+      next.notes.set(m.id, view(m, entry.text, entry))
     }
     for (const { fileName, text, entry } of orphans) {
       const stamp = now().toISOString()
       const m: NoteMeta = {
         id: newId(),
         fileName,
+        title: titleFromFileName(fileName),
         position: findFreeSpot(inboxAnchor(), occupied(next)),
         categoryId: null,
         tags: [],
@@ -297,7 +319,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       return { changed: fingerprint(snapshot) !== before, snapshot }
     },
 
-    async createNote({ position, categoryId = null, text: raw = '' }) {
+    async createNote({ position, categoryId = null, title: rawTitle = '', text: raw = '' }) {
       const s = loaded()
       if (categoryId !== null && !s.blocks.has(categoryId)) {
         throw new Error(`Categoria não encontrada: ${categoryId}`)
@@ -314,7 +336,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       const note = view(
         {
           id,
-          fileName: appFileName(id, text),
+          fileName: appFileName(id, rawTitle.trim()),
+          title: rawTitle.trim(),
           position: spot,
           categoryId,
           tags: [],
@@ -330,15 +353,24 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     async updateNoteText(id, raw) {
       const current = noteById(id)
       const text = normalizeText(raw)
+      await files.write({ fileName: current.fileName, text })
+      return saveMeta(view({ ...metaOf(current), updatedAt: now().toISOString() }, text))
+    },
+
+    async setNoteTitle(id, rawTitle) {
+      const current = noteById(id)
+      const title = rawTitle.trim()
       const fileName = isAppFileName(id, current.fileName)
-        ? appFileName(id, text)
+        ? appFileName(id, title)
         : current.fileName
+      const updated: NoteView = { ...current, title, fileName, updatedAt: now().toISOString() }
+      if (fileName === current.fileName) return saveMeta(updated)
       // Ordem segura: grava o novo, aponta o metadado, só então remove o antigo.
-      await files.write({ fileName, text })
-      const note = await saveMeta(
-        view({ ...metaOf(current), fileName, updatedAt: now().toISOString() }, text)
-      )
-      if (fileName !== current.fileName) await files.remove(current.fileName)
+      const onDisk = await files.read(current.fileName)
+      if (onDisk === null) throw new Error(`Arquivo da nota não encontrado: ${current.fileName}`)
+      await files.write({ fileName, text: normalizeText(onDisk) })
+      const note = await saveMeta(updated)
+      await files.remove(current.fileName)
       return note
     },
 

@@ -12,8 +12,8 @@ describe('highlightRanges', () => {
 })
 
 describe('makeSnippet', () => {
-  it('returns the start of the body when there are no terms', () => {
-    expect(makeSnippet('Título\nprimeira linha\nsegunda', [])).toEqual({
+  it('returns the start of the content when there are no terms (the title is not in the text)', () => {
+    expect(makeSnippet('primeira linha\nsegunda', [])).toEqual({
       text: 'primeira linha segunda',
       highlights: []
     })
@@ -21,7 +21,7 @@ describe('makeSnippet', () => {
 
   it('centers on the first match and highlights it', () => {
     const body = 'palavra '.repeat(40) + 'lâmpada queimada ' + 'fim '.repeat(40)
-    const s = makeSnippet('T\n' + body, ['lampada'], 80)
+    const s = makeSnippet(body, ['lampada'], 80)
 
     expect(s.text.length).toBeLessThanOrEqual(82)
     const [start, end] = s.highlights[0]!
@@ -31,18 +31,18 @@ describe('makeSnippet', () => {
   })
 
   it('collapses line breaks into spaces', () => {
-    expect(makeSnippet('T\na\n\nb', []).text).toBe('a b')
+    expect(makeSnippet('a\n\nb', []).text).toBe('a b')
   })
 
-  it('falls back to the start when the term is only in the title', () => {
-    const s = makeSnippet('Lâmpada\ncomprar no sábado', ['lampada'])
-    expect(s).toEqual({ text: 'comprar no sábado', highlights: [] })
+  it('highlights a match on the first line too', () => {
+    const s = makeSnippet('Lâmpada da cozinha', ['lampada'])
+    expect(s).toEqual({ text: 'Lâmpada da cozinha', highlights: [[0, 7]] })
   })
 })
 
 describe('makeSnippet — large notes', () => {
   it('a term found only very deep in a huge note falls back to the start (bounded work)', () => {
-    const text = 'Título\n' + 'palavra '.repeat(SNIPPET_SCAN_CHARS / 8 + 1000) + 'agulha'
+    const text = 'palavra '.repeat(SNIPPET_SCAN_CHARS / 8 + 1000) + 'agulha'
     const s = makeSnippet(text, ['agulha'])
     expect(s.text.startsWith('palavra')).toBe(true)
     expect(s.highlights).toEqual([])

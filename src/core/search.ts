@@ -111,16 +111,17 @@ function contextOf(snapshot: BoardSnapshot): Context {
 }
 
 export function createSearch(index: TextIndex): Search {
-  // Texto indexado por nota, para reindexar só o que mudou.
+  // Versão indexada de cada nota (hash do texto + título), para reindexar só o que mudou.
   const indexed = new Map<Id, string>()
 
   function sync(notes: NoteView[]): void {
     const alive = new Set<Id>()
     for (const n of notes) {
       alive.add(n.id)
-      if (indexed.get(n.id) !== n.text) {
+      const version = `${n.hash}\u0000${n.title}`
+      if (indexed.get(n.id) !== version) {
         index.upsert({ id: n.id, title: n.title, body: n.text })
-        indexed.set(n.id, n.text)
+        indexed.set(n.id, version)
       }
     }
     for (const id of [...indexed.keys()]) {

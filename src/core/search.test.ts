@@ -195,7 +195,7 @@ describe('semantic hits', () => {
     const [r] = search('iluminação', [{ id: 'N3', score: 0.9 }]).results
     expect(r).toMatchObject({
       noteId: 'N3',
-      snippet: 'pagar até dia 10 #casa',
+      snippet: 'Conta de luz pagar até dia 10 #casa',
       snippetHighlights: []
     })
   })
@@ -257,5 +257,21 @@ describe('filters cor: and icone:', () => {
 
   it('cor:nenhuma finds notes without color', () => {
     expect(ids('cor:nenhuma')).toEqual(['N3'])
+  })
+})
+
+describe('title lives in the metadata', () => {
+  it('finds a note by a title that is not in its text', () => {
+    snapshot.notes.push(note('N9', 'só o corpo', { title: 'Agenda do dentista' }))
+    expect(ids('dentista')).toEqual(['N9'])
+  })
+
+  it('renaming a note (title only) is picked up by the index', () => {
+    const search = createSearch(index)
+    snapshot.notes.push(note('N9', 'corpo', { title: 'Antigo' }))
+    search.query('x', snapshot, now)
+    snapshot.notes[3] = { ...snapshot.notes[3]!, title: 'Renomeado' }
+
+    expect(search.query('renomeado', snapshot, now).results.map((r) => r.noteId)).toEqual(['N9'])
   })
 })

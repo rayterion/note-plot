@@ -150,7 +150,7 @@ test('editar uma nota com busca ativa atualiza os resultados', async () => {
 
   // O canvas está de longe (uma nota fica bem distante): o duplo clique aproxima e abre o editor.
   await win.locator('[data-note-id="NREL"]').getByTestId('note-card').dblclick()
-  await fillPanel(win, 'Relatório mensal\nconsertar a janela')
+  await fillPanel(win, 'consertar a janela')
   await closePanel(win)
 
   await expect(options()).toHaveCount(1)

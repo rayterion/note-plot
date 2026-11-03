@@ -19,16 +19,18 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
     onClose: vi.fn(),
     onCopy: vi.fn(),
     onResolve: vi.fn(),
-    onToggleMaximize: vi.fn()
+    onToggleMaximize: vi.fn(),
+    onRename: vi.fn()
   }
   render(
     <SidePanel
       panel={{
         noteId: 'N1',
-        text: 'Título\num dois três',
+        text: 'um dois três quatro',
         baseHash: 'h',
         status: 'saved',
         revision: 1,
+        focusTitle: false,
         ...panel
       }}
       title="Título"
@@ -44,10 +46,45 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
 }
 
 describe('SidePanel', () => {
-  it('shows the title, icon and the live word count', () => {
+  it('shows the title (from the metadata) in an editable field, and the live word count', () => {
     setup()
-    expect(screen.getByRole('heading').textContent).toBe('Título')
+    expect((screen.getByRole('textbox', { name: 'Título' }) as HTMLInputElement).value).toBe(
+      'Título'
+    )
     expect(screen.getByTestId('panel-words').textContent).toBe('4 palavras')
+  })
+
+  it('renames on Enter and on blur, trimmed; Escape restores', async () => {
+    const h = setup()
+    const input = screen.getByRole('textbox', { name: 'Título' })
+
+    await h.user.clear(input)
+    await h.user.type(input, '  Novo nome {Enter}')
+    expect(h.onRename).toHaveBeenLastCalledWith('Novo nome')
+
+    await h.user.type(input, 'xyz{Escape}')
+    expect((input as HTMLInputElement).value).toBe('Título')
+  })
+
+  it('a new note starts with the cursor in the title, and tells the editor not to take focus', () => {
+    const seen: boolean[] = []
+    const Spy: EditorComponent = (p) => {
+      seen.push(p.autoFocus)
+      return <FakeEditor {...p} />
+    }
+    setup({ focusTitle: true }, { Editor: Spy })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Título' }))
+    expect(seen.at(-1)).toBe(false)
+  })
+
+  it('an existing note lets the editor take focus', () => {
+    const seen: boolean[] = []
+    const Spy: EditorComponent = (p) => {
+      seen.push(p.autoFocus)
+      return <FakeEditor {...p} />
+    }
+    setup({}, { Editor: Spy })
+    expect(seen.at(-1)).toBe(true)
   })
 
   it.each([
@@ -64,7 +101,7 @@ describe('SidePanel', () => {
   it('forwards typing to onChange', async () => {
     const { user, onChange } = setup()
     await user.type(screen.getByLabelText('editor'), '!')
-    expect(onChange).toHaveBeenCalledWith('Título\num dois três!')
+    expect(onChange).toHaveBeenCalledWith('um dois três quatro!')
   })
 
   it('header buttons: copy, maximize, close', async () => {

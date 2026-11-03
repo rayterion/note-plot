@@ -117,6 +117,21 @@ describe('sync', () => {
     expect(embedder.prepared).toBe(1)
   })
 
+  it('embeds the title together with the content', async () => {
+    await make().sync([{ ...notes[0]!, title: 'Iluminação', text: 'trocar lâmpada' }])
+    expect(embedder.passages).toEqual([['Iluminação\ntrocar lâmpada']])
+  })
+
+  it('re-embeds a note whose title changed even if the text did not', async () => {
+    const index = make()
+    await index.sync(notes)
+    embedder.passages = []
+
+    await index.sync([{ ...notes[0]!, title: 'Outro título' }, notes[1]!, notes[2]!])
+
+    expect(embedder.passages.flat()).toHaveLength(1)
+  })
+
   it('only embeds notes whose text changed', async () => {
     const index = make()
     await index.sync(notes)
@@ -125,7 +140,7 @@ describe('sync', () => {
     const edited = { ...notes[1]!, text: 'Relatório anual', hash: contentHash('Relatório anual') }
     await index.sync([notes[0]!, edited, notes[2]!])
 
-    expect(embedder.passages).toEqual([['Relatório anual']])
+    expect(embedder.passages).toEqual([[`${edited.title}\nRelatório anual`]])
   })
 
   it('reuses vectors saved by a previous session for the same model', async () => {
@@ -205,4 +220,18 @@ describe('search', () => {
   it('returns nothing before any note is indexed', async () => {
     await expect(make().search('lampada')).resolves.toEqual([])
   })
+})
+
+it('a note with only a title is embedded as just the title (no stray line break)', async () => {
+  const embedder = new FakeEmbedder()
+  const index = createSemanticIndex({
+    embedder,
+    store: new MemoryStore(),
+    onStatus: () => {},
+    minScore: 0,
+    margin: 1,
+    limit: 5
+  })
+  await index.sync([{ ...note('N1', ''), title: 'Comprar pão' }])
+  expect(embedder.passages).toEqual([['Comprar pão']])
 })

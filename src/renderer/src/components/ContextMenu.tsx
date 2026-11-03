@@ -9,7 +9,7 @@ interface NoteContextMenuProps {
   icon: NoteIcon | null
   onOpen: () => void
   onCopy: () => void
-  onCopyBody: () => void
+  onCopyWithTitle: () => void
   onColor: (color: NoteColor | null) => void
   onIcon: (icon: NoteIcon | null) => void
   onClose: () => void
@@ -22,7 +22,7 @@ export function NoteContextMenu({
   icon,
   onOpen,
   onCopy,
-  onCopyBody,
+  onCopyWithTitle,
   onColor,
   onIcon,
   onClose
@@ -55,8 +55,8 @@ export function NoteContextMenu({
       <button type="button" role="menuitem" onClick={act(onCopy)}>
         Copiar
       </button>
-      <button type="button" role="menuitem" onClick={act(onCopyBody)}>
-        Copiar sem título
+      <button type="button" role="menuitem" onClick={act(onCopyWithTitle)}>
+        Copiar com título
       </button>
       <div className="context-section">Cor</div>
       <div className="context-swatches">

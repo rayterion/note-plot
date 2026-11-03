@@ -36,8 +36,8 @@ export type SaveNoteResult =
   | { ok: false; reason: 'conflict'; disk: NoteText | null }
 
 export interface CopyOptions {
-  /** Copia só o corpo, sem a primeira linha. */
-  withoutTitle?: boolean
+  /** Põe o título (do metadado) antes do conteúdo. Por padrão copia só o conteúdo. */
+  withTitle?: boolean
   /** Texto do editor com edição ainda não salva; sem ele, copia o que está no disco. */
   text?: string
 }
@@ -57,6 +57,7 @@ export interface IpcHandlers {
   saveNote: (id: Id, text: string, baseHash: string | null) => Promise<SaveNoteResult>
   copyNote: (id: Id, options?: CopyOptions) => Promise<{ words: number }>
   setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
+  setNoteTitle: (id: Id, title: string) => Promise<NoteSummary>
   moveNote: (id: Id, position: Point) => Promise<NoteSummary>
   setNoteCategory: (id: Id, categoryId: Id | null) => Promise<NoteSummary>
   createBlock: (input: CreateBlockInput) => Promise<Block>
@@ -81,6 +82,7 @@ export const IPC_CHANNELS = [
   'saveNote',
   'copyNote',
   'setNoteStyle',
+  'setNoteTitle',
   'moveNote',
   'setNoteCategory',
   'createBlock',

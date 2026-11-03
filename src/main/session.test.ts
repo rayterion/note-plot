@@ -217,7 +217,11 @@ describe('createSession (watching)', () => {
 
     await vi.waitFor(() => expect(notify).toHaveBeenCalledOnce())
     expect(notify.mock.calls[0]![0].notes).toEqual([
-      expect.objectContaining({ fileName: 'externa.txt', title: 'Vinda de fora' })
+      expect.objectContaining({
+        fileName: 'externa.txt',
+        title: 'externa',
+        preview: 'Vinda de fora'
+      })
     ])
   })
 
@@ -243,7 +247,7 @@ describe('createSession (watching)', () => {
     await vi.waitFor(() => expect(notify).toHaveBeenCalled())
     const ids = (await session.openFolder('/notas')).ok
     expect(ids).toBe(true)
-    expect(note.title).toBe('y')
+    expect(note.words).toBe(1)
   })
 
   it('keeps running if a reload fails', async () => {
@@ -508,7 +512,11 @@ describe('createSession (large files: summaries, read, save, copy, style)', () =
   it('the window never receives full texts', async () => {
     const session = createSession(deps())
     await session.openFolder('/notas')
-    const created = await session.createNote({ position: { x: 0, y: 0 }, text: bigText })
+    const created = await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Prompt de revisão',
+      text: bigText
+    })
 
     const reopened = await session.openFolder('/notas')
 
@@ -535,7 +543,7 @@ describe('createSession (large files: summaries, read, save, copy, style)', () =
 
     const result = await session.saveNote(note.id, 'V2', note.hash)
 
-    expect(result).toMatchObject({ ok: true, note: { title: 'V2' } })
+    expect(result).toMatchObject({ ok: true, note: { preview: 'V2' } })
     expect(result.ok && result.note).not.toHaveProperty('text')
   })
 
@@ -560,17 +568,45 @@ describe('createSession (large files: summaries, read, save, copy, style)', () =
     expect(clipboard).toEqual([bigText])
   })
 
-  it('copies without the title line when asked', async () => {
+  it('copies only the content by default (the title is not part of the file)', async () => {
     const session = createSession(deps())
     await session.openFolder('/notas')
     const note = await session.createNote({
       position: { x: 0, y: 0 },
-      text: 'Título\ncorpo do prompt'
+      title: 'Título',
+      text: 'corpo do prompt'
     })
 
-    await session.copyNote(note.id, { withoutTitle: true })
+    await session.copyNote(note.id)
 
     expect(clipboard).toEqual(['corpo do prompt'])
+  })
+
+  it('copies with the title when asked', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Título',
+      text: 'corpo do prompt'
+    })
+
+    await session.copyNote(note.id, { withTitle: true })
+
+    expect(clipboard).toEqual(['Título\n\ncorpo do prompt'])
+  })
+
+  it('renames a note (title in the metadata) and returns the summary', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Velho',
+      text: 'corpo'
+    })
+
+    await expect(session.setNoteTitle(note.id, 'Novo')).resolves.toMatchObject({ title: 'Novo' })
+    expect(repo.files.get(`${note.id}-novo.txt`)).toBe('corpo')
   })
 
   it('copies the text given by the editor (unsaved edits) instead of the disk', async () => {
@@ -657,7 +693,8 @@ describe('createSession (real folder)', () => {
     const result = await session.openFolder(notesDir)
     if (!result.ok) throw new Error('não abriu')
     const [note] = result.snapshot.notes
-    expect(note).toMatchObject({ title: 'Do Windows', preview: 'linha\n' })
+    // .txt criado por fora: título vem do nome do arquivo; o conteúdo fica intacto.
+    expect(note).toMatchObject({ title: 'windows', preview: 'Do Windows\nlinha\n' })
     const { text, hash } = await session.readNote(note!.id)
     expect(text).toBe('Do Windows\nlinha\n')
 
@@ -671,7 +708,11 @@ describe('createSession (real folder)', () => {
     const first = createSession(deps)
     await first.openFolder(notesDir)
     const block = await first.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
-    const note = await first.createNote({ categoryId: block.id, text: 'Trocar lâmpada' })
+    const note = await first.createNote({
+      categoryId: block.id,
+      title: 'Trocar lâmpada',
+      text: 'da cozinha'
+    })
 
     const files = await readdir(notesDir)
     expect(files).toContain(`${note.id}-trocar-lampada.txt`)

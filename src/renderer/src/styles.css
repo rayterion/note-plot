@@ -592,11 +592,24 @@ body.resizing {
 .panel-title {
   flex: 1;
   min-width: 0;
-  margin: 0;
+  padding: 3px 6px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  font: inherit;
   font-size: 14px;
-  overflow: hidden;
+  font-weight: 600;
+  background: transparent;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+.panel-title:hover {
+  border-color: var(--line);
+}
+
+.panel-title:focus {
+  border-color: var(--accent);
+  background: #fff;
+  outline: none;
 }
 
 .panel-words,
@@ -669,6 +682,24 @@ body.resizing {
 
 .text-editor-host .cm-content {
   padding: 12px 4px;
+}
+
+/* Números de linha, no estilo do VS Code. */
+.text-editor-host .cm-gutters {
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  color: #a09a8c;
+  font-family: ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+  font-size: 12px;
+}
+
+.text-editor-host .cm-lineNumbers .cm-gutterElement {
+  padding: 0 10px 0 12px;
+}
+
+.text-editor-host .cm-activeLineGutter {
+  background: #ece6d6;
+  color: var(--ink);
 }
 
 .text-editor-bar {

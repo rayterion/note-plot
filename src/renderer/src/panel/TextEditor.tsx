@@ -2,9 +2,16 @@
 // É a única parte do app que conhece o CodeMirror; o resto usa EditorProps.
 
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands'
-import { highlightSelectionMatches, search, searchKeymap } from '@codemirror/search'
+import { search, searchKeymap } from '@codemirror/search'
 import { Compartment, EditorState } from '@codemirror/state'
-import { EditorView, drawSelection, keymap, placeholder } from '@codemirror/view'
+import {
+  EditorView,
+  drawSelection,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+  placeholder
+} from '@codemirror/view'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { EditorProps } from './SidePanel'
 
@@ -23,16 +30,22 @@ function loadPrefs(): Prefs {
   }
 }
 
-export function TextEditor({ value, revision, onChange, onSave }: EditorProps): React.JSX.Element {
+export function TextEditor({
+  value,
+  revision,
+  onChange,
+  onSave,
+  autoFocus
+}: EditorProps): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
   const wrapping = useRef(new Compartment())
   const [prefs, setPrefs] = useState(loadPrefs)
 
   // Últimas versões das props, lidas pelos handlers do CodeMirror (criado uma vez só).
-  const latest = useRef({ value, onChange, onSave })
+  const latest = useRef({ value, onChange, onSave, autoFocus })
   useLayoutEffect(() => {
-    latest.current = { value, onChange, onSave }
+    latest.current = { value, onChange, onSave, autoFocus }
   })
 
   useEffect(() => {
@@ -43,9 +56,12 @@ export function TextEditor({ value, revision, onChange, onSave }: EditorProps): 
         extensions: [
           history(),
           drawSelection(),
+          // Números de linha, como no VS Code. Sem destacar outras ocorrências do trecho
+          // selecionado: em textos repetitivos isso parecia uma seleção múltipla.
+          lineNumbers(),
+          highlightActiveLineGutter(),
           search({ top: true }),
-          highlightSelectionMatches(),
-          placeholder('Primeira linha = título. Escreva aqui…'),
+          placeholder('Escreva aqui… (o título fica no campo acima)'),
           wrapping.current.of(loadPrefs().wrap ? EditorView.lineWrapping : []),
           keymap.of([
             {
@@ -68,7 +84,8 @@ export function TextEditor({ value, revision, onChange, onSave }: EditorProps): 
       })
     })
     view.current = editor
-    editor.focus()
+    // Numa nota nova o foco é do título; não tomar dele.
+    if (latest.current.autoFocus) editor.focus()
     return () => {
       editor.destroy()
       view.current = null

@@ -1,6 +1,7 @@
 // Painel lateral: cabeçalho, barra de conflito e o editor de texto puro.
 
 import { Copy, Maximize2, Minimize2, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
@@ -11,6 +12,8 @@ export interface EditorProps {
   revision: number
   onChange: (text: string) => void
   onSave: () => void
+  /** Falso numa nota nova: o cursor fica no campo de título. */
+  autoFocus: boolean
 }
 
 export type EditorComponent = (props: EditorProps) => React.JSX.Element
@@ -28,6 +31,61 @@ export interface SidePanelProps {
   onCopy: () => void
   onResolve: (choice: ConflictChoice) => void
   onToggleMaximize: () => void
+  /** Título fica no metadado (não no .txt). */
+  onRename: (title: string) => void
+}
+
+function TitleField({
+  title,
+  autoFocus,
+  onRename
+}: {
+  title: string
+  autoFocus: boolean
+  onRename: (title: string) => void
+}): React.JSX.Element {
+  const [draft, setDraft] = useState(title)
+  const [lastTitle, setLastTitle] = useState(title)
+  if (title !== lastTitle) {
+    // Renomeada por fora (outra máquina): mostra o título novo.
+    setLastTitle(title)
+    setDraft(title)
+  }
+  const input = useRef<HTMLInputElement>(null)
+  const cancelled = useRef(false)
+
+  useEffect(() => {
+    if (autoFocus) input.current?.focus()
+  }, [autoFocus])
+
+  return (
+    <input
+      ref={input}
+      className="panel-title"
+      aria-label="Título"
+      placeholder="Sem título"
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (cancelled.current) {
+          cancelled.current = false
+          setDraft(title)
+          return
+        }
+        if (draft.trim() !== title) onRename(draft.trim())
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault()
+          e.currentTarget.blur()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          cancelled.current = true
+          e.currentTarget.blur()
+        }
+      }}
+    />
+  )
 }
 
 const STATUS_LABEL: Record<PanelStatus, string> = {
@@ -53,7 +111,8 @@ export function SidePanel({
   onClose,
   onCopy,
   onResolve,
-  onToggleMaximize
+  onToggleMaximize,
+  onRename
 }: SidePanelProps): React.JSX.Element {
   return (
     <aside
@@ -63,9 +122,7 @@ export function SidePanel({
     >
       <header className="panel-header">
         {icon && <NoteIconView icon={icon} size={16} />}
-        <h2 className="panel-title" title={title}>
-          {title || 'Sem título'}
-        </h2>
+        <TitleField title={title} autoFocus={panel.focusTitle} onRename={onRename} />
         <span className="panel-words" data-testid="panel-words">
           {wordsLabel(countWords(panel.text))}
         </span>
@@ -127,6 +184,7 @@ export function SidePanel({
             revision={panel.revision}
             onChange={onChange}
             onSave={onSave}
+            autoFocus={!panel.focusTitle}
           />
         )}
       </div>

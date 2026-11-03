@@ -10,6 +10,7 @@ export function normalizeText(raw: string): string {
   return raw.replace(/^﻿/, '').replace(/\r\n?/g, '\n')
 }
 
+/** Primeira linha não vazia. Só para migrar notas antigas, em que o título ficava no texto. */
 export function titleFromText(text: string): string {
   const line = normalizeText(text)
     .split('\n')
@@ -37,8 +38,19 @@ export function slugify(title: string): string {
   return slug || SLUG_FALLBACK
 }
 
-export function appFileName(id: Id, text: string): string {
-  return `${id}-${slugify(titleFromText(text))}.txt`
+export function appFileName(id: Id, title: string): string {
+  return `${id}-${slugify(title)}.txt`
+}
+
+const APP_PREFIX = /^[0-9A-HJKMNP-TV-Z]{26}-/
+
+/** Título para um .txt que chegou sem metadado: o nome do arquivo, legível. */
+export function titleFromFileName(fileName: string): string {
+  return fileName
+    .replace(/\.txt$/i, '')
+    .replace(APP_PREFIX, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
 }
 
 /** Indica se o arquivo segue o padrão `<id>-<slug>.txt` do app (e pode ser renomeado por ele). */

@@ -149,14 +149,14 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         attempt(async () => {
           const note = await api.createNote({ position })
           putNote(note)
-          await get().openNote(note.id)
+          await get().openNote(note.id, { focusTitle: true })
         }),
 
       addNoteToBlock: (blockId) =>
         attempt(async () => {
           const note = await api.createNote({ categoryId: blockId })
           putNote(note)
-          await get().openNote(note.id)
+          await get().openNote(note.id, { focusTitle: true })
         }),
 
       moveNote(id, position) {

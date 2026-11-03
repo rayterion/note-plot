@@ -5,6 +5,7 @@ import {
   isAppFileName,
   normalizeText,
   slugify,
+  titleFromFileName,
   titleFromText
 } from './text'
 
@@ -76,8 +77,8 @@ describe('slugify', () => {
 describe('appFileName / isAppFileName', () => {
   const id = '01JX3K7Q8Z4M2N5P6R7S8T9V0W'
 
-  it('builds <id>-<slug>.txt from the text title', () => {
-    expect(appFileName(id, 'Lista de compras\nleite')).toBe(`${id}-lista-de-compras.txt`)
+  it('builds <id>-<slug>.txt from the title', () => {
+    expect(appFileName(id, 'Lista de compras')).toBe(`${id}-lista-de-compras.txt`)
   })
 
   it('uses the fallback slug for empty text', () => {
@@ -105,5 +106,21 @@ describe('bodyFromText', () => {
 
   it('normalizes line endings', () => {
     expect(bodyFromText('T\r\na\r\nb')).toBe('a\nb')
+  })
+})
+
+describe('titleFromFileName', () => {
+  it('turns an external file name into a readable title', () => {
+    expect(titleFromFileName('compras-do_mes.txt')).toBe('compras do mes')
+  })
+
+  it('drops the app id prefix of app-named files', () => {
+    expect(titleFromFileName('01JX3K7Q8Z4M2N5P6R7S8T9V0W-lista-de-compras.txt')).toBe(
+      'lista de compras'
+    )
+  })
+
+  it('keeps accents and case of external names', () => {
+    expect(titleFromFileName('Reunião Março.TXT')).toBe('Reunião Março')
   })
 })

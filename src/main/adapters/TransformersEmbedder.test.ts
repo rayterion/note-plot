@@ -84,7 +84,8 @@ describe.skipIf(!hasModel)('semantic index with the real model', () => {
     tags: [],
     createdAt: '',
     updatedAt: '',
-    text,
+    // Título no metadado, conteúdo sem ele (como as notas de verdade).
+    text: text.split('\n').slice(1).join('\n'),
     title: text.split('\n')[0]!,
     hash: contentHash(text),
     words: text.split(/\s+/).filter(Boolean).length,

@@ -5,7 +5,7 @@ import {
   closePanel,
   fillPanel,
   openNoteInPanel,
-  panelEditor,
+  setPanelTitle,
   launch,
   pickFolder,
   readNoteMetas,
@@ -33,10 +33,11 @@ test('Ctrl+N cria uma nota já em edição; digitar e sair grava o .txt', async 
   await win.locator('.react-flow__pane').click()
 
   await win.keyboard.press('Control+n')
-  // A nota nova abre no painel, com o cursor no editor.
-  await expect(panelEditor(win)).toBeFocused()
+  // A nota nova abre no painel, com o cursor no título.
+  await expect(win.getByRole('textbox', { name: 'Título' })).toBeFocused()
   // fill() é atômico: digitação tecla a tecla pode receber teclas do teclado real da máquina.
-  await fillPanel(win, 'Criada pelo atalho\nsegunda linha')
+  await setPanelTitle(win, 'Criada pelo atalho')
+  await fillPanel(win, 'segunda linha')
   await closePanel(win)
 
   await expect(win.getByText('Criada pelo atalho')).toBeVisible()

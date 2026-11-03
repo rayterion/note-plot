@@ -110,7 +110,7 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 5. **Arquivos órfãos:** .txt sem metadados vira nota nova "sem categoria" numa área de entrada; metadado sem .txt é ignorado e mantido (não apagado) até limpeza manual.
 
-6. **Título = primeira linha não vazia do .txt.** O metadado guarda o nome do arquivo (`fileName`); quando o título muda, o app renomeia o .txt para o novo slug (grava o novo, atualiza o metadado, remove o antigo). Um .txt criado por fora mantém o nome original. A nota continua autoexplicativa fora do app.
+6. **(Substituída pela decisão 37: o título agora fica no metadado.)** ~~Título = primeira linha não vazia do .txt.~~ O metadado guarda o nome do arquivo (`fileName`); quando o título muda, o app renomeia o .txt para o novo slug (grava o novo, atualiza o metadado, remove o antigo). Um .txt criado por fora mantém o nome original. A nota continua autoexplicativa fora do app.
 
 ## Decisões da Fase 2
 
@@ -284,10 +284,10 @@ Feito para prompts que se copiam várias vezes por dia.
 ## Decisões fechadas das Fases 6 e 7
 
 23. **Espaços separados:** notas de estudo não aparecem na aba Notas, e vice-versa. A busca fica no espaço atual, com opção de incluir os dois.
-24. **Card:** a frente é o título (primeira linha) e o verso é o resto do arquivo. O separador `---` dentro do .txt fica como ideia futura.
+24. **Card:** a frente é o título (do metadado, decisão 37) e o verso é o conteúdo inteiro do .txt. O separador `---` dentro do .txt fica como ideia futura.
 25. **Sem limite diário:** a fila mostra tudo o que venceu e todas as notas novas. Limites são opcionais e vêm desligados.
 26. **Ao abrir com atraso:** com cards atrasados, abre direto na aba Estudos com o resumo, sem começar a sessão sozinha. Sem atraso, abre em Notas.
-27. **Copiar:** copia o arquivo inteiro. "Copiar sem título" fica no menu de contexto.
+27. **Copiar:** copia o conteúdo do .txt (que não tem mais o título, decisão 37). "Copiar com título" fica no menu de contexto.
 28. **FSRS** (via ts-fsrs) e **CodeMirror 6**, cada um atrás de uma interface própria.
 29. **Ícones:** conjunto fixo (lucide), sem emoji livre.
 30. **Fios entre espaços:** não na v1.
@@ -311,3 +311,15 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - reler sem mudanças: ~0,27 s, sem ler nenhum .txt (antes eram ~0,4 s lendo tudo);
     - buscar: ~65 ms (antes 442 ms);
     - cada nota grande chega à janela como um resumo de ~0,5 KB, em vez de ~32 KB.
+
+## Ajustes depois da Fase 6
+
+37. **O título fica no metadado, nunca no conteúdo.**
+    - O .txt guarda só o conteúdo. O título é editado num campo próprio no cabeçalho do painel, e numa nota nova o cursor começa nele.
+    - O nome do arquivo segue o título (`<id>-<slug do título>.txt`). Renomear muda o metadado e o nome do arquivo, nunca o texto.
+    - **Notas antigas** (metadado sem título): ao abrir a pasta, a primeira linha vira o título no metadado. **O .txt não é alterado:** a primeira linha continua no conteúdo até o usuário apagá-la.
+    - **.txt criado por fora:** o título vem do nome do arquivo (`compras-do_mes.txt` vira "compras do mes").
+    - A busca indexa título e conteúdo e reindexa quando só o título muda. A busca por significado usa título e conteúdo, e o cache é invalidado se o título mudar. A prévia e o trecho da busca vêm do começo do conteúdo.
+38. **Copiar:** por padrão, só o conteúdo, sem título (o caso dos prompts). O menu de contexto tem "Copiar com título", que põe título + linha em branco + conteúdo.
+39. **Editor com números de linha**, como no VS Code, com a linha atual destacada na margem.
+40. **Sem destaque das ocorrências iguais à seleção.** O editor deixou de marcar automaticamente os outros trechos iguais ao selecionado; em textos repetitivos isso parecia uma seleção múltipla. Para achar ocorrências, use o Ctrl+F.

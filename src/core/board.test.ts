@@ -54,9 +54,9 @@ describe('load', () => {
     await expect(createBoard(deps).load()).resolves.toEqual({ notes: [], blocks: [], links: [] })
   })
 
-  it('joins each .txt with its metadata and derives the title', async () => {
-    files.files.set('N1-compras.txt', 'Compras\r\nleite\r\n')
-    await meta.notes.write(existingMeta())
+  it('joins each .txt with its metadata; the title comes from the metadata, not the text', async () => {
+    files.files.set('N1-compras.txt', 'leite\r\npão\r\n')
+    await meta.notes.write(existingMeta({ title: 'Compras' }))
 
     const { notes } = await createBoard(deps).load()
 
@@ -64,19 +64,35 @@ describe('load', () => {
     expect(notes[0]).toMatchObject({
       id: 'N1',
       title: 'Compras',
-      text: 'Compras\nleite\n',
+      text: 'leite\npão\n',
       position: { x: 10, y: 20 }
     })
   })
 
-  it('adopts a .txt without metadata as an uncategorized note, keeping its name', async () => {
-    files.files.set('compras.txt', 'Compras')
+  it('migrates old metadata without title: the first line becomes the title, the .txt is untouched', async () => {
+    files.files.set('N1-compras.txt', 'Compras\nleite')
+    await meta.notes.write(existingMeta())
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes[0]).toMatchObject({ title: 'Compras', text: 'Compras\nleite' })
+    expect(meta.notes.items.get('N1')?.title).toBe('Compras')
+    expect(files.files.get('N1-compras.txt')).toBe('Compras\nleite')
+  })
+
+  it('adopts a .txt without metadata as an uncategorized note, titled after the file name', async () => {
+    files.files.set('compras-do_mes.txt', 'leite e pão')
 
     const { notes } = await createBoard(deps).load()
 
     expect(notes).toHaveLength(1)
-    expect(notes[0]).toMatchObject({ fileName: 'compras.txt', categoryId: null, title: 'Compras' })
-    expect(files.files.has('compras.txt')).toBe(true)
+    expect(notes[0]).toMatchObject({
+      fileName: 'compras-do_mes.txt',
+      categoryId: null,
+      title: 'compras do mes',
+      text: 'leite e pão'
+    })
+    expect(files.files.get('compras-do_mes.txt')).toBe('leite e pão')
     expect(await meta.notes.list()).toHaveLength(1)
   })
 
@@ -113,18 +129,27 @@ describe('createNote', () => {
     const board = createBoard(deps)
     await board.load()
 
-    const note = await board.createNote({ position: { x: 5, y: 6 }, text: 'Ideia boa' })
+    const note = await board.createNote({
+      position: { x: 5, y: 6 },
+      title: 'Ideia boa',
+      text: 'detalhes'
+    })
 
     expect(note).toMatchObject({
       id: 'ID001',
       fileName: 'ID001-ideia-boa.txt',
       title: 'Ideia boa',
+      text: 'detalhes',
       position: { x: 5, y: 6 },
       categoryId: null,
       createdAt: '2026-11-03T10:00:00.000Z'
     })
-    expect(files.files.get('ID001-ideia-boa.txt')).toBe('Ideia boa')
-    expect(meta.notes.items.get('ID001')?.fileName).toBe('ID001-ideia-boa.txt')
+    // O .txt guarda só o conteúdo; o título fica no metadado.
+    expect(files.files.get('ID001-ideia-boa.txt')).toBe('detalhes')
+    expect(meta.notes.items.get('ID001')).toMatchObject({
+      fileName: 'ID001-ideia-boa.txt',
+      title: 'Ideia boa'
+    })
   })
 
   it('creates an empty note with the fallback name', async () => {
@@ -170,17 +195,15 @@ describe('updateNoteText', () => {
     expect(files.files.get(note.fileName)).toBe('Título\nlinha 2')
   })
 
-  it('renames an app-named file when the title changes', async () => {
+  it('editing the text never renames the file (the title lives in the metadata)', async () => {
     const board = createBoard(deps)
     await board.load()
-    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Velho' })
+    const note = await board.createNote({ position: { x: 0, y: 0 }, title: 'Velho', text: 'a' })
 
-    const updated = await board.updateNoteText(note.id, 'Novo título')
+    const updated = await board.updateNoteText(note.id, 'Novo conteúdo totalmente diferente')
 
-    expect(updated.fileName).toBe('ID001-novo-titulo.txt')
-    expect(files.files.has('ID001-velho.txt')).toBe(false)
-    expect(files.files.get('ID001-novo-titulo.txt')).toBe('Novo título')
-    expect(meta.notes.items.get(note.id)?.fileName).toBe('ID001-novo-titulo.txt')
+    expect(updated.fileName).toBe('ID001-velho.txt')
+    expect(updated.title).toBe('Velho')
   })
 
   it('keeps the name of a file created outside the app', async () => {
@@ -616,23 +639,35 @@ describe('summaries (what the window receives)', () => {
   it('carry no full text: only title, a short preview and the size', async () => {
     const board = createBoard(deps)
     await board.load()
-    const long = 'Prompt grande\n' + 'palavra '.repeat(6000)
+    const long = 'palavra '.repeat(6000)
 
-    const note = await board.createNote({ position: { x: 0, y: 0 }, text: long })
+    const note = await board.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Prompt grande',
+      text: long
+    })
     const summary = summarizeNote(note)
 
     expect(summary).not.toHaveProperty('text')
-    expect(summary).toMatchObject({ title: 'Prompt grande', words: 6002, long: true })
+    expect(summary).toMatchObject({ title: 'Prompt grande', words: 6000, long: true })
     expect(summary.preview.length).toBeLessThanOrEqual(PREVIEW_CHARS)
   })
 
-  it('short notes keep their whole body as preview', async () => {
+  it('short notes keep their whole content as preview', async () => {
     const board = createBoard(deps)
     await board.load()
 
-    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Lembrete\ncomprar pão' })
+    const note = await board.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Lembrete',
+      text: 'comprar pão'
+    })
 
-    expect(summarizeNote(note)).toMatchObject({ preview: 'comprar pão', long: false })
+    expect(summarizeNote(note)).toMatchObject({
+      title: 'Lembrete',
+      preview: 'comprar pão',
+      long: false
+    })
   })
 
   it('summarizeSnapshot keeps blocks and links', async () => {
@@ -701,7 +736,6 @@ describe('saveNoteText', () => {
 
     const result = await board.saveNoteText(note.id, 'Editado aqui', null)
 
-    // O título mudou, então o arquivo foi renomeado (decisão 6).
     expect(result.ok).toBe(true)
     expect(files.files.get(result.ok ? result.note.fileName : '')).toBe('Editado aqui')
   })
@@ -766,5 +800,57 @@ describe('setNoteStyle', () => {
     const { notes } = await createBoard(deps).load()
 
     expect(notes[0]).toMatchObject({ color: null, icon: null })
+  })
+})
+
+describe('setNoteTitle', () => {
+  it('changes the title in the metadata and renames an app-named file, keeping the content', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Velho',
+      text: 'conteúdo'
+    })
+
+    const renamed = await board.setNoteTitle(note.id, '  Novo título  ')
+
+    expect(renamed).toMatchObject({ title: 'Novo título', fileName: 'ID001-novo-titulo.txt' })
+    expect(files.files.has('ID001-velho.txt')).toBe(false)
+    expect(files.files.get('ID001-novo-titulo.txt')).toBe('conteúdo')
+    expect(meta.notes.items.get(note.id)).toMatchObject({
+      title: 'Novo título',
+      fileName: 'ID001-novo-titulo.txt'
+    })
+  })
+
+  it('keeps the name of a file created outside the app', async () => {
+    files.files.set('compras.txt', 'leite')
+    const board = createBoard(deps)
+    const { notes } = await board.load()
+
+    const renamed = await board.setNoteTitle(notes[0]!.id, 'Mercado')
+
+    expect(renamed).toMatchObject({ title: 'Mercado', fileName: 'compras.txt' })
+    expect(files.files.get('compras.txt')).toBe('leite')
+  })
+
+  it('an empty title is allowed (file falls back to "nota")', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, title: 'Algo' })
+
+    const renamed = await board.setNoteTitle(note.id, '   ')
+
+    expect(renamed).toMatchObject({ title: '', fileName: 'ID001-nota.txt' })
+  })
+
+  it('renaming a note whose file vanished does not invent content', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, title: 'A', text: 'x' })
+    files.files.delete(note.fileName)
+
+    await expect(board.setNoteTitle(note.id, 'B')).rejects.toThrow(/arquivo/i)
   })
 })

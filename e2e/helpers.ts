@@ -81,13 +81,16 @@ export async function seedFolder(
   await mkdir(join(meta, 'blocks'), { recursive: true })
   const stamp = '2026-11-03T00:00:00.000Z'
   for (const n of notes) {
+    // Formato atual: a primeira linha de `text` vira o título (metadado); o resto, o conteúdo do .txt.
+    const [title = '', ...rest] = n.text.split('\n')
     const fileName = `${n.id}-seed.txt`
-    await writeFile(join(folder, fileName), n.text)
+    await writeFile(join(folder, fileName), rest.join('\n'))
     await writeFile(
       join(meta, 'notes', `${n.id}.json`),
       JSON.stringify({
         id: n.id,
         fileName,
+        title,
         position: n.position,
         categoryId: n.categoryId,
         tags: [],
@@ -131,4 +134,11 @@ export async function closePanel(win: Page): Promise<void> {
 export async function openNoteInPanel(win: Page, noteId: string): Promise<void> {
   await win.locator(`[data-note-id="${noteId}"]`).getByTestId('note-card').dblclick()
   await panelEditor(win).waitFor()
+}
+
+/** Muda o título no campo do painel (o título fica no metadado). */
+export async function setPanelTitle(win: Page, title: string): Promise<void> {
+  const field = win.getByTestId('side-panel').getByRole('textbox', { name: 'Título' })
+  await field.fill(title)
+  await field.press('Enter')
 }

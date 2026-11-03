@@ -1,7 +1,6 @@
 // Trecho do corpo da nota em volta do primeiro termo encontrado, com os destaques.
 
 import { findTerm, foldText, type Range } from './fold'
-import { bodyFromText } from './text'
 
 export interface Snippet {
   text: string
@@ -25,7 +24,8 @@ export function highlightRanges(text: string, terms: string[]): Range[] {
 }
 
 export function makeSnippet(noteText: string, terms: string[], max = 120): Snippet {
-  const body = bodyFromText(noteText).replace(/\s+/g, ' ').trim()
+  // O título fica no metadado: o trecho sai do conteúdo inteiro, desde a primeira linha.
+  const body = noteText.replace(/\s+/g, ' ').trim()
   const ranges = highlightRanges(body.slice(0, SNIPPET_SCAN_CHARS), terms)
   const first = ranges[0]
   if (!first) {

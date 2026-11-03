@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   closePanel,
   fillPanel,
+  setPanelTitle,
   launch,
   pickFolder,
   readNoteMetas,
@@ -29,20 +30,21 @@ async function open(): Promise<Page> {
   return launched.win
 }
 
-async function editNote(win: Page, index: number, text: string): Promise<void> {
+async function editNote(win: Page, index: number, title: string, text: string): Promise<void> {
   await win.getByTestId('note-card').nth(index).dblclick()
+  await setPanelTitle(win, title)
   await fillPanel(win, text)
   await closePanel(win)
 }
 
-test('um .txt criado por fora (CRLF) aparece como cartão com título', async () => {
+test('um .txt criado por fora (CRLF) aparece como cartão, com o nome do arquivo como título', async () => {
   await writeFile(join(notes, 'do-windows.txt'), 'Vindo do Windows\r\nsegunda linha\r\n')
 
   const win = await open()
 
   await expect(win.getByTestId('note-card')).toHaveCount(1)
-  await expect(win.getByText('Vindo do Windows')).toBeVisible()
-  await expect(win.getByText('segunda linha')).toBeVisible()
+  await expect(win.locator('.note-title')).toHaveText('do windows')
+  await expect(win.getByTestId('note-body')).toContainText('Vindo do Windows')
 })
 
 test('criar e editar uma nota grava o .txt com LF e o metadado à parte', async () => {
@@ -50,16 +52,17 @@ test('criar e editar uma nota grava o .txt com LF e o metadado à parte', async 
 
   await win.getByRole('button', { name: 'Nova nota' }).click()
   await expect(win.getByTestId('note-card')).toHaveCount(1)
-  await editNote(win, 0, 'Lista de compras\nleite')
+  await editNote(win, 0, 'Lista de compras', 'leite')
 
   await expect(win.getByText('Lista de compras')).toBeVisible()
   await expect
     .poll(() => txtFiles(notes))
     .toEqual([expect.stringMatching(/-lista-de-compras\.txt$/)])
   const [file] = await txtFiles(notes)
-  expect(await readFile(join(notes, file!), 'utf8')).toBe('Lista de compras\nleite')
+  // O .txt guarda só o conteúdo; o título fica no metadado.
+  expect(await readFile(join(notes, file!), 'utf8')).toBe('leite')
   const [meta] = await readNoteMetas(notes)
-  expect(meta).toMatchObject({ fileName: file, categoryId: null })
+  expect(meta).toMatchObject({ fileName: file, title: 'Lista de compras', categoryId: null })
 })
 
 test('duplo clique no fundo cria uma nota ali', async () => {

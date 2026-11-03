@@ -311,7 +311,7 @@ describe('copy', () => {
 
     await store.getState().copyNote('N1')
 
-    expect(copyNote).toHaveBeenCalledWith('N1', { withoutTitle: false, text: undefined })
+    expect(copyNote).toHaveBeenCalledWith('N1', { withTitle: false, text: undefined })
     expect(store.getState().toast?.message).toBe('Copiado · 5.231 palavras')
   })
 
@@ -323,16 +323,16 @@ describe('copy', () => {
 
     await store.getState().copyNote('N1')
 
-    expect(copyNote).toHaveBeenCalledWith('N1', { withoutTitle: false, text: 'Oi\nnão salvo' })
+    expect(copyNote).toHaveBeenCalledWith('N1', { withTitle: false, text: 'Oi\nnão salvo' })
   })
 
-  it('can copy without the title line', async () => {
+  it('can copy with the title (it is not part of the content)', async () => {
     const copyNote = vi.fn().mockResolvedValue({ words: 1 })
     const { store } = await openStore({ copyNote })
 
-    await store.getState().copyNote('N1', { withoutTitle: true })
+    await store.getState().copyNote('N1', { withTitle: true })
 
-    expect(copyNote).toHaveBeenCalledWith('N1', { withoutTitle: true, text: undefined })
+    expect(copyNote).toHaveBeenCalledWith('N1', { withTitle: true, text: undefined })
   })
 })
 
@@ -344,7 +344,18 @@ describe('creating notes opens them in the panel', () => {
 
     await store.getState().createNote({ x: 0, y: 0 })
 
-    expect(store.getState().panel).toMatchObject({ noteId: 'N2', text: '', status: 'saved' })
+    expect(store.getState().panel).toMatchObject({
+      noteId: 'N2',
+      text: '',
+      status: 'saved',
+      focusTitle: true
+    })
+  })
+
+  it('opening an existing note puts the cursor in the text, not the title', async () => {
+    const { store } = await openStore()
+    await store.getState().openNote('N1')
+    expect(store.getState().panel?.focusTitle).toBe(false)
   })
 
   it('requestEdit (double click on a far-away card) zooms to the note and opens it', async () => {
@@ -366,5 +377,37 @@ describe('style', () => {
 
     expect(setNoteStyle).toHaveBeenCalledWith('N1', { color: 'azul', icon: 'prompt' })
     expect(store.getState().notes.N1).toMatchObject({ color: 'azul', icon: 'prompt' })
+  })
+})
+
+describe('title (metadata, not in the text)', () => {
+  it('renames through the main process and updates the card', async () => {
+    const setNoteTitle = vi.fn().mockResolvedValue(summary({ title: 'Novo título' }))
+    const { store } = await openStore({ setNoteTitle })
+
+    await store.getState().renameNote('N1', 'Novo título')
+
+    expect(setNoteTitle).toHaveBeenCalledWith('N1', 'Novo título')
+    expect(store.getState().notes.N1?.title).toBe('Novo título')
+  })
+
+  it('does nothing when the title did not change', async () => {
+    const setNoteTitle = vi.fn()
+    const { store } = await openStore({ setNoteTitle })
+
+    await store.getState().renameNote('N1', 'Oi')
+
+    expect(setNoteTitle).not.toHaveBeenCalled()
+  })
+
+  it('renaming does not touch the text being edited', async () => {
+    const setNoteTitle = vi.fn().mockResolvedValue(summary({ title: 'Outro' }))
+    const { store } = await openStore({ setNoteTitle })
+    await store.getState().openNote('N1')
+    store.getState().editPanel('conteúdo em edição')
+
+    await store.getState().renameNote('N1', 'Outro')
+
+    expect(store.getState().panel).toMatchObject({ text: 'conteúdo em edição', status: 'dirty' })
   })
 })

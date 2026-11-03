@@ -14,6 +14,7 @@ export function isNoteMeta(v: unknown): v is NoteMeta {
     isObj(v) &&
     isStr(v.id) &&
     isStr(v.fileName) &&
+    (v.title === undefined || isStr(v.title)) &&
     isPoint(v.position) &&
     (v.categoryId === null || isStr(v.categoryId)) &&
     Array.isArray(v.tags) &&

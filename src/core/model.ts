@@ -18,8 +18,10 @@ export interface NoteContent {
 /** Metadados de uma nota (.noteplot/notes/<id>.json). Nunca ficam dentro do .txt. */
 export interface NoteMeta {
   id: Id
-  /** Nome do .txt na pasta. Notas criadas pelo app usam `<id>-<slug>.txt`. */
+  /** Nome do .txt na pasta. Notas criadas pelo app usam `<id>-<slug do título>.txt`. */
   fileName: string
+  /** Título da nota. Fica só aqui, nunca dentro do .txt. Ausente em metadados antigos (migrado ao abrir). */
+  title?: string
   position: Point
   categoryId: Id | null
   tags: string[]

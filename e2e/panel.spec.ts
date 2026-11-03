@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   closePanel,
   fillPanel,
+  setPanelTitle,
   launch,
   openNoteInPanel,
   panelEditor,
@@ -14,13 +15,12 @@ import {
   type Launched
 } from './helpers'
 
-// Prompt grande (~5 mil palavras), como os que o usuário guarda.
-const BIG =
-  'Prompt de revisão de código\n' +
-  Array.from(
-    { length: 450 },
-    (_, i) => `${i + 1}. Verifique entradas vazias, nulas e enormes.`
-  ).join('\n')
+// Prompt grande (~5 mil palavras), como os que o usuário guarda. O título fica no metadado.
+const BIG_TITLE = 'Prompt de revisão de código'
+const BIG = Array.from(
+  { length: 450 },
+  (_, i) => `${i + 1}. Verifique entradas vazias, nulas e enormes.`
+).join('\n')
 
 let launched: Launched
 let win: Page
@@ -30,7 +30,7 @@ test.beforeEach(async () => {
   folder = await tempDir('notes')
   await seedFolder(folder, {
     notes: [
-      { id: 'NBIG', text: BIG, position: { x: 0, y: 0 }, categoryId: null },
+      { id: 'NBIG', text: `${BIG_TITLE}\n${BIG}`, position: { x: 0, y: 0 }, categoryId: null },
       { id: 'NCURTA', text: 'Lembrete\ncomprar pão', position: { x: 300, y: 0 }, categoryId: null }
     ]
   })
@@ -53,7 +53,7 @@ const clipboard = () => launched.app.evaluate(({ clipboard }) => clipboard.readT
 const card = (id: string) => win.locator(`[data-note-id="${id}"]`).getByTestId('note-card')
 
 test('cartão compacto: nota longa mostra título e tamanho; curta mostra o texto', async () => {
-  await expect(card('NBIG')).toContainText('Prompt de revisão de código')
+  await expect(card('NBIG')).toContainText(BIG_TITLE)
   await expect(card('NBIG').getByTestId('note-size')).toHaveText(/palavras/)
   await expect(card('NBIG').getByTestId('note-body')).toHaveCount(0)
   await expect(card('NCURTA').getByTestId('note-body')).toHaveText('comprar pão')
@@ -62,7 +62,12 @@ test('cartão compacto: nota longa mostra título e tamanho; curta mostra o text
 test('abre um arquivo grande no painel, edita e salva sozinho com LF', async () => {
   await openNoteInPanel(win, 'NBIG')
   await expect(win.getByTestId('panel-words')).toHaveText(/palavras/)
-  await expect(panelEditor(win)).toContainText('Prompt de revisão de código')
+  await expect(win.getByRole('textbox', { name: 'Título' })).toHaveValue(BIG_TITLE)
+  await expect(panelEditor(win)).toContainText('1. Verifique entradas vazias')
+  // Números de linha, como no VS Code.
+  await expect(
+    win.locator('.cm-lineNumbers .cm-gutterElement').filter({ hasText: /^1$/ })
+  ).toHaveCount(1)
 
   await panelEditor(win).press('Control+End')
   await panelEditor(win).pressSequentially('\nFIM')
@@ -73,17 +78,17 @@ test('abre um arquivo grande no painel, edita e salva sozinho com LF', async () 
 
 test('Ctrl+S salva na hora', async () => {
   await openNoteInPanel(win, 'NCURTA')
-  await fillPanel(win, 'Lembrete\ncomprar pão e leite')
+  await fillPanel(win, 'comprar pão e leite')
 
   await panelEditor(win).press('Control+s')
 
-  await expect.poll(() => file('NCURTA')).toBe('Lembrete\ncomprar pão e leite')
+  await expect.poll(() => file('NCURTA')).toBe('comprar pão e leite')
 })
 
 test('mudança feita por fora, sem edição pendente, aparece no painel', async () => {
   await openNoteInPanel(win, 'NCURTA')
 
-  await writeOutside('NCURTA', 'Lembrete\ncomprar café (editado no Windows)')
+  await writeOutside('NCURTA', 'comprar café (editado no Windows)')
 
   await expect(panelEditor(win)).toContainText('comprar café', { timeout: 5000 })
   await expect(win.getByTestId('panel-status')).toHaveText('Salvo')
@@ -91,8 +96,8 @@ test('mudança feita por fora, sem edição pendente, aparece no painel', async 
 
 test('conflito: o arquivo muda por fora durante a edição; "manter a minha" grava o meu texto', async () => {
   await openNoteInPanel(win, 'NCURTA')
-  await fillPanel(win, 'Lembrete\nmeu texto')
-  await writeOutside('NCURTA', 'Lembrete\ntexto do outro PC')
+  await fillPanel(win, 'meu texto')
+  await writeOutside('NCURTA', 'texto do outro PC')
 
   await expect(win.getByRole('alert')).toContainText('mudou fora do app', { timeout: 5000 })
   await expect(panelEditor(win)).toContainText('meu texto')
@@ -100,19 +105,19 @@ test('conflito: o arquivo muda por fora durante a edição; "manter a minha" gra
   await win.getByRole('button', { name: 'Manter a minha' }).click()
 
   await expect(win.getByTestId('panel-status')).toHaveText('Salvo')
-  expect(await file('NCURTA')).toBe('Lembrete\nmeu texto')
+  expect(await file('NCURTA')).toBe('meu texto')
 })
 
 test('conflito: "usar a versão do disco" troca o texto do editor', async () => {
   await openNoteInPanel(win, 'NCURTA')
-  await fillPanel(win, 'Lembrete\nmeu texto')
-  await writeOutside('NCURTA', 'Lembrete\ntexto do outro PC')
+  await fillPanel(win, 'meu texto')
+  await writeOutside('NCURTA', 'texto do outro PC')
   await expect(win.getByRole('alert')).toBeVisible({ timeout: 5000 })
 
   await win.getByRole('button', { name: 'Usar a versão do disco' }).click()
 
   await expect(panelEditor(win)).toContainText('texto do outro PC')
-  expect(await file('NCURTA')).toBe('Lembrete\ntexto do outro PC')
+  expect(await file('NCURTA')).toBe('texto do outro PC')
 })
 
 test('divisória: arrastar aumenta o painel e encolhe o canvas; maximizar esconde o canvas', async () => {
@@ -153,11 +158,11 @@ test('copiar pelo botão do cartão põe o arquivo inteiro na área de transfer�
 
 test('copiar pelo painel inclui o que ainda não foi salvo', async () => {
   await openNoteInPanel(win, 'NCURTA')
-  await fillPanel(win, 'Lembrete\nainda não salvo')
+  await fillPanel(win, 'ainda não salvo')
 
   await win.getByTestId('side-panel').getByRole('button', { name: 'Copiar' }).click()
 
-  await expect.poll(clipboard).toBe('Lembrete\nainda não salvo')
+  await expect.poll(clipboard).toBe('ainda não salvo')
 })
 
 test('Ctrl+Enter num resultado da busca copia sem abrir a nota', async () => {
@@ -175,13 +180,13 @@ test('Ctrl+Shift+C copia a nota selecionada', async () => {
 
   await win.keyboard.press('Control+Shift+C')
 
-  await expect.poll(clipboard).toBe('Lembrete\ncomprar pão')
+  await expect.poll(clipboard).toBe('comprar pão')
 })
 
-test('menu de contexto: copiar sem título, cor e ícone (no metadado, nunca no .txt)', async () => {
+test('menu de contexto: copiar com título, cor e ícone (no metadado, nunca no .txt)', async () => {
   await card('NCURTA').click({ button: 'right' })
-  await win.getByRole('menuitem', { name: 'Copiar sem título' }).click()
-  await expect.poll(clipboard).toBe('comprar pão')
+  await win.getByRole('menuitem', { name: 'Copiar com título' }).click()
+  await expect.poll(clipboard).toBe('Lembrete\n\ncomprar pão')
 
   await card('NCURTA').click({ button: 'right' })
   await win.getByRole('menuitemradio', { name: 'azul' }).click()
@@ -191,19 +196,39 @@ test('menu de contexto: copiar sem título, cor e ícone (no metadado, nunca no 
   await expect(card('NCURTA')).toHaveAttribute('data-color', 'azul')
   await expect(card('NCURTA').locator('[data-icon="lista"]')).toHaveCount(1)
   await expect.poll(async () => (await readNoteMeta(folder, 'NCURTA')).color).toBe('azul')
-  expect(await file('NCURTA')).toBe('Lembrete\ncomprar pão')
+  expect(await file('NCURTA')).toBe('comprar pão')
 
   await win.getByRole('searchbox').fill('cor:azul')
   await expect(win.getByRole('option')).toHaveCount(1)
   await expect(win.getByRole('option')).toContainText('Lembrete')
 })
 
-test('Ctrl+N abre a nota nova no painel; fechar salva o texto', async () => {
+test('Ctrl+N abre a nota nova no painel; título no campo, conteúdo no editor', async () => {
   await win.locator('.react-flow__pane').click()
   await win.keyboard.press('Control+n')
-  await fillPanel(win, 'Nova pelo painel\ncorpo')
+  await setPanelTitle(win, 'Nova pelo painel')
+  await fillPanel(win, 'corpo')
 
   await closePanel(win)
 
-  await expect(win.getByText('Nova pelo painel')).toBeVisible()
+  await expect(win.locator('.note-title', { hasText: 'Nova pelo painel' })).toBeVisible()
+})
+
+test('renomear no campo de título muda o metadado e o nome do arquivo, não o conteúdo', async () => {
+  await openNoteInPanel(win, 'NCURTA')
+
+  await setPanelTitle(win, 'Mercado da semana')
+
+  await expect(card('NCURTA')).toContainText('Mercado da semana')
+  await expect
+    .poll(async () => (await readNoteMeta(folder, 'NCURTA')).fileName)
+    .toBe('NCURTA-mercado-da-semana.txt')
+  expect(await file('NCURTA')).toBe('comprar pão')
+})
+
+test('selecionar um trecho não marca outras ocorrências iguais', async () => {
+  await openNoteInPanel(win, 'NBIG')
+  await panelEditor(win).locator('.cm-line').first().dblclick()
+
+  await expect(win.locator('.cm-selectionMatch')).toHaveCount(0)
 })
