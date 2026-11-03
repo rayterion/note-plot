@@ -16,10 +16,14 @@ Se o terminal tiver `ELECTRON_RUN_AS_NODE=1` (alguns hosts, como o VS Code, defi
 
 ```bash
 npm test               # unidade + integração (Vitest)
+npm run test:fast      # o mesmo, sem os testes lentos (desempenho, modelo, atualizador, observador): ~4 s
 npm run test:e2e       # ponta a ponta no Electron (Playwright); abre janelas na tela
 npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
-npm run typecheck && npm run lint
+npm run check          # typecheck + lint + testes, como no CI
 ```
+
+O `typecheck` é incremental (`tsc -b`, com `*.tsbuildinfo` fora do git) e o `lint` usa cache em
+`node_modules/.cache/eslint`: sem mudanças, cada um roda em menos de 1 s.
 
 ## Instaladores
 
