@@ -259,7 +259,7 @@ Feito para prompts que se copiam várias vezes por dia.
   2. os que vencem hoje;
   3. os novos, os mais antigos primeiro.
 - **Opções, desligadas por padrão:** limite de novos por dia, limite de revisões por dia e "espalhar o atraso" em N dias. Mesmo com limite, sempre existe o botão "mostrar todas".
-- **Ao abrir o app:** continua abrindo no canvas da aba Notas, como no requisito original. A aba Estudos mostra um contador. Se houver atraso, aparece um aviso: "Você ficou 12 dias sem revisar: 87 pendentes (40 atrasadas, 47 novas). [Revisar agora]".
+- **Ao abrir o app** (decisão 26): se houver cards **atrasados** (vencidos em dias anteriores), o app abre direto na aba Estudos com o resumo do atraso ("Você ficou 12 dias sem revisar: 87 pendentes (40 atrasadas, 47 novas). [Revisar agora]"). A sessão não começa sozinha. Sem atraso, abre na aba Notas, e a aba Estudos mostra o contador do dia.
 
 ### Painel de estudos
 
@@ -281,16 +281,15 @@ Feito para prompts que se copiam várias vezes por dia.
 
 `setNoteSpace`, `getStudyQueue`, `reviewCard(noteId, nota, duração)`, `undoReview`, `suspendCard`, `buryCard`, `getStudyStats` e `getStudySettings` / `setStudySettings`.
 
-## Em aberto (padrão proposto entre parênteses)
+## Decisões fechadas das Fases 6 e 7
 
-1. **Notas de estudo também aparecem na aba Notas?** (Não: espaços separados; a busca pode incluir os dois espaços com um filtro.)
-2. **Algoritmo:** FSRS ou SM-2 clássico? (FSRS via ts-fsrs.)
-3. **Formato do card:** frente = título e verso = resto, ou separador `---` dentro do .txt? (Título/resto; o separador fica como opção futura.)
-4. **Limite diário:** sem limite, ou limite com "mostrar todas"? (Sem limite, pelo requisito de mostrar tudo o que não foi visto.)
-5. **Ao abrir com revisões atrasadas:** abrir no canvas com aviso, ou direto na aba Estudos? (Canvas com aviso e contador.)
-6. **Histórico de revisões:** um arquivo por revisão ou um arquivo por card? (Um por revisão: sem conflitos entre máquinas.)
-7. **Editor:** CodeMirror 6 ou textarea simples? (CodeMirror 6.)
-8. **Copiar:** arquivo inteiro, sem a linha do título, ou configurável por nota? (Arquivo inteiro; "copiar sem título" no menu de contexto.)
-9. **Cartão:** prévia nas notas curtas, ou sempre só o título? (Prévia até 280 caracteres.)
-10. **Ícones:** conjunto fixo ou emoji livre? (Conjunto fixo: o emoji muda de aparência entre Windows e Ubuntu.)
-11. **Fios entre espaços** (uma nota de Estudos ligada a uma de Notas)? (Não na v1.)
+23. **Espaços separados:** notas de estudo não aparecem na aba Notas, e vice-versa. A busca fica no espaço atual, com opção de incluir os dois.
+24. **Card:** a frente é o título (primeira linha) e o verso é o resto do arquivo. O separador `---` dentro do .txt fica como ideia futura.
+25. **Sem limite diário:** a fila mostra tudo o que venceu e todas as notas novas. Limites são opcionais e vêm desligados.
+26. **Ao abrir com atraso:** com cards atrasados, abre direto na aba Estudos com o resumo, sem começar a sessão sozinha. Sem atraso, abre em Notas.
+27. **Copiar:** copia o arquivo inteiro. "Copiar sem título" fica no menu de contexto.
+28. **FSRS** (via ts-fsrs) e **CodeMirror 6**, cada um atrás de uma interface própria.
+29. **Ícones:** conjunto fixo (lucide), sem emoji livre.
+30. **Fios entre espaços:** não na v1.
+
+Também ficam valendo os padrões propostos para as perguntas que não foram feitas diretamente: histórico com uma revisão por arquivo e prévia no cartão só para notas de até 280 caracteres.

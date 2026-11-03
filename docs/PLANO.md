@@ -65,7 +65,7 @@ Vem antes da Fase 7: a revisão usa o leitor do painel e os cartões compactos.
 
 Modelo e desempenho:
 
-- [ ] Fechar as perguntas 7–10 de "Em aberto" no `PROJETO.md`
+- [x] Fechar as perguntas da Fase 6 (decisões 27–29)
 - [ ] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar, reler e memória
 - [ ] Snapshot com `preview`, `words` e `bytes` no lugar do texto completo; canal `readNote`
 - [ ] Releitura comparando data de modificação e tamanho; ler só arquivos alterados
@@ -98,7 +98,7 @@ Testes:
 
 Núcleo (TDD, relógio injetado):
 
-- [ ] Fechar as perguntas 1–6 e 11 de "Em aberto" no `PROJETO.md`
+- [x] Fechar as perguntas da Fase 7 (decisões 23–26, 28, 30)
 - [ ] Interface `Scheduler` + adaptador ts-fsrs; estado do card recalculado a partir do histórico
 - [ ] Histórico: uma revisão por arquivo (`reviews/<noteId>/<ULID>.json`), leitura tolerante, deduplicação por id
 - [ ] Fila: vencidos até o fim do dia de estudo (virada às 4h), sem limite diário; ordem atrasados → hoje → novos
@@ -117,7 +117,7 @@ Interface de estudo:
 - [ ] Sessão: frente → mostrar resposta (Espaço) → notas 1–4 com intervalo previsto; leitor do painel; editar e copiar
 - [ ] Revisar tudo ou só um bloco/baralho
 - [ ] Painel de estudos: contadores, previsão da semana, constância
-- [ ] Ao abrir: contador na aba e aviso de atraso com "Revisar agora"
+- [ ] Ao abrir: com cards atrasados, abrir direto na aba Estudos com o resumo e "Revisar agora"; sem atraso, abrir em Notas com contador
 
 Testes:
 
