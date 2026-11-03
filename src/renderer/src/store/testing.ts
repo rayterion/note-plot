@@ -2,6 +2,7 @@
 
 import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SemanticStatus } from '../../../core/semantic'
+import type { UpdateStatus } from '../../../core/update'
 import type { StudyStats } from '../../../core/study'
 import type { NotePlotApi } from '../../../shared/ipc'
 
@@ -47,6 +48,7 @@ export interface FakeApi {
   api: NotePlotApi
   emitBoardChanged: (s: BoardSummary) => void
   emitSemantic: (s: SemanticStatus) => void
+  emitUpdate: (s: UpdateStatus) => void
 }
 
 export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): FakeApi {
@@ -97,10 +99,14 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     setStudySettings: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
     getRecentFolders: async () => [],
+    getUpdateStatus: async () => ({ state: 'disabled' }),
+    installUpdate: fail,
     on: (event, listener) => {
       if (event === 'boardChanged')
         emitters.emitBoardChanged = listener as FakeApi['emitBoardChanged']
-      else emitters.emitSemantic = listener as FakeApi['emitSemantic']
+      else if (event === 'semanticStatus')
+        emitters.emitSemantic = listener as FakeApi['emitSemantic']
+      else emitters.emitUpdate = listener as FakeApi['emitUpdate']
       return () => {}
     },
     ...over
@@ -108,6 +114,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
   return {
     api,
     emitBoardChanged: (s) => emitters.emitBoardChanged?.(s),
-    emitSemantic: (s) => emitters.emitSemantic?.(s)
+    emitSemantic: (s) => emitters.emitSemantic?.(s),
+    emitUpdate: (s) => emitters.emitUpdate?.(s)
   }
 }

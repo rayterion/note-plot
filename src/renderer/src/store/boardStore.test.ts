@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SearchResponse, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
+import type { UpdateStatus } from '../../../core/update'
 import type { Block, Link } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import { createBoardStore } from './boardStore'
@@ -41,6 +42,7 @@ function response(results: SearchResult[], warnings: string[] = []): SearchRespo
   }
 }
 let emitSemantic: (status: SemanticStatus) => void = () => {}
+let emitUpdate: (status: UpdateStatus) => void = () => {}
 
 function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
   const fail = async (): Promise<never> => {
@@ -84,9 +86,12 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     setStudySettings: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
     getRecentFolders: async () => [],
+    getUpdateStatus: async () => ({ state: 'disabled' }),
+    installUpdate: fail,
     on: (event, listener) => {
       if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged
-      else emitSemantic = listener as typeof emitSemantic
+      else if (event === 'semanticStatus') emitSemantic = listener as typeof emitSemantic
+      else emitUpdate = listener as typeof emitUpdate
       return () => {}
     },
     ...over

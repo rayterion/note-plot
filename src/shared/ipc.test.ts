@@ -45,7 +45,9 @@ const handlers: IpcHandlers = {
   getStudySettings: unused,
   setStudySettings: unused,
   getSemanticStatus: unused,
-  getRecentFolders: unused
+  getRecentFolders: unused,
+  getUpdateStatus: unused,
+  installUpdate: unused
 }
 
 describe('createApi', () => {

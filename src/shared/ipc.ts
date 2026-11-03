@@ -16,6 +16,7 @@ import type { PreviewOption, StudyBadge } from '../core/studyService'
 import type { SearchResponse } from '../core/search'
 import type { SemanticStatus } from '../core/semantic'
 import type { StartupState } from '../core/startup'
+import type { UpdateStatus } from '../core/update'
 
 export interface AppInfo {
   name: string
@@ -89,6 +90,9 @@ export interface IpcHandlers {
   setStudySettings: (patch: Partial<StudySettings>) => Promise<StudySettings>
   getSemanticStatus: () => Promise<SemanticStatus>
   getRecentFolders: () => Promise<RecentFolder[]>
+  getUpdateStatus: () => Promise<UpdateStatus>
+  /** Fecha o app e instala a atualização baixada; sem atualização pronta, não faz nada. */
+  installUpdate: () => Promise<void>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -126,7 +130,9 @@ export const IPC_CHANNELS = [
   'getStudySettings',
   'setStudySettings',
   'getSemanticStatus',
-  'getRecentFolders'
+  'getRecentFolders',
+  'getUpdateStatus',
+  'installUpdate'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.
@@ -139,6 +145,8 @@ export interface IpcEvents {
   boardChanged: BoardSummary
   /** Progresso do modelo/índice de significado. */
   semanticStatus: SemanticStatus
+  /** Atualização automática: disponível, baixando, pronta, erro. */
+  updateStatus: UpdateStatus
 }
 
 export type IpcEvent = keyof IpcEvents

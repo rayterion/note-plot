@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
-import { FakeScheduler, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
+import { FakeScheduler, FakeUpdater, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
+import { createUpdates } from '../core/update'
 import { createStudy } from '../core/studyService'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
@@ -956,5 +957,54 @@ describe('createSession (deleting)', () => {
     expect(result.notes).toEqual([expect.objectContaining({ id: note.id, categoryId: null })])
     const restored = await session.restoreFromTrash(result.trashId)
     expect(restored.notes[0]?.categoryId).toBe(block.id)
+  })
+})
+
+describe('createSession (updates)', () => {
+  const base = (): SessionDeps => ({
+    config: new MemoryConfig(),
+    folderExists: async () => false,
+    pickFolder: async () => null,
+    openBoard: () => {
+      throw new Error('não usado')
+    },
+    appInfo: () => ({ name: 'note-plot', version: '0.1.0', platform: 'win32' }),
+    watcher: new FakeWatcher(),
+    notify: () => {},
+    createSearch: () => createSearch(new NaiveTextIndex()),
+    now: () => new Date(),
+    writeClipboard: () => {}
+  })
+
+  it('without an update service (dev, Linux): disabled, and install does nothing', async () => {
+    const session = createSession(base())
+    await expect(session.getUpdateStatus()).resolves.toEqual({ state: 'disabled' })
+    await expect(session.installUpdate()).resolves.toBeUndefined()
+  })
+
+  it('reports the current update status', async () => {
+    const updater = new FakeUpdater()
+    const updates = createUpdates({ updater, onStatus: () => {} })
+    const session = createSession({ ...base(), updates })
+
+    await expect(session.getUpdateStatus()).resolves.toEqual({ state: 'idle' })
+    updater.emit({ kind: 'available', version: '0.2.0' })
+    await expect(session.getUpdateStatus()).resolves.toEqual({
+      state: 'available',
+      version: '0.2.0'
+    })
+  })
+
+  it('installs only a downloaded update', async () => {
+    const updater = new FakeUpdater()
+    const updates = createUpdates({ updater, onStatus: () => {} })
+    const session = createSession({ ...base(), updates })
+
+    await session.installUpdate()
+    expect(updater.installs).toBe(0)
+
+    updater.emit({ kind: 'downloaded', version: '0.2.0' })
+    await session.installUpdate()
+    expect(updater.installs).toBe(1)
   })
 })

@@ -15,6 +15,7 @@ import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { decideStartup, rememberFolder } from '../core/startup'
 import { normalizeText } from '../core/text'
+import type { UpdateService } from '../core/update'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
 
 export interface SessionDeps {
@@ -36,6 +37,8 @@ export interface SessionDeps {
   writeClipboard: (text: string) => void
   /** Serviço de revisão espaçada da pasta; ausente = aba Estudos desligada. */
   createStudy?: (folder: string) => StudyService
+  /** Atualização automática; ausente = desligada (dev, Linux). */
+  updates?: Pick<UpdateService, 'status' | 'install'>
 }
 
 const NO_STUDY = 'A aba Estudos não está disponível'
@@ -262,6 +265,9 @@ export function createSession(deps: SessionDeps): Session {
     setStudySettings: (patch) => exclusive(() => currentStudy().updateSettings(patch)),
 
     getSemanticStatus: async () => semanticStatus,
+
+    getUpdateStatus: async () => deps.updates?.status() ?? { state: 'disabled' },
+    installUpdate: async () => deps.updates?.install(),
 
     async getRecentFolders() {
       const { recentFolders } = await deps.config.load()
