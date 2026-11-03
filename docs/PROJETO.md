@@ -100,4 +100,4 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 5. **Arquivos órfãos:** .txt sem metadados vira nota nova "sem categoria" numa área de entrada; metadado sem .txt é ignorado e mantido (não apagado) até limpeza manual.
 
-6. **Título = primeira linha não vazia do .txt.** O metadado guarda só o título usado no slug. A nota continua autoexplicativa fora do app.
+6. **Título = primeira linha não vazia do .txt.** O metadado guarda o nome do arquivo (`fileName`); quando o título muda, o app renomeia o .txt para o novo slug (grava o novo, atualiza o metadado, remove o antigo). Um .txt criado por fora mantém o nome original. A nota continua autoexplicativa fora do app.

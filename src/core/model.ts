@@ -9,7 +9,6 @@ export interface Point {
 
 /** Conteúdo de uma nota: o .txt em si. O título exibido é a primeira linha não vazia. */
 export interface NoteContent {
-  id: Id
   fileName: string
   text: string
 }
@@ -17,7 +16,8 @@ export interface NoteContent {
 /** Metadados de uma nota (.noteplot/notes/<id>.json). Nunca ficam dentro do .txt. */
 export interface NoteMeta {
   id: Id
-  slugTitle: string
+  /** Nome do .txt na pasta. Notas criadas pelo app usam `<id>-<slug>.txt`. */
+  fileName: string
   position: Point
   categoryId: Id | null
   tags: string[]

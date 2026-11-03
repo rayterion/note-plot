@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import { appFileName, isAppFileName, normalizeText, slugify, titleFromText } from './text'
+
+describe('normalizeText', () => {
+  it('converts CRLF to LF', () => {
+    expect(normalizeText('a\r\nb\r\n')).toBe('a\nb\n')
+  })
+
+  it('converts lone CR to LF', () => {
+    expect(normalizeText('a\rb')).toBe('a\nb')
+  })
+
+  it('keeps LF untouched', () => {
+    expect(normalizeText('a\nb')).toBe('a\nb')
+  })
+
+  it('strips a UTF-8 BOM', () => {
+    expect(normalizeText('\uFEFFolá')).toBe('olá')
+  })
+
+  it('handles mixed line endings', () => {
+    expect(normalizeText('a\r\nb\nc\rd')).toBe('a\nb\nc\nd')
+  })
+})
+
+describe('titleFromText', () => {
+  it('uses the first non-empty line', () => {
+    expect(titleFromText('\n\n  Compras  \nleite')).toBe('Compras')
+  })
+
+  it('returns empty string for blank text', () => {
+    expect(titleFromText('  \n\t\n')).toBe('')
+  })
+
+  it('works with CRLF text', () => {
+    expect(titleFromText('\r\nIdeias\r\nmais')).toBe('Ideias')
+  })
+})
+
+describe('slugify', () => {
+  it('lowercases and joins words with hyphens', () => {
+    expect(slugify('Lista de Compras')).toBe('lista-de-compras')
+  })
+
+  it('removes accents', () => {
+    expect(slugify('Ação rápida çé')).toBe('acao-rapida-ce')
+  })
+
+  it('removes characters invalid on Windows', () => {
+    expect(slugify('a<b>c:d"e/f\\g|h?i*j')).toBe('a-b-c-d-e-f-g-h-i-j')
+  })
+
+  it('collapses and trims separators', () => {
+    expect(slugify('  --olá   mundo!!  ')).toBe('ola-mundo')
+  })
+
+  it('limits the length without a trailing hyphen', () => {
+    const slug = slugify('palavra '.repeat(20))
+    expect(slug.length).toBeLessThanOrEqual(40)
+    expect(slug.endsWith('-')).toBe(false)
+  })
+
+  it('falls back to "nota" when nothing is left', () => {
+    expect(slugify('')).toBe('nota')
+    expect(slugify('😀 ???')).toBe('nota')
+  })
+})
+
+describe('appFileName / isAppFileName', () => {
+  const id = '01JX3K7Q8Z4M2N5P6R7S8T9V0W'
+
+  it('builds <id>-<slug>.txt from the text title', () => {
+    expect(appFileName(id, 'Lista de compras\nleite')).toBe(`${id}-lista-de-compras.txt`)
+  })
+
+  it('uses the fallback slug for empty text', () => {
+    expect(appFileName(id, '')).toBe(`${id}-nota.txt`)
+  })
+
+  it('recognizes file names created by the app for that id', () => {
+    expect(isAppFileName(id, `${id}-qualquer.txt`)).toBe(true)
+  })
+
+  it('rejects external file names and other ids', () => {
+    expect(isAppFileName(id, 'compras.txt')).toBe(false)
+    expect(isAppFileName(id, '01AAAAAAAAAAAAAAAAAAAAAAAA-x.txt')).toBe(false)
+  })
+})

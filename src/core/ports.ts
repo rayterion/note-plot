@@ -5,9 +5,8 @@ import type { Block, Id, Link, LocalConfig, NoteContent, NoteMeta } from './mode
 
 export interface NoteRepository {
   list(): Promise<NoteContent[]>
-  read(id: Id): Promise<NoteContent | null>
   write(note: NoteContent): Promise<void>
-  remove(id: Id): Promise<void>
+  remove(fileName: string): Promise<void>
 }
 
 export interface EntityRepository<T extends { id: Id }> {

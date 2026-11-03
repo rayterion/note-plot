@@ -1,0 +1,49 @@
+import { describe, expect, it } from 'vitest'
+import { isBlock, isLink, isNoteMeta } from './guards'
+
+const meta = {
+  id: 'n1',
+  fileName: 'n1-a.txt',
+  position: { x: 1, y: 2 },
+  categoryId: null,
+  tags: ['x'],
+  createdAt: '2026-01-01T00:00:00.000Z',
+  updatedAt: '2026-01-01T00:00:00.000Z'
+}
+
+describe('isNoteMeta', () => {
+  it('accepts a valid note meta', () => {
+    expect(isNoteMeta(meta)).toBe(true)
+    expect(isNoteMeta({ ...meta, categoryId: 'b1' })).toBe(true)
+  })
+
+  it.each([
+    ['null', null],
+    ['missing id', { ...meta, id: undefined }],
+    ['bad position', { ...meta, position: { x: '1', y: 2 } }],
+    ['bad tags', { ...meta, tags: [1] }],
+    ['bad category', { ...meta, categoryId: 3 }],
+    ['missing fileName', { ...meta, fileName: undefined }]
+  ])('rejects %s', (_label, value) => {
+    expect(isNoteMeta(value)).toBe(false)
+  })
+})
+
+describe('isBlock', () => {
+  const block = { id: 'b1', name: 'Casa', position: { x: 0, y: 0 }, color: '#fc0' }
+
+  it('accepts a valid block', () => {
+    expect(isBlock(block)).toBe(true)
+  })
+
+  it('rejects a block without name', () => {
+    expect(isBlock({ ...block, name: undefined })).toBe(false)
+  })
+})
+
+describe('isLink', () => {
+  it('accepts a valid link and rejects a broken one', () => {
+    expect(isLink({ id: 'l1', fromNoteId: 'a', toNoteId: 'b' })).toBe(true)
+    expect(isLink({ id: 'l1', fromNoteId: 'a' })).toBe(false)
+  })
+})
