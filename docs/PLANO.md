@@ -100,29 +100,30 @@ Testes:
 Núcleo (TDD, relógio injetado):
 
 - [x] Fechar as perguntas da Fase 7 (decisões 23–26, 28, 30)
-- [ ] Interface `Scheduler` + adaptador ts-fsrs; estado do card recalculado a partir do histórico
-- [ ] Histórico: uma revisão por arquivo (`reviews/<noteId>/<ULID>.json`), leitura tolerante, deduplicação por id
-- [ ] Fila: vencidos até o fim do dia de estudo (virada às 4h), sem limite diário; ordem atrasados → hoje → novos
-- [ ] Cenários: "15 dias sem abrir" mostra tudo o que acumulou e todos os novos; duas máquinas revisando o mesmo card
-- [ ] Desfazer, adiar, pausar; selo "mudou desde a última revisão" (hash do texto)
-- [ ] Configurações por pasta (`settings/study.json`): retenção, virada do dia, limites opcionais
+- [x] Interface `Scheduler` + adaptador ts-fsrs; estado do card recalculado a partir do histórico
+- [x] Histórico: uma revisão por arquivo (`reviews/<noteId>/<ULID>.json`), leitura tolerante, deduplicação por id
+- [x] Fila: vencidos até o fim do dia de estudo (virada às 4h), sem limite diário; ordem atrasados → hoje → novos
+- [x] Cenários: "15 dias sem abrir" mostra tudo o que acumulou e todos os novos; duas máquinas revisando o mesmo card
+- [x] Desfazer, adiar, pausar; selo "mudou desde a última revisão" (hash do texto)
+- [x] Configurações por pasta (`settings/study.json`): retenção, virada do dia, limites opcionais — núcleo e IPC
+- [ ] Tela para mudar as configurações de estudo (hoje só pelo arquivo `settings/study.json`)
 
 Espaços e abas:
 
-- [ ] Campo `space` em notas e blocos (ausente = Notas); abas Notas | Estudos, cada uma com seu canvas
-- [ ] Mover nota entre espaços (mantém o histórico); busca no espaço atual, com opção de incluir os dois
-- [ ] Filtros `estado:` e `vence:`
+- [x] Campo `space` em notas e blocos (ausente = Notas); abas Notas | Estudos, cada uma com seu canvas
+- [x] Mover nota entre espaços (mantém o histórico); busca no espaço atual, com opção de incluir os dois
+- [x] Filtros `estado:` e `vence:`
 
 Interface de estudo:
 
-- [ ] Sessão: frente → mostrar resposta (Espaço) → notas 1–4 com intervalo previsto; leitor do painel; editar e copiar
-- [ ] Revisar tudo ou só um bloco/baralho
-- [ ] Painel de estudos: contadores, previsão da semana, constância
-- [ ] Ao abrir: com cards atrasados, abrir direto na aba Estudos com o resumo e "Revisar agora"; sem atraso, abrir em Notas com contador
+- [x] Sessão: frente → mostrar resposta (Espaço) → notas 1–4 com intervalo previsto; leitor do painel; editar e copiar
+- [x] Revisar tudo ou só um bloco/baralho
+- [x] Painel de estudos: contadores, previsão da semana, constância
+- [x] Ao abrir: com cards atrasados, abrir direto na aba Estudos com o resumo e "Revisar agora"; sem atraso, abrir em Notas com contador
 
 Testes:
 
-- [ ] e2e: transformar nota em card, revisar, avançar o relógio, ver a fila acumulada, desfazer; duas instâncias revisando a mesma pasta
+- [x] e2e: transformar nota em card, revisar, avançar o relógio, ver a fila acumulada, desfazer; duas instâncias revisando a mesma pasta
 
 ## Ideias futuras (fora do plano)
 

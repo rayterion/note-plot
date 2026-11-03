@@ -20,6 +20,7 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   words: 1,
   color: null,
   icon: null,
+  study: null,
   categoryId: null
 })
 
@@ -28,7 +29,14 @@ describe('toFlowNodes', () => {
     const flow = toFlowNodes(
       [
         noteNode(0, 0),
-        { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'C', color: '#000' }
+        {
+          id: 'B1',
+          kind: 'block',
+          position: { x: 0, y: 0 },
+          name: 'C',
+          color: '#000',
+          reviewable: false
+        }
       ],
       []
     )
@@ -137,8 +145,22 @@ describe('findDropTarget', () => {
 
 describe('matchStates', () => {
   const nodes: CanvasNode[] = [
-    { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
-    { id: 'B2', kind: 'block', position: { x: 0, y: 0 }, name: 'Trab', color: '#000' },
+    {
+      id: 'B1',
+      kind: 'block',
+      position: { x: 0, y: 0 },
+      name: 'Casa',
+      color: '#000',
+      reviewable: false
+    },
+    {
+      id: 'B2',
+      kind: 'block',
+      position: { x: 0, y: 0 },
+      name: 'Trab',
+      color: '#000',
+      reviewable: false
+    },
     {
       id: 'N1',
       kind: 'note',
@@ -149,6 +171,7 @@ describe('matchStates', () => {
       words: 0,
       color: null,
       icon: null,
+      study: null,
       categoryId: 'B1'
     },
     {
@@ -161,6 +184,7 @@ describe('matchStates', () => {
       words: 0,
       color: null,
       icon: null,
+      study: null,
       categoryId: 'B2'
     },
     {
@@ -173,6 +197,7 @@ describe('matchStates', () => {
       words: 0,
       color: null,
       icon: null,
+      study: null,
       categoryId: null
     }
   ]
@@ -253,6 +278,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       words: 0,
       color: null,
       icon: null,
+      study: null,
       categoryId: null
     },
     {
@@ -265,6 +291,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       words: 0,
       color: null,
       icon: null,
+      study: null,
       categoryId: null
     }
   ]

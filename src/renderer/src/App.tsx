@@ -8,9 +8,12 @@ import { ShortcutHelp } from './components/ShortcutHelp'
 import { matchShortcut } from './shortcuts'
 import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
+import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
+import { ReviewSession } from './study/ReviewSession'
+import { StudyDashboard } from './study/StudyDashboard'
 import { SidePanel } from './panel/SidePanel'
-import { TextEditor } from './panel/TextEditor'
+import { TextEditor, TextReader } from './panel/TextEditor'
 import { Workspace } from './panel/Workspace'
 import type { BoardStore } from './store/boardStore'
 
@@ -43,7 +46,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           e.preventDefault()
           void store.getState().copyNote(target)
         }
-      } else if (action === 'closePanel' && !helpOpen && !menu) {
+      } else if (action === 'closePanel' && !helpOpen && !menu && !store.getState().review) {
         if (store.getState().panel) {
           e.preventDefault()
           setMaximized(false)
@@ -55,10 +58,16 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [store, helpOpen, menu])
 
-  const { nodes, edges } = useMemo(
-    () => toCanvas(Object.values(state.notes), Object.values(state.blocks), state.links),
-    [state.notes, state.blocks, state.links]
-  )
+  // Cada aba tem o seu canvas: só as notas e blocos do espaço aberto (e os fios entre elas).
+  const { nodes, edges } = useMemo(() => {
+    const notes = Object.values(state.notes).filter((n) => n.space === state.tab)
+    const visible = new Set(notes.map((n) => n.id))
+    return toCanvas(
+      notes,
+      Object.values(state.blocks).filter((b) => (b.space ?? 'notes') === state.tab),
+      state.links.filter((l) => visible.has(l.fromNoteId) && visible.has(l.toNoteId))
+    )
+  }, [state.notes, state.blocks, state.links, state.tab])
 
   const highlight = useMemo(
     () =>
@@ -71,11 +80,17 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const { screen, panel } = state
   const panelNote = panel ? state.notes[panel.noteId] : undefined
   const menuNote = menu ? state.notes[menu.noteId] : undefined
+  const stats = state.studyStats
+  const pending = stats ? stats.overdue + stats.dueToday + stats.new : 0
+  const reviewNote = state.review?.current ? state.notes[state.review.current.noteId] : undefined
 
   return (
     <div className="app">
       <header className="topbar">
         <span className="brand">Note Plot</span>
+        {screen.kind === 'board' && (
+          <TabBar tab={state.tab} pending={pending} onChange={state.setTab} />
+        )}
         <button
           type="button"
           className="help-button"
@@ -133,29 +148,59 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           <Workspace
             maximized={maximized}
             canvas={
-              <Canvas
-                key={screen.folder}
-                nodes={nodes}
-                edges={edges}
-                highlight={highlight}
-                focus={state.focus}
-                openNoteId={panel?.noteId ?? null}
-                onNodeMoved={(id, kind, position) =>
-                  kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
-                }
-                onNoteOpen={(id) => void state.openNote(id)}
-                onNoteCopy={(id) => void state.copyNote(id)}
-                onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
-                onNoteSelect={state.selectNote}
-                onBlockRename={state.renameBlock}
-                onCreateNote={state.createNote}
-                onCreateBlock={state.createBlock}
-                onAddNoteToBlock={state.addNoteToBlock}
-                onNoteCategoryChange={state.changeNoteCategory}
-                onLinkCreate={state.createLink}
-                onLinkRemove={state.removeLink}
-                onNoteEditRequest={(id) => void state.requestEdit(id)}
-              />
+              <div className="canvas-slot">
+                <Canvas
+                  key={`${screen.folder}:${state.tab}`}
+                  nodes={nodes}
+                  edges={edges}
+                  highlight={highlight}
+                  focus={state.focus}
+                  openNoteId={panel?.noteId ?? null}
+                  onNodeMoved={(id, kind, position) =>
+                    kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
+                  }
+                  onNoteOpen={(id) => void state.openNote(id)}
+                  onNoteCopy={(id) => void state.copyNote(id)}
+                  onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
+                  onNoteSelect={state.selectNote}
+                  onBlockRename={state.renameBlock}
+                  onCreateNote={state.createNote}
+                  onCreateBlock={state.createBlock}
+                  onAddNoteToBlock={state.addNoteToBlock}
+                  onNoteCategoryChange={state.changeNoteCategory}
+                  onLinkCreate={state.createLink}
+                  onLinkRemove={state.removeLink}
+                  onNoteEditRequest={(id) => void state.requestEdit(id)}
+                  onBlockReview={(blockId) => void state.startReview(blockId)}
+                />
+                {state.tab === 'study' && stats && !state.review && (
+                  <StudyDashboard
+                    stats={stats}
+                    banner={state.awayBanner}
+                    onReview={() => void state.startReview()}
+                    onDismissBanner={state.dismissBanner}
+                  />
+                )}
+                {state.review && (
+                  <ReviewSession
+                    review={state.review}
+                    title={reviewNote?.title ?? ''}
+                    Reader={TextReader}
+                    onReveal={state.reveal}
+                    onAnswer={(rating) => void state.answer(rating)}
+                    onUndo={() => void state.undoAnswer()}
+                    onBury={() => void state.buryCurrent()}
+                    onSuspend={() => void state.suspendCurrent()}
+                    onEdit={() =>
+                      state.review?.current && void state.openNote(state.review.current.noteId)
+                    }
+                    onCopy={() =>
+                      state.review?.current && void state.copyNote(state.review.current.noteId)
+                    }
+                    onClose={state.endReview}
+                  />
+                )}
+              </div>
             }
             panel={
               panel && (
@@ -189,6 +234,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           y={menu.y}
           color={menuNote.color}
           icon={menuNote.icon}
+          space={menuNote.space}
+          onMove={(space) => void state.moveToSpace(menu.noteId, space)}
           onOpen={() => void state.openNote(menu.noteId)}
           onCopy={() => void state.copyNote(menu.noteId)}
           onCopyWithTitle={() => void state.copyNote(menu.noteId, { withTitle: true })}

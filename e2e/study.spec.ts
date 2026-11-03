@@ -1,0 +1,227 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
+import { launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
+
+// A aba Estudos de ponta a ponta, com o FSRS de verdade. O relógio do app é adiantado com
+// NOTE_PLOT_CLOCK_OFFSET_DAYS para simular dias sem abrir o app.
+
+let folder: string
+let userData: string
+const open: Launched[] = []
+
+test.beforeEach(async () => {
+  folder = await tempDir('notes')
+  userData = await tempDir('cfg')
+  await seedFolder(folder, {
+    blocks: [{ id: 'BIO', name: 'Biologia', position: { x: 0, y: 0 } }],
+    notes: [
+      { id: 'NLEMB', text: 'Lembrete\ncomprar pão', position: { x: 0, y: 100 }, categoryId: null },
+      {
+        id: 'NMIT',
+        text: 'Fases da mitose\nprófase, metáfase, anáfase, telófase',
+        position: { x: 300, y: 100 },
+        categoryId: null
+      },
+      {
+        id: 'NKREBS',
+        text: 'Ciclo de Krebs\nmatriz mitocondrial',
+        position: { x: 600, y: 100 },
+        categoryId: null
+      }
+    ]
+  })
+})
+
+test.afterEach(async () => {
+  await Promise.all(open.splice(0).map((l) => l.app.close()))
+})
+
+async function start(offsetDays = 0, dir = userData): Promise<Page> {
+  const l = await launch(dir, {
+    NOTE_PLOT_SEMANTIC: 'off',
+    NOTE_PLOT_CLOCK_OFFSET_DAYS: String(offsetDays)
+  })
+  open.push(l)
+  await l.app.evaluate(({ dialog }, p) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [p] })) as never
+  }, folder)
+  // Depois da primeira vez, a pasta abre sozinha: espera uma das duas telas aparecer.
+  const folderScreen = l.win.getByTestId('folder-screen')
+  await expect(folderScreen.or(l.win.getByTestId('canvas'))).toBeVisible()
+  if ((await folderScreen.count()) > 0) await pickFolder(l, folder)
+  await l.win.getByTestId('canvas').waitFor()
+  return l.win
+}
+
+const card = (win: Page, id: string) =>
+  win.locator(`[data-note-id="${id}"]`).getByTestId('note-card')
+
+async function moveToStudy(win: Page, id: string) {
+  await card(win, id).click({ button: 'right' })
+  await win.getByRole('menuitem', { name: 'Mover para Estudos' }).click()
+}
+
+async function reviewAll(win: Page, answer: 'Errei' | 'Difícil' | 'Bom' | 'Fácil') {
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  const session = win.getByTestId('review-session')
+  while (!(await session.getByText(/tudo revisado por agora/i).isVisible())) {
+    await win.keyboard.press(' ')
+    await session.getByRole('button', { name: new RegExp(`^${answer}`) }).click()
+  }
+  await session.getByRole('button', { name: /voltar/i }).click()
+}
+
+test('duas abas: Notas e Estudos, cada uma com suas notas', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+
+  await expect(win.getByRole('status')).toContainText('Movida para Estudos')
+  await expect(card(win, 'NMIT')).toHaveCount(0)
+  await expect(card(win, 'NLEMB')).toHaveCount(1)
+
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await expect(card(win, 'NMIT')).toHaveCount(1)
+  await expect(card(win, 'NLEMB')).toHaveCount(0)
+  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText('Nova')
+  await expect(win.getByRole('tab', { name: /Estudos/ })).toContainText('1')
+})
+
+test('revisão: frente → resposta → nota; o histórico vira arquivos, um por revisão', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await moveToStudy(win, 'NKREBS')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+
+  await win.getByRole('button', { name: /revisar agora \(2\)/i }).click()
+  const session = win.getByTestId('review-session')
+  await expect(session.getByRole('heading', { level: 1 })).toHaveText(
+    /Fases da mitose|Ciclo de Krebs/
+  )
+  await expect(session.locator('.cm-content')).toHaveCount(0)
+
+  await win.keyboard.press(' ')
+  await expect(session.locator('.cm-content')).toBeVisible()
+  await expect(session.getByRole('button', { name: /^Bom/ })).toContainText(/min|d|m/)
+  await win.keyboard.press('4')
+  await expect(session.getByTestId('review-progress')).toHaveText('1 revisada · faltam 1')
+
+  await win.keyboard.press(' ')
+  await win.keyboard.press('4')
+  await expect(session.getByText(/tudo revisado por agora/i)).toBeVisible()
+
+  const reviewDirs = await readdir(join(folder, '.noteplot', 'reviews'))
+  expect(reviewDirs.sort()).toEqual(['NKREBS', 'NMIT'])
+  expect(await readdir(join(folder, '.noteplot', 'reviews', 'NMIT'))).toHaveLength(1)
+})
+
+test('desfazer (Ctrl+Z) devolve o card e apaga só aquela revisão', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  await win.keyboard.press(' ')
+  // "Fácil" gradua o card novo (com "Bom" ele voltaria em 10 min, como no Anki).
+  await win.keyboard.press('4')
+  await expect(win.getByText(/tudo revisado por agora/i)).toBeVisible()
+
+  await win.keyboard.press('Control+z')
+
+  await expect(
+    win.getByTestId('review-session').getByRole('heading', { name: 'Fases da mitose' })
+  ).toBeVisible()
+  await expect.poll(() => readdir(join(folder, '.noteplot', 'reviews', 'NMIT'))).toEqual([])
+})
+
+test('15 dias sem abrir: abre direto em Estudos, avisa e mostra tudo o que acumulou', async () => {
+  let win = await start()
+  await moveToStudy(win, 'NMIT')
+  await moveToStudy(win, 'NKREBS')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await reviewAll(win, 'Fácil')
+  await expect(win.getByRole('button', { name: /revisar agora/i })).toBeDisabled()
+  await open.pop()!.app.close()
+
+  win = await start(15)
+
+  await expect(win.getByRole('tab', { name: /Estudos/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(win.locator('.study-banner')).toContainText('Você ficou 15 dias sem revisar')
+  await expect(win.getByTestId('study-overdue')).toContainText('2')
+  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText(/Atrasada/)
+  await expect(win.getByTestId('review-session')).toHaveCount(0) // não começa sozinha
+  await win.getByRole('button', { name: /revisar agora \(2\)/i }).click()
+  await expect(win.getByTestId('review-progress')).toContainText('faltam 2')
+})
+
+test('sem atraso, abre na aba Notas', async () => {
+  let win = await start()
+  await moveToStudy(win, 'NMIT')
+  await open.pop()!.app.close()
+
+  win = await start(0)
+
+  await expect(win.getByRole('tab', { name: 'Notas' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('revisar só um bloco (baralho) da aba Estudos', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await moveToStudy(win, 'NKREBS')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await win.getByRole('button', { name: 'Novo bloco' }).click()
+  await win.getByRole('button', { name: '+ nota' }).click()
+  await win.getByTestId('side-panel').getByRole('textbox', { name: 'Título' }).fill('Mitocôndria')
+  await win.getByTestId('side-panel').getByRole('textbox', { name: 'Título' }).press('Enter')
+  await win.getByTestId('side-panel').getByRole('button', { name: 'Fechar' }).click()
+
+  await win.locator('.block-card').getByRole('button', { name: 'Revisar' }).click()
+
+  await expect(win.getByTestId('review-progress')).toContainText('faltam 1')
+  await expect(win.getByTestId('review-session').getByRole('heading', { level: 1 })).toHaveText(
+    'Mitocôndria'
+  )
+})
+
+test('a busca fica na aba aberta; espaço:todos busca nas duas', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+
+  await win.getByRole('searchbox').fill('mitose')
+  await expect(win.getByText('Nada encontrado')).toBeVisible()
+  await win.getByRole('searchbox').fill('mitose espaço:todos')
+  await expect(win.getByRole('option')).toHaveCount(1)
+
+  await win.getByRole('searchbox').fill('estado:novo')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await expect(win.getByRole('option')).toHaveCount(1)
+})
+
+test('duas instâncias na mesma pasta: a revisão feita numa aparece na outra', async () => {
+  const pc1 = await start()
+  await moveToStudy(pc1, 'NMIT')
+  const pc2 = await start(0, await tempDir('cfg2'))
+  await pc2.getByRole('tab', { name: /Estudos/ }).click()
+  await expect(card(pc2, 'NMIT').getByTestId('study-badge')).toHaveText('Nova', { timeout: 5000 })
+
+  await pc1.getByRole('tab', { name: /Estudos/ }).click()
+  await reviewAll(pc1, 'Fácil')
+
+  await expect(card(pc2, 'NMIT').getByTestId('study-badge')).toHaveText(/Próxima/, {
+    timeout: 15000
+  })
+})
+
+test('"Bom" num card novo o traz de volta na mesma sessão (passo de aprendizado)', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+
+  await win.keyboard.press(' ')
+  await win.keyboard.press('3')
+
+  await expect(win.getByTestId('review-progress')).toHaveText('1 revisada · faltam 1')
+  await expect(
+    win.getByTestId('review-session').getByRole('heading', { name: 'Fases da mitose' })
+  ).toBeVisible()
+})

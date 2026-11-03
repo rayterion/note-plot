@@ -7,6 +7,7 @@ import type { SearchMatch, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
 import { createPanelSlice, type PanelSlice } from './panel'
+import { createStudySlice, type StudySlice } from './study'
 
 export { AUTOSAVE_MS } from './panel'
 
@@ -26,7 +27,7 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState extends PanelSlice {
+export interface BoardState extends PanelSlice, StudySlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -91,6 +92,16 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       setSnapshot(result.snapshot)
     }
 
+    /** Abre a pasta e decide a aba inicial (com atraso, Estudos). */
+    async function openAndShow(folder: string): Promise<void> {
+      const result = await api.openFolder(folder)
+      applyOpen(result)
+      if (result.ok) {
+        set({ tab: 'notes', review: null, awayBanner: null })
+        await get().afterFolderOpened()
+      }
+    }
+
     const setSnapshot = ({ notes, blocks, links }: BoardSummary) =>
       set({ notes: byId(notes), blocks: byId(blocks), links })
 
@@ -115,8 +126,11 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       fail: (error) => set({ error })
     })
 
+    const study = createStudySlice({ api, set, get, putNote, attempt })
+
     return {
       ...panel,
+      ...study,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -133,21 +147,21 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           set({ semantic: await api.getSemanticStatus() })
           await refreshRecent()
           const startup = await api.getStartup()
-          if (startup.kind === 'open') applyOpen(await api.openFolder(startup.folder))
+          if (startup.kind === 'open') await openAndShow(startup.folder)
           else set({ screen: startup })
         }),
 
       chooseFolder: () =>
         attempt(async () => {
           const folder = await api.pickFolder()
-          if (folder) applyOpen(await api.openFolder(folder))
+          if (folder) await openAndShow(folder)
         }),
 
-      openFolder: (folder) => attempt(async () => applyOpen(await api.openFolder(folder))),
+      openFolder: (folder) => attempt(() => openAndShow(folder)),
 
       createNote: (position) =>
         attempt(async () => {
-          const note = await api.createNote({ position })
+          const note = await api.createNote({ position, space: get().tab })
           putNote(note)
           await get().openNote(note.id, { focusTitle: true })
         }),
@@ -170,7 +184,9 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       },
 
       createBlock: (position) =>
-        attempt(async () => putBlock(await api.createBlock({ name: NEW_BLOCK_NAME, position }))),
+        attempt(async () =>
+          putBlock(await api.createBlock({ name: NEW_BLOCK_NAME, position, space: get().tab }))
+        ),
 
       renameBlock(id, name) {
         const trimmed = name.trim()
@@ -215,6 +231,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         if (get().screen.kind !== 'board') return
         setSnapshot(snapshot)
         get().syncPanelWithBoard()
+        void get().refreshStudy()
       },
 
       selectNote: (noteId) => set({ selectedNoteId: noteId }),
@@ -227,7 +244,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         }
         set({ search: { ...get().search, query } })
         return attempt(async () => {
-          const { results, matches, total, warnings } = await api.search(query)
+          const { results, matches, total, warnings } = await api.search(query, get().tab)
           if (seq === searchSeq) set({ search: { query, results, matches, total, warnings } })
         })
       },

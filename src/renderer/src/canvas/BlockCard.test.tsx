@@ -58,4 +58,21 @@ describe('BlockCard', () => {
 
     expect(onAddNote).toHaveBeenCalledOnce()
   })
+
+  it('in Estudos, a block can start a review of its own cards', async () => {
+    const onReview = vi.fn()
+    render(
+      <BlockCard
+        name="Bio"
+        color="#000"
+        onRename={vi.fn()}
+        onAddNote={vi.fn()}
+        onReview={onReview}
+      />
+    )
+
+    await userEvent.setup().click(screen.getAllByRole('button', { name: /revisar/i })[0]!)
+
+    expect(onReview).toHaveBeenCalledOnce()
+  })
 })

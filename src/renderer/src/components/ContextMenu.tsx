@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import type { Space } from '../../../core/model'
 import { NOTE_COLORS, NOTE_ICONS, type NoteColor, type NoteIcon } from '../../../core/style'
 import { COLOR_HEX, ICON_LABELS, NoteIconView } from '../style'
 
@@ -7,11 +8,14 @@ interface NoteContextMenuProps {
   y: number
   color: NoteColor | null
   icon: NoteIcon | null
+  space: Space
   onOpen: () => void
   onCopy: () => void
   onCopyWithTitle: () => void
   onColor: (color: NoteColor | null) => void
   onIcon: (icon: NoteIcon | null) => void
+  /** Move a nota para a outra aba (Notas ↔ Estudos). */
+  onMove: (space: Space) => void
   onClose: () => void
 }
 
@@ -20,11 +24,13 @@ export function NoteContextMenu({
   y,
   color,
   icon,
+  space,
   onOpen,
   onCopy,
   onCopyWithTitle,
   onColor,
   onIcon,
+  onMove,
   onClose
 }: NoteContextMenuProps): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
@@ -57,6 +63,13 @@ export function NoteContextMenu({
       </button>
       <button type="button" role="menuitem" onClick={act(onCopyWithTitle)}>
         Copiar com título
+      </button>
+      <button
+        type="button"
+        role="menuitem"
+        onClick={act(() => onMove(space === 'notes' ? 'study' : 'notes'))}
+      >
+        {space === 'notes' ? 'Mover para Estudos' : 'Mover para Notas'}
       </button>
       <div className="context-section">Cor</div>
       <div className="context-swatches">

@@ -71,4 +71,17 @@ describe('NoteCard', () => {
     expect(card.dataset.color).toBeUndefined()
     expect(card.querySelector('[data-icon]')).toBeNull()
   })
+
+  it('a study card shows its badge', () => {
+    setup({
+      study: { status: 'overdue', phase: 'review', due: '', overdueDays: 2, changed: false }
+    })
+    expect(screen.getByTestId('study-badge').textContent).toBe('Atrasada · 2 d')
+    expect(screen.getByTestId('study-badge').dataset.status).toBe('overdue')
+  })
+
+  it('no badge outside Estudos', () => {
+    setup()
+    expect(screen.queryByTestId('study-badge')).toBeNull()
+  })
 })

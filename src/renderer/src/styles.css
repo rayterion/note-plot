@@ -796,3 +796,313 @@ body.resizing {
   background: rgb(30 30 30 / 88%);
   font-size: 13px;
 }
+
+/* Abas Notas | Estudos */
+.tab-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.tab-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tab-bar button[aria-selected='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+}
+
+.tab-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.canvas-slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Painel de estudos (sobre o canvas da aba Estudos) */
+.study-dashboard {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  right: 12px;
+  width: 300px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  font-size: 13px;
+}
+
+.study-banner {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #fff3d6;
+  border: 1px solid #f0d48a;
+}
+
+.study-banner .dismiss {
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+}
+
+.study-counts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.study-counts .count {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.study-counts strong {
+  font-size: 22px;
+  color: var(--ink);
+}
+
+.count.overdue strong {
+  color: var(--danger);
+}
+
+.count.new strong {
+  color: var(--accent);
+}
+
+.study-review {
+  width: 100%;
+  margin: 10px 0;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.study-review:disabled {
+  background: var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+
+.study-forecast {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 64px;
+}
+
+.forecast-day {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  flex: 1;
+  height: 100%;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.forecast-bar {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: #9bb6ea;
+}
+
+.study-footer {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Selo de estudo no cartão */
+.study-badge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: #eee;
+  color: #555;
+}
+
+.study-badge[data-status='new'] {
+  background: #dfe9fb;
+  color: #2c4f99;
+}
+
+.study-badge[data-status='due'] {
+  background: #e3f3e3;
+  color: #2f6b31;
+}
+
+.study-badge[data-status='overdue'] {
+  background: #fdecea;
+  color: var(--danger);
+}
+
+.block-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 12px 8px;
+}
+
+.block-actions .block-add {
+  margin: 0;
+}
+
+.block-review {
+  font-size: 12px;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Sessão de revisão (cobre o canvas; o painel lateral continua ao lado) */
+.review-session {
+  position: absolute;
+  z-index: 8;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+.review-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.review-tools {
+  display: flex;
+  gap: 6px;
+}
+
+.review-tools button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.review-card,
+.review-done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+  width: min(820px, 100% - 32px);
+  margin: 0 auto;
+  padding: 32px 0 16px;
+}
+
+.review-front {
+  margin: 0 0 16px;
+  font-size: 26px;
+  text-align: center;
+}
+
+.review-changed {
+  margin: 0 0 12px;
+  color: #a0781c;
+  font-size: 13px;
+}
+
+.review-reveal {
+  margin-top: 24px;
+  padding: 10px 24px;
+  font-size: 15px;
+}
+
+.review-back {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #fff;
+}
+
+.review-answers {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.review-answers .answer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 110px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+
+.review-answers small {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.answer-1 {
+  border-color: #e5534b;
+}
+
+.answer-2 {
+  border-color: #f08c3a;
+}
+
+.answer-3 {
+  border-color: #57ab5a;
+}
+
+.answer-4 {
+  border-color: #4a8fe0;
+}
+
+.review-done h1 {
+  margin-top: 15vh;
+}

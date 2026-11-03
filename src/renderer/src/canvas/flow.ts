@@ -5,7 +5,7 @@ import type { Id } from '../../../core/model'
 import type { CanvasEdge, CanvasNode, NoteCardData } from './types'
 
 export type NoteNode = Node<NoteCardData, 'note'>
-export type BlockNode = Node<{ name: string; color: string }, 'block'>
+export type BlockNode = Node<{ name: string; color: string; reviewable: boolean }, 'block'>
 export type FlowNode = NoteNode | BlockNode
 export type FlowEdge = Edge<{ linkId?: Id }>
 
@@ -62,9 +62,9 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
 }
 
 function dataOf(n: CanvasNode): FlowNode['data'] {
-  if (n.kind === 'block') return { name: n.name, color: n.color }
-  const { title, preview, long, words, color, icon } = n
-  return { title, preview, long, words, color, icon }
+  if (n.kind === 'block') return { name: n.name, color: n.color, reviewable: n.reviewable }
+  const { title, preview, long, words, color, icon, study } = n
+  return { title, preview, long, words, color, icon, study }
 }
 
 function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
@@ -77,11 +77,12 @@ function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
       d.long === n.long &&
       d.words === n.words &&
       d.color === n.color &&
-      d.icon === n.icon
+      d.icon === n.icon &&
+      JSON.stringify(d.study) === JSON.stringify(n.study)
     )
   }
   const d = old.data as BlockNode['data']
-  return d.name === n.name && d.color === n.color
+  return d.name === n.name && d.color === n.color && d.reviewable === n.reviewable
 }
 
 export function toFlowEdges(edges: CanvasEdge[]): FlowEdge[] {

@@ -1,0 +1,170 @@
+// Sessão de revisão: frente (título) → resposta (conteúdo no leitor) → Errei / Difícil / Bom / Fácil.
+
+import { Copy, PauseCircle, Pencil, SkipForward, Undo2, X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import type { Rating } from '../../../core/model'
+import type { EditorComponent } from '../panel/SidePanel'
+import type { ReviewState } from '../store/study'
+
+export interface ReviewSessionProps {
+  review: ReviewState
+  title: string
+  /** Leitor só de leitura (o mesmo editor do painel). */
+  Reader: EditorComponent
+  onReveal: () => void
+  onAnswer: (rating: Rating) => void
+  onUndo: () => void
+  onBury: () => void
+  onSuspend: () => void
+  onEdit: () => void
+  onCopy: () => void
+  onClose: () => void
+}
+
+const ANSWERS: { rating: Rating; label: string }[] = [
+  { rating: 1, label: 'Errei' },
+  { rating: 2, label: 'Difícil' },
+  { rating: 3, label: 'Bom' },
+  { rating: 4, label: 'Fácil' }
+]
+
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    target.closest('input, textarea, [contenteditable="true"]') !== null
+  )
+}
+
+export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
+  const {
+    review,
+    title,
+    Reader,
+    onReveal,
+    onAnswer,
+    onUndo,
+    onBury,
+    onSuspend,
+    onEdit,
+    onCopy,
+    onClose
+  } = props
+  const latest = useRef(props)
+  useEffect(() => {
+    latest.current = props
+  })
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const p = latest.current
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        p.onClose()
+        return
+      }
+      if (isTyping(e.target)) return
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault()
+        p.onUndo()
+      } else if (e.key === ' ' && p.review.current && !p.review.revealed) {
+        e.preventDefault()
+        p.onReveal()
+      } else if (/^[1-4]$/.test(e.key) && p.review.revealed && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault()
+        p.onAnswer(Number(e.key) as Rating)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  const current = review.current
+  return (
+    <section className="review-session" data-testid="review-session" aria-label="Revisão">
+      <header className="review-header">
+        <span data-testid="review-progress">
+          {review.done} {review.done === 1 ? 'revisada' : 'revisadas'} · faltam {review.remaining}
+        </span>
+        <div className="review-tools">
+          <button type="button" onClick={onUndo} title="Desfazer a última resposta (Ctrl+Z)">
+            <Undo2 size={15} /> Desfazer
+          </button>
+          {current && (
+            <>
+              <button type="button" onClick={onBury} title="Tira da fila até amanhã">
+                <SkipForward size={15} /> Adiar para amanhã
+              </button>
+              <button type="button" onClick={onSuspend} title="Tira da fila até reativar">
+                <PauseCircle size={15} /> Pausar
+              </button>
+              <button type="button" onClick={onEdit}>
+                <Pencil size={15} /> Editar
+              </button>
+              <button type="button" onClick={onCopy}>
+                <Copy size={15} /> Copiar
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            title="Encerrar (Esc)"
+            aria-label="Encerrar revisão"
+          >
+            <X size={15} />
+          </button>
+        </div>
+      </header>
+
+      {current ? (
+        <div className="review-card">
+          <h1 className="review-front">{title || 'Sem título'}</h1>
+          {current.badge?.changed && (
+            <p className="review-changed">Esta nota mudou desde a última revisão.</p>
+          )}
+          {!review.revealed ? (
+            <button type="button" className="review-reveal" onClick={onReveal}>
+              Mostrar resposta <kbd>Espaço</kbd>
+            </button>
+          ) : (
+            <>
+              <div className="review-back">
+                <Reader
+                  value={current.text}
+                  revision={0}
+                  onChange={() => {}}
+                  onSave={() => {}}
+                  autoFocus={false}
+                />
+              </div>
+              <div className="review-answers">
+                {ANSWERS.map(({ rating, label }) => (
+                  <button
+                    key={rating}
+                    type="button"
+                    className={`answer answer-${rating}`}
+                    onClick={() => onAnswer(rating)}
+                    title={`Tecla ${rating}`}
+                  >
+                    {label}
+                    <small>{current.preview.find((p) => p.rating === rating)?.label}</small>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="review-done">
+          <h1>Tudo revisado por agora!</h1>
+          <p>
+            {review.done} {review.done === 1 ? 'revisão' : 'revisões'} nesta sessão.
+          </p>
+          <button type="button" onClick={onClose}>
+            Voltar ao canvas
+          </button>
+        </div>
+      )}
+    </section>
+  )
+}

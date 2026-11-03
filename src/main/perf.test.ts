@@ -51,6 +51,8 @@ async function seed(folder: string) {
         JSON.stringify({
           id,
           fileName,
+          // Formato atual (título no metadado): mede o uso normal, não a migração de uma vez só.
+          title: `Nota ${i}`,
           position: { x: (i % 60) * 240, y: Math.floor(i / 60) * 180 + 200 },
           categoryId: i % 3 === 0 ? null : `B${i % BLOCKS}`,
           tags: [],

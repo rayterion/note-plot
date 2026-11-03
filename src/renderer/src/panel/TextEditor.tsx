@@ -35,7 +35,8 @@ export function TextEditor({
   revision,
   onChange,
   onSave,
-  autoFocus
+  autoFocus,
+  readOnly = false
 }: EditorProps): React.JSX.Element {
   const host = useRef<HTMLDivElement>(null)
   const view = useRef<EditorView | null>(null)
@@ -43,9 +44,9 @@ export function TextEditor({
   const [prefs, setPrefs] = useState(loadPrefs)
 
   // Últimas versões das props, lidas pelos handlers do CodeMirror (criado uma vez só).
-  const latest = useRef({ value, onChange, onSave, autoFocus })
+  const latest = useRef({ value, onChange, onSave, autoFocus, readOnly })
   useLayoutEffect(() => {
-    latest.current = { value, onChange, onSave, autoFocus }
+    latest.current = { value, onChange, onSave, autoFocus, readOnly }
   })
 
   useEffect(() => {
@@ -77,6 +78,8 @@ export function TextEditor({
             ...searchKeymap,
             indentWithTab
           ]),
+          EditorState.readOnly.of(latest.current.readOnly),
+          EditorView.editable.of(!latest.current.readOnly),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) latest.current.onChange(update.state.doc.toString())
           })
@@ -118,17 +121,24 @@ export function TextEditor({
   return (
     <div className={prefs.mono ? 'text-editor mono' : 'text-editor'}>
       <div className="text-editor-host" ref={host} data-testid="text-editor" />
-      <div className="text-editor-bar">
-        <label>
-          <input type="checkbox" checked={prefs.wrap} onChange={() => toggle('wrap')} /> Quebrar
-          linhas
-        </label>
-        <label>
-          <input type="checkbox" checked={prefs.mono} onChange={() => toggle('mono')} /> Fonte
-          monoespaçada
-        </label>
-        <span className="text-editor-hint">Ctrl+F localizar · Ctrl+S salvar</span>
-      </div>
+      {!readOnly && (
+        <div className="text-editor-bar">
+          <label>
+            <input type="checkbox" checked={prefs.wrap} onChange={() => toggle('wrap')} /> Quebrar
+            linhas
+          </label>
+          <label>
+            <input type="checkbox" checked={prefs.mono} onChange={() => toggle('mono')} /> Fonte
+            monoespaçada
+          </label>
+          <span className="text-editor-hint">Ctrl+F localizar · Ctrl+S salvar</span>
+        </div>
+      )}
     </div>
   )
+}
+
+/** O mesmo editor, só leitura (verso do card na revisão). */
+export function TextReader(props: EditorProps): React.JSX.Element {
+  return <TextEditor {...props} readOnly />
 }

@@ -13,9 +13,10 @@ function setup() {
     onCopyWithTitle: vi.fn(),
     onColor: vi.fn(),
     onIcon: vi.fn(),
+    onMove: vi.fn(),
     onClose: vi.fn()
   }
-  render(<NoteContextMenu x={10} y={20} color="azul" icon={null} {...handlers} />)
+  render(<NoteContextMenu x={10} y={20} color="azul" icon={null} space="notes" {...handlers} />)
   return { ...handlers, user: userEvent.setup() }
 }
 
@@ -52,6 +53,12 @@ describe('NoteContextMenu', () => {
 
     await h.user.click(screen.getByRole('menuitemradio', { name: 'Sem ícone' }))
     expect(h.onIcon).toHaveBeenLastCalledWith(null)
+  })
+
+  it('moves a Notas note to Estudos', async () => {
+    const h = setup()
+    await h.user.click(screen.getByRole('menuitem', { name: 'Mover para Estudos' }))
+    expect(h.onMove).toHaveBeenCalledWith('study')
   })
 
   it('Escape closes', async () => {

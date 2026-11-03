@@ -5,9 +5,17 @@ interface BlockCardProps {
   color: string
   onRename: (name: string) => void
   onAddNote: () => void
+  /** Só na aba Estudos: revisar os cards deste bloco. */
+  onReview?: () => void
 }
 
-export function BlockCard({ name, color, onRename, onAddNote }: BlockCardProps): React.JSX.Element {
+export function BlockCard({
+  name,
+  color,
+  onRename,
+  onAddNote,
+  onReview
+}: BlockCardProps): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null)
   const cancelled = useRef(false)
 
@@ -41,9 +49,16 @@ export function BlockCard({ name, color, onRename, onAddNote }: BlockCardProps):
           </span>
         )}
       </div>
-      <button type="button" className="block-add nodrag" onClick={onAddNote}>
-        + nota
-      </button>
+      <div className="block-actions">
+        <button type="button" className="block-add nodrag" onClick={onAddNote}>
+          + nota
+        </button>
+        {onReview && (
+          <button type="button" className="block-review nodrag" onClick={onReview}>
+            Revisar
+          </button>
+        )}
+      </div>
     </div>
   )
 }

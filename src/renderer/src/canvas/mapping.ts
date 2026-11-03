@@ -14,7 +14,8 @@ export function toCanvas(
       kind: 'block',
       position: b.position,
       name: b.name,
-      color: b.color
+      color: b.color,
+      reviewable: b.space === 'study'
     })),
     ...notes.map((n): CanvasNode => ({
       id: n.id,
@@ -26,6 +27,7 @@ export function toCanvas(
       words: n.words,
       color: n.color,
       icon: n.icon,
+      study: n.study ?? null,
       categoryId: n.categoryId
     }))
   ]

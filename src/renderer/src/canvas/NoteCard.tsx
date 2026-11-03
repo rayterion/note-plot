@@ -2,6 +2,8 @@
 
 import { Copy } from 'lucide-react'
 import type { NoteColor, NoteIcon } from '../../../core/style'
+import type { StudyBadge } from '../../../core/studyService'
+import { badgeLabel } from '../study/badge'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
 export interface NoteCardProps {
@@ -12,6 +14,8 @@ export interface NoteCardProps {
   words: number
   color: NoteColor | null
   icon: NoteIcon | null
+  /** Só no espaço Estudos. */
+  study?: StudyBadge | null
   onOpen: () => void
   onCopy: () => void
 }
@@ -23,6 +27,7 @@ export function NoteCard({
   words,
   color,
   icon,
+  study,
   onOpen,
   onCopy
 }: NoteCardProps): React.JSX.Element {
@@ -61,6 +66,11 @@ export function NoteCard({
       {long && (
         <div className="note-size" data-testid="note-size">
           {wordsLabel(words)}
+        </div>
+      )}
+      {study && (
+        <div className="study-badge" data-testid="study-badge" data-status={study.status}>
+          {badgeLabel(study)}
         </div>
       )}
     </div>

@@ -5,6 +5,7 @@ import type { SemanticStatus } from '../../../core/semantic'
 import type { Block, Link } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import { createBoardStore } from './boardStore'
+import { emptyStats } from './testing'
 
 const block: Block = { id: 'B1', name: 'Casa', position: { x: 0, y: 0 }, color: '#f6c344' }
 
@@ -24,6 +25,7 @@ function note(over: Partial<NoteSummary> = {}): NoteSummary {
     long: false,
     color: null,
     icon: null,
+    space: 'notes',
     ...over
   }
 }
@@ -67,6 +69,16 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     createLink: fail,
     removeLink: fail,
     search: fail,
+    setNoteSpace: fail,
+    getStudyQueue: async () => [],
+    getStudyStats: async () => emptyStats(),
+    getStudyCard: fail,
+    reviewCard: fail,
+    undoReview: async () => null,
+    suspendCard: fail,
+    buryCard: fail,
+    getStudySettings: fail,
+    setStudySettings: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
     getRecentFolders: async () => [],
     on: (event, listener) => {
@@ -171,7 +183,7 @@ describe('board actions', () => {
 
     await store.getState().createNote({ x: 5, y: 5 })
 
-    expect(createNote).toHaveBeenCalledWith({ position: { x: 5, y: 5 } })
+    expect(createNote).toHaveBeenCalledWith({ position: { x: 5, y: 5 }, space: 'notes' })
     expect(store.getState().notes.N2).toEqual(created)
   })
 
@@ -226,7 +238,11 @@ describe('board actions', () => {
     await store.getState().renameBlock('B2', 'Trabalho')
     await store.getState().moveBlock('B2', { x: 3, y: 4 })
 
-    expect(createBlock).toHaveBeenCalledWith({ name: 'Nova categoria', position: { x: 1, y: 2 } })
+    expect(createBlock).toHaveBeenCalledWith({
+      name: 'Nova categoria',
+      position: { x: 1, y: 2 },
+      space: 'notes'
+    })
     expect(store.getState().blocks.B2).toMatchObject({ name: 'Trabalho', position: { x: 3, y: 4 } })
   })
 

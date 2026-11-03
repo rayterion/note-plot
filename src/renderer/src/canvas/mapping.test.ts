@@ -20,7 +20,8 @@ function note(id: string, categoryId: string | null): NoteSummary {
     preview: 'corpo',
     long: false,
     color: 'azul',
-    icon: 'prompt'
+    icon: 'prompt',
+    space: 'notes'
   }
 }
 
@@ -33,7 +34,8 @@ describe('toCanvas', () => {
       kind: 'block',
       position: { x: 0, y: 0 },
       name: 'Casa',
-      color: '#f6c344'
+      color: '#f6c344',
+      reviewable: false
     })
     expect(nodes).toContainEqual({
       id: 'N1',
@@ -45,6 +47,7 @@ describe('toCanvas', () => {
       words: 2,
       color: 'azul',
       icon: 'prompt',
+      study: null,
       categoryId: null
     })
   })

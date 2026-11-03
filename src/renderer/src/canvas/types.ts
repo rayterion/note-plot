@@ -2,6 +2,7 @@
 
 import type { Id, Point } from '../../../core/model'
 import type { NoteColor, NoteIcon } from '../../../core/style'
+import type { StudyBadge } from '../../../core/studyService'
 
 /** O que o cartão mostra (nunca o texto completo). Alias de tipo: o React Flow exige Record. */
 export type NoteCardData = {
@@ -11,11 +12,13 @@ export type NoteCardData = {
   words: number
   color: NoteColor | null
   icon: NoteIcon | null
+  /** Selo de estudo (só no espaço Estudos). */
+  study: StudyBadge | null
 }
 
 export type CanvasNode =
   | ({ id: Id; kind: 'note'; position: Point; categoryId: Id | null } & NoteCardData)
-  | { id: Id; kind: 'block'; position: Point; name: string; color: string }
+  | { id: Id; kind: 'block'; position: Point; name: string; color: string; reviewable: boolean }
 
 export type CanvasNodeKind = CanvasNode['kind']
 export type CanvasEdgeKind = 'note-block' | 'note-note'
@@ -36,6 +39,8 @@ export interface CanvasActions {
   /** Botão direito num cartão: posição na tela para o menu. */
   onNoteContextMenu: (id: Id, x: number, y: number) => void
   onNoteSelect: (id: Id) => void
+  /** Botão "Revisar" de um bloco da aba Estudos. */
+  onBlockReview: (blockId: Id) => void
   onBlockRename: (id: Id, name: string) => void
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void

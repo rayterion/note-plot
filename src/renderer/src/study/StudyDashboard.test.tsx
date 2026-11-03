@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { emptyStats } from '../store/testing'
+import { StudyDashboard } from './StudyDashboard'
+
+afterEach(cleanup)
+
+const stats = emptyStats({
+  overdue: 40,
+  dueToday: 5,
+  new: 47,
+  suspended: 2,
+  total: 120,
+  streak: 6,
+  forecast: [
+    { day: '2026-11-10', count: 45 },
+    { day: '2026-11-11', count: 3 },
+    { day: '2026-11-12', count: 0 },
+    { day: '2026-11-13', count: 8 },
+    { day: '2026-11-14', count: 1 },
+    { day: '2026-11-15', count: 0 },
+    { day: '2026-11-16', count: 2 }
+  ]
+})
+
+function setup(over: Partial<Parameters<typeof StudyDashboard>[0]> = {}) {
+  const props = { stats, banner: null, onReview: vi.fn(), onDismissBanner: vi.fn(), ...over }
+  render(<StudyDashboard {...props} />)
+  return { ...props, user: userEvent.setup() }
+}
+
+describe('StudyDashboard', () => {
+  it('shows what is pending: overdue, today and new', () => {
+    setup()
+    expect(screen.getByTestId('study-overdue').textContent).toContain('40')
+    expect(screen.getByTestId('study-today').textContent).toContain('5')
+    expect(screen.getByTestId('study-new').textContent).toContain('47')
+    expect(screen.getByText(/6 dias seguidos/)).toBeTruthy()
+  })
+
+  it('"Revisar agora" shows the total pending and starts the session', async () => {
+    const h = setup()
+    const button = screen.getByRole('button', { name: /revisar agora \(92\)/i })
+    await h.user.click(button)
+    expect(h.onReview).toHaveBeenCalledOnce()
+  })
+
+  it('nothing pending: the button is disabled', () => {
+    setup({ stats: emptyStats({ total: 3 }) })
+    expect(
+      (screen.getByRole('button', { name: /revisar agora/i }) as HTMLButtonElement).disabled
+    ).toBe(true)
+  })
+
+  it('shows the 7-day forecast', () => {
+    setup()
+    expect(screen.getAllByTestId('forecast-day')).toHaveLength(7)
+    expect(screen.getAllByTestId('forecast-day')[0]!.getAttribute('title')).toMatch(/45/)
+  })
+
+  it('the away banner tells how long and how much is pending', async () => {
+    const h = setup({ banner: { daysAway: 12, pending: 87, overdue: 40, new: 47 } })
+    expect(screen.getByRole('status').textContent).toBe(
+      'Você ficou 12 dias sem revisar: 87 pendentes (40 atrasadas, 47 novas).'
+    )
+    await h.user.click(screen.getByRole('button', { name: /dispensar/i }))
+    expect(h.onDismissBanner).toHaveBeenCalledOnce()
+  })
+})

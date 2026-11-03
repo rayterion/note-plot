@@ -1,0 +1,85 @@
+// Painel da aba Estudos: o que está pendente, a semana que vem e a constância.
+
+import type { StudyStats } from '../../../core/study'
+import type { AwayBanner } from '../store/study'
+
+interface StudyDashboardProps {
+  stats: StudyStats
+  banner: AwayBanner | null
+  onReview: () => void
+  onDismissBanner: () => void
+}
+
+const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+
+export function StudyDashboard({
+  stats,
+  banner,
+  onReview,
+  onDismissBanner
+}: StudyDashboardProps): React.JSX.Element {
+  const pending = stats.overdue + stats.dueToday + stats.new
+  const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
+  return (
+    <section className="study-dashboard" aria-label="Painel de estudos">
+      {banner && (
+        <div className="study-banner">
+          <span role="status">
+            {banner.daysAway !== null
+              ? `Você ficou ${banner.daysAway} ${banner.daysAway === 1 ? 'dia' : 'dias'} sem revisar: `
+              : 'Revisões atrasadas: '}
+            {`${banner.pending} pendentes (${banner.overdue} atrasadas, ${banner.new} novas).`}
+          </span>
+          <button
+            type="button"
+            className="dismiss"
+            aria-label="Dispensar aviso"
+            onClick={onDismissBanner}
+          >
+            ✕
+          </button>
+        </div>
+      )}
+      <div className="study-counts">
+        <div data-testid="study-overdue" className="count overdue">
+          <strong>{stats.overdue}</strong> atrasadas
+        </div>
+        <div data-testid="study-today" className="count today">
+          <strong>{stats.dueToday}</strong> para hoje
+        </div>
+        <div data-testid="study-new" className="count new">
+          <strong>{stats.new}</strong> novas
+        </div>
+      </div>
+      <button type="button" className="study-review" disabled={pending === 0} onClick={onReview}>
+        Revisar agora ({pending})
+      </button>
+      {stats.forecast.length > 0 && (
+        <div className="study-forecast" aria-label="Próximos 7 dias">
+          {stats.forecast.map((f, i) => (
+            <div
+              key={f.day}
+              className="forecast-day"
+              data-testid="forecast-day"
+              title={`${f.day}: ${f.count} ${f.count === 1 ? 'card' : 'cards'}`}
+            >
+              <div
+                className="forecast-bar"
+                style={{ height: `${Math.round((f.count / peak) * 100)}%` }}
+              />
+              <span>{i === 0 ? 'hoje' : WEEKDAY[new Date(`${f.day}T12:00:00`).getDay()]}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="study-footer">
+        <span>
+          {stats.streak > 0 ? `${stats.streak} dias seguidos` : 'Comece hoje uma sequência'}
+        </span>
+        <span>
+          {stats.total} cards{stats.suspended > 0 ? ` · ${stats.suspended} pausados` : ''}
+        </span>
+      </div>
+    </section>
+  )
+}

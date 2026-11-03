@@ -2,6 +2,7 @@
 
 import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SemanticStatus } from '../../../core/semantic'
+import type { StudyStats } from '../../../core/study'
 import type { NotePlotApi } from '../../../shared/ipc'
 
 export function summary(over: Partial<NoteSummary> = {}): NoteSummary {
@@ -20,6 +21,24 @@ export function summary(over: Partial<NoteSummary> = {}): NoteSummary {
     long: false,
     color: null,
     icon: null,
+    space: 'notes',
+    study: null,
+    ...over
+  }
+}
+
+export function emptyStats(over: Partial<StudyStats> = {}): StudyStats {
+  return {
+    overdue: 0,
+    dueToday: 0,
+    new: 0,
+    suspended: 0,
+    total: 0,
+    forecast: [],
+    streak: 0,
+    reviewsByDay: [],
+    lastReviewAt: null,
+    daysAway: null,
     ...over
   }
 }
@@ -58,6 +77,21 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     createLink: fail,
     removeLink: fail,
     search: fail,
+    setNoteSpace: fail,
+    getStudyQueue: async () => [],
+    getStudyStats: async () => emptyStats(),
+    getStudyCard: fail,
+    reviewCard: fail,
+    undoReview: async () => null,
+    suspendCard: fail,
+    buryCard: fail,
+    getStudySettings: async () => ({
+      retention: 0.9,
+      dayStartHour: 4,
+      newPerDay: null,
+      reviewsPerDay: null
+    }),
+    setStudySettings: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
     getRecentFolders: async () => [],
     on: (event, listener) => {

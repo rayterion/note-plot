@@ -33,6 +33,13 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Arrastar a ponta do fio', description: 'Mudar a nota de bloco' },
   { keys: 'Arrastar o ponto azul', description: 'Ligar uma nota a outra' },
   { keys: 'Delete', description: 'Apagar o fio selecionado' },
+  { keys: 'Espaço (revisão)', description: 'Mostrar a resposta' },
+  { keys: '1 · 2 · 3 · 4 (revisão)', description: 'Errei · Difícil · Bom · Fácil' },
+  { keys: 'Ctrl+Z (revisão)', description: 'Desfazer a última resposta' },
+  {
+    keys: 'Botão direito → Mover',
+    description: 'Levar a nota para Estudos (ou de volta para Notas)'
+  },
   { keys: 'F1 ou ?', description: 'Mostrar esta ajuda', action: 'help' }
 ]
 

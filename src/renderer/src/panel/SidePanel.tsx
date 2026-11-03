@@ -14,6 +14,8 @@ export interface EditorProps {
   onSave: () => void
   /** Falso numa nota nova: o cursor fica no campo de título. */
   autoFocus: boolean
+  /** Leitor da revisão: mostra o texto sem permitir editar. */
+  readOnly?: boolean
 }
 
 export type EditorComponent = (props: EditorProps) => React.JSX.Element

@@ -122,6 +122,7 @@ const BlockNodeView = memo(function BlockNodeView({
         color={data.color}
         onRename={(name) => actions.onBlockRename(id, name)}
         onAddNote={() => actions.onAddNoteToBlock(id)}
+        onReview={data.reviewable ? () => actions.onBlockReview(id) : undefined}
       />
       <Handle id={HANDLES.catOut} type="source" position={Position.Bottom} isConnectable={false} />
     </div>
@@ -172,6 +173,7 @@ function CanvasInner({
       onNoteCopy: (...a) => actionsRef.current.onNoteCopy(...a),
       onNoteContextMenu: (...a) => actionsRef.current.onNoteContextMenu(...a),
       onNoteSelect: (...a) => actionsRef.current.onNoteSelect(...a),
+      onBlockReview: (...a) => actionsRef.current.onBlockReview(...a),
       onBlockRename: (...a) => actionsRef.current.onBlockRename(...a),
       onCreateNote: (...a) => actionsRef.current.onCreateNote(...a),
       onCreateBlock: (...a) => actionsRef.current.onCreateBlock(...a),

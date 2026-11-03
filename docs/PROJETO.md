@@ -167,7 +167,7 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 
 # Planejado — Fases 6 e 7
 
-A Fase 6 está implementada (decisões 31–36). A Fase 7 ainda não. Cada decisão abaixo tem um padrão proposto; as perguntas em aberto estão no fim.
+As Fases 6 e 7 estão implementadas (decisões 31–36 e 41–48). Cada decisão abaixo tem um padrão proposto; as perguntas em aberto estão no fim.
 
 ## Fase 6 — Arquivos grandes, painel lateral, cor/ícone e copiar
 
@@ -323,3 +323,22 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
 38. **Copiar:** por padrão, só o conteúdo, sem título (o caso dos prompts). O menu de contexto tem "Copiar com título", que põe título + linha em branco + conteúdo.
 39. **Editor com números de linha**, como no VS Code, com a linha atual destacada na margem.
 40. **Sem destaque das ocorrências iguais à seleção.** O editor deixou de marcar automaticamente os outros trechos iguais ao selecionado; em textos repetitivos isso parecia uma seleção múltipla. Para achar ocorrências, use o Ctrl+F.
+
+## Decisões da implementação da Fase 7
+
+41. **Espaços:** cada nota e cada bloco têm `space` ('notes' | 'study'); metadado antigo sem o campo conta como Notas. Cada aba tem o seu canvas. As regras de não sobrepor, as categorias e os fios valem dentro de um espaço: não dá para pôr uma nota num bloco de outro espaço nem ligar notas de espaços diferentes. Mover uma nota de aba tira a categoria, remove os fios dela e a põe na coluna de entrada do outro espaço.
+42. **Card = nota do espaço Estudos.** A frente é o título (metadado) e o verso é o conteúdo, mostrado no mesmo editor do painel em modo só leitura. O card é criado quando a nota entra em Estudos (`.noteplot/study/<id>.json`). Ao voltar para Notas, o card e o histórico ficam guardados; se a nota voltar para Estudos, continua de onde parou.
+43. **FSRS** via ts-fsrs, com retenção desejada de 90% e **fuzz desligado**: o mesmo histórico dá exatamente o mesmo estado nas duas máquinas. Passos de aprendizado do próprio FSRS: "Bom" num card novo o traz de volta em ~10 min, ainda na mesma sessão (um card em aprendizado entra na fila até 20 min antes de vencer, como no Anki); "Fácil" já agenda para dias depois.
+44. **Histórico:** uma revisão por arquivo em `.noteplot/reviews/<noteId>/<id>.json` (data, nota de 1 a 4, duração, hash do conteúdo, id da instalação). O estado de cada card é recalculado reproduzindo o histórico em ordem, sem duplicatas. Desfazer (Ctrl+Z) apaga só a revisão feita nesta sessão, nesta máquina. O id da instalação fica na config local. O observador da pasta desce até as revisões, então a revisão feita na outra máquina aparece sozinha.
+45. **Fila e dia de estudo:** o dia vira às 4h, no horário local. A ordem é: atrasados (os de menor chance estimada de lembrar primeiro), os de hoje e os novos (os mais antigos primeiro). Sem limite diário por padrão; limites opcionais descontam o que já foi feito no dia. Cards pausados saem da fila; cards adiados voltam no próximo dia de estudo; revisar um card adiado tira o adiamento.
+46. **Ao abrir:** se há cards atrasados, o app abre na aba Estudos com o aviso ("Você ficou 15 dias sem revisar: 5 pendentes (3 atrasadas, 2 novas)"), sem começar a sessão sozinho. Sem atraso, abre em Notas, e a aba Estudos mostra o número de pendentes.
+47. **Interface de estudo:**
+    - O painel sobre o canvas de Estudos mostra atrasadas, de hoje e novas, um botão "Revisar agora (N)", a previsão dos próximos 7 dias e os dias seguidos.
+    - Cada bloco de Estudos tem "Revisar", que revisa só aquele baralho.
+    - A sessão tem: Espaço mostra a resposta, as teclas 1–4 respondem (cada botão mostra o próximo intervalo), Ctrl+Z desfaz, e há Adiar para amanhã, Pausar, Editar (abre o painel lateral ao lado) e Copiar. Avisa quando a nota mudou desde a última revisão.
+    - O cartão mostra um selo: Nova, Para hoje, Atrasada · N d, Próxima · dd/mm, Pausada, Adiada, e "· mudou".
+48. **Busca:** fica no espaço da aba aberta. `espaço:todos` busca nos dois, e `espaço:notas` / `espaço:estudos` escolhem um. Filtros `estado:` (novo, aprendendo, revisao, pausado, adiado) e `vence:` (hoje, atrasada, Nd).
+
+**Testes com o tempo:** `NOTE_PLOT_CLOCK_OFFSET_DAYS` adianta o relógio do app. Os testes e2e reabrem o app "15 dias depois" para ver a fila acumulada.
+
+**Pendente:** ainda não há tela para mudar as configurações de estudo (retenção, hora de virada, limites). O núcleo e o IPC já suportam; por enquanto, só editando `.noteplot/settings/study.json`.

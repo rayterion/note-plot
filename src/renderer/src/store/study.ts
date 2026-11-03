@@ -1,0 +1,219 @@
+// Aba Estudos: abas, painel de estudos, aviso de atraso e a sessão de revisão.
+
+import type { NoteSummary } from '../../../core/board'
+import type { Id, Rating, Space } from '../../../core/model'
+import type { StudyStats } from '../../../core/study'
+import type { PreviewOption, StudyBadge } from '../../../core/studyService'
+import type { NotePlotApi } from '../../../shared/ipc'
+import type { BoardState } from './boardStore'
+
+export interface ReviewCardState {
+  noteId: Id
+  text: string
+  preview: PreviewOption[]
+  badge: StudyBadge | null
+}
+
+export interface ReviewState {
+  /** Revisão limitada a um bloco (baralho). */
+  blockId?: Id
+  /** null = fila acabou (tela de fim). */
+  current: ReviewCardState | null
+  revealed: boolean
+  /** Cards ainda na fila (inclui o atual). */
+  remaining: number
+  done: number
+  shownAt: number
+}
+
+export interface AwayBanner {
+  daysAway: number | null
+  pending: number
+  overdue: number
+  new: number
+}
+
+export interface StudySlice {
+  tab: Space
+  studyStats: StudyStats | null
+  awayBanner: AwayBanner | null
+  review: ReviewState | null
+  setTab(tab: Space): void
+  refreshStudy(): Promise<void>
+  /** Depois de abrir uma pasta: com cards atrasados, vai direto para a aba Estudos (decisão 26). */
+  afterFolderOpened(): Promise<void>
+  dismissBanner(): void
+  moveToSpace(noteId: Id, space: Space): Promise<void>
+  startReview(blockId?: Id): Promise<void>
+  reveal(): void
+  answer(rating: Rating): Promise<void>
+  undoAnswer(): Promise<void>
+  buryCurrent(): Promise<void>
+  suspendCurrent(): Promise<void>
+  endReview(): void
+}
+
+interface Ctx {
+  api: NotePlotApi
+  set: (partial: Partial<BoardState>) => void
+  get: () => BoardState
+  putNote: (note: NoteSummary) => void
+  attempt: (action: () => Promise<void>) => Promise<void>
+}
+
+export function createStudySlice({ api, set, get, putNote, attempt }: Ctx): StudySlice {
+  async function loadCard(noteId: Id): Promise<ReviewCardState> {
+    const [{ badge, preview }, { text }] = await Promise.all([
+      api.getStudyCard(noteId),
+      api.readNote(noteId)
+    ])
+    return { noteId, text, preview, badge }
+  }
+
+  /** Pede a fila de novo ao processo principal (cards em aprendizado podem voltar) e mostra o primeiro. */
+  async function showNext(): Promise<void> {
+    const review = get().review
+    if (!review) return
+    const queue = await api.getStudyQueue(review.blockId)
+    const next = queue[0]
+    const current = next ? await loadCard(next.noteId) : null
+    if (!get().review) return
+    set({
+      review: {
+        ...get().review!,
+        current,
+        revealed: false,
+        remaining: queue.length,
+        shownAt: Date.now()
+      }
+    })
+  }
+
+  const patchReview = (p: Partial<ReviewState>) => {
+    const review = get().review
+    if (review) set({ review: { ...review, ...p } })
+  }
+
+  return {
+    tab: 'notes',
+    studyStats: null,
+    awayBanner: null,
+    review: null,
+
+    setTab(tab) {
+      if (get().tab === tab) return
+      set({ tab, focus: null })
+      const { search } = get()
+      if (search.results !== null) void get().setSearchQuery(search.query)
+    },
+
+    refreshStudy: () =>
+      attempt(async () => {
+        set({ studyStats: await api.getStudyStats() })
+      }),
+
+    async afterFolderOpened() {
+      await get().refreshStudy()
+      const stats = get().studyStats
+      if (!stats || stats.overdue === 0) return
+      set({
+        tab: 'study',
+        awayBanner: {
+          daysAway: stats.daysAway,
+          pending: stats.overdue + stats.dueToday + stats.new,
+          overdue: stats.overdue,
+          new: stats.new
+        }
+      })
+    },
+
+    dismissBanner: () => set({ awayBanner: null }),
+
+    moveToSpace: (noteId, space) =>
+      attempt(async () => {
+        putNote(await api.setNoteSpace(noteId, space))
+        set({
+          toast: {
+            message: space === 'study' ? 'Movida para Estudos' : 'Movida para Notas',
+            seq: (get().toast?.seq ?? 0) + 1
+          }
+        })
+        await get().refreshStudy()
+      }),
+
+    startReview: (blockId) =>
+      attempt(async () => {
+        const queue = await api.getStudyQueue(blockId)
+        if (queue.length === 0) {
+          set({ toast: { message: 'Nada para revisar agora', seq: (get().toast?.seq ?? 0) + 1 } })
+          return
+        }
+        set({
+          awayBanner: null,
+          review: {
+            blockId,
+            current: null,
+            revealed: false,
+            remaining: queue.length,
+            done: 0,
+            shownAt: Date.now()
+          }
+        })
+        await showNext()
+      }),
+
+    reveal() {
+      if (get().review?.current) patchReview({ revealed: true })
+    },
+
+    answer: (rating) =>
+      attempt(async () => {
+        const review = get().review
+        if (!review?.current || !review.revealed) return
+        const durationMs = Date.now() - review.shownAt
+        putNote(await api.reviewCard(review.current.noteId, rating, durationMs))
+        patchReview({ done: review.done + 1 })
+        await showNext()
+      }),
+
+    undoAnswer: () =>
+      attempt(async () => {
+        const review = get().review
+        if (!review) return
+        const noteId = await api.undoReview()
+        if (!noteId) return
+        const [card, queue] = await Promise.all([
+          loadCard(noteId),
+          api.getStudyQueue(review.blockId)
+        ])
+        patchReview({
+          current: card,
+          revealed: false,
+          done: Math.max(0, review.done - 1),
+          remaining: queue.length,
+          shownAt: Date.now()
+        })
+      }),
+
+    buryCurrent: () =>
+      attempt(async () => {
+        const current = get().review?.current
+        if (!current) return
+        putNote(await api.buryCard(current.noteId))
+        await showNext()
+      }),
+
+    suspendCurrent: () =>
+      attempt(async () => {
+        const current = get().review?.current
+        if (!current) return
+        putNote(await api.suspendCard(current.noteId, true))
+        await showNext()
+      }),
+
+    endReview() {
+      set({ review: null })
+      void get().refreshStudy()
+    }
+  }
+}
