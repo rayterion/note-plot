@@ -31,6 +31,16 @@ const handlers: IpcHandlers = {
   createLink: unused,
   removeLink: unused,
   search: unused,
+  setNoteSpace: unused,
+  getStudyQueue: unused,
+  getStudyStats: unused,
+  getStudyCard: unused,
+  reviewCard: unused,
+  undoReview: unused,
+  suspendCard: unused,
+  buryCard: unused,
+  getStudySettings: unused,
+  setStudySettings: unused,
   getSemanticStatus: unused,
   getRecentFolders: unused
 }

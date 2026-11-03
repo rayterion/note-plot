@@ -56,6 +56,8 @@ export interface Link {
 export interface LocalConfig {
   lastFolder: string | null
   recentFolders: string[]
+  /** Identifica esta máquina nas revisões (Fase 7). */
+  installId?: string
 }
 
 // ---- Revisão espaçada (Fase 7) ----

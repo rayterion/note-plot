@@ -3,12 +3,15 @@ import { join } from 'node:path'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
 import { createSemanticIndex } from '../core/semantic'
+import { createStudy } from '../core/studyService'
 import { createUlid } from '../core/ulid'
 import { eventChannel, registerHandlers } from '../shared/ipc'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
-import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
+import { JsonLocalConfigStore, ensureInstallId } from './adapters/JsonLocalConfigStore'
+import { FsrsScheduler } from './adapters/FsrsScheduler'
+import { fsStudy } from './adapters/FsStudyRepository'
 import { JsonEmbeddingStore, embeddingFileFor } from './adapters/JsonEmbeddingStore'
 import { MiniSearchIndex } from './adapters/MiniSearchIndex'
 import { MULTILINGUAL_E5_SMALL } from './adapters/models'
@@ -20,6 +23,14 @@ import { createSession } from './session'
 let mainWindow: BrowserWindow | null = null
 
 const newId = createUlid()
+
+// NOTE_PLOT_CLOCK_OFFSET_DAYS adianta o relógio do app (só para testes: "ficar 15 dias sem abrir").
+const clockOffsetMs = Number(process.env['NOTE_PLOT_CLOCK_OFFSET_DAYS'] ?? 0) * 86_400_000
+const now = () => new Date(Date.now() + clockOffsetMs)
+
+const configStore = new JsonLocalConfigStore(join(app.getPath('userData'), 'config.json'))
+// Resolvido antes de registrar os canais IPC (ver whenReady).
+let installId = 'desconhecida'
 
 // Um só modelo carregado para todas as pastas. Baixado na primeira vez para a pasta local do app.
 // NOTE_PLOT_MODELS_DIR permite apontar para modelos já baixados (instalação offline, testes).
@@ -33,7 +44,7 @@ const embedder = new TransformersEmbedder({
 
 const session = createSession({
   // userData: %APPDATA%/note-plot no Windows, ~/.config/note-plot no Linux.
-  config: new JsonLocalConfigStore(join(app.getPath('userData'), 'config.json')),
+  config: configStore,
   folderExists,
   async pickFolder() {
     const options: Electron.OpenDialogOptions = {
@@ -52,14 +63,14 @@ const session = createSession({
         console.warn(`Metadado ignorado: ${file}`, reason)
       ),
       newId,
-      now: () => new Date()
+      now
     }),
   appInfo: () => ({ name: app.getName(), version: app.getVersion(), platform: process.platform }),
   watcher: new ChokidarFolderWatcher(),
   notify: (snapshot) => mainWindow?.webContents.send(eventChannel('boardChanged'), snapshot),
   onError: (error) => console.warn('Falha ao reler a pasta:', error),
   createSearch: () => createSearch(new MiniSearchIndex()),
-  now: () => new Date(),
+  now,
   // NOTE_PLOT_SEMANTIC=off desliga a busca por significado (máquinas fracas, testes).
   createSemantic:
     process.env['NOTE_PLOT_SEMANTIC'] === 'off'
@@ -74,7 +85,15 @@ const session = createSession({
             limit: profile.limit
           }),
   notifySemantic: (status) => mainWindow?.webContents.send(eventChannel('semanticStatus'), status),
-  writeClipboard: (text) => clipboard.writeText(text)
+  writeClipboard: (text) => clipboard.writeText(text),
+  createStudy: (folder) =>
+    createStudy({
+      repo: fsStudy(folder, (file, reason) => console.warn(`Revisão ignorada: ${file}`, reason)),
+      scheduler: (settings) => new FsrsScheduler(settings.retention),
+      newId,
+      now,
+      installId
+    })
 })
 
 function createWindow(): void {
@@ -101,7 +120,8 @@ function createWindow(): void {
   }
 }
 
-void app.whenReady().then(() => {
+void app.whenReady().then(async () => {
+  installId = await ensureInstallId(configStore)
   registerHandlers((channel, listener) => ipcMain.handle(channel, listener), session)
   createWindow()
 

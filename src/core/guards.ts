@@ -1,6 +1,6 @@
 // Validação dos metadados lidos do disco. Arquivo inválido é ignorado, nunca apagado.
 
-import type { Block, Link, NoteMeta, Point } from './model'
+import type { Block, Link, NoteMeta, Point, Review, StudyCardMeta, StudySettings } from './model'
 
 type Obj = Record<string, unknown>
 
@@ -42,4 +42,40 @@ export function isBlock(v: unknown): v is Block {
 
 export function isLink(v: unknown): v is Link {
   return isObj(v) && isStr(v.id) && isStr(v.fromNoteId) && isStr(v.toNoteId)
+}
+
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const isLimit = (v: unknown) => v === null || (isNum(v) && v >= 0)
+
+export function isReview(v: unknown): v is Review {
+  return (
+    isObj(v) &&
+    isStr(v.id) &&
+    isStr(v.noteId) &&
+    isStr(v.at) &&
+    (v.rating === 1 || v.rating === 2 || v.rating === 3 || v.rating === 4) &&
+    isNum(v.durationMs) &&
+    isStr(v.contentHash) &&
+    isStr(v.installId)
+  )
+}
+
+export function isStudyCardMeta(v: unknown): v is StudyCardMeta {
+  return (
+    isObj(v) &&
+    isStr(v.id) &&
+    isStr(v.addedAt) &&
+    typeof v.suspended === 'boolean' &&
+    (v.buriedUntil === null || isStr(v.buriedUntil))
+  )
+}
+
+export function isStudySettings(v: unknown): v is StudySettings {
+  return (
+    isObj(v) &&
+    isNum(v.retention) &&
+    isNum(v.dayStartHour) &&
+    isLimit(v.newPerDay) &&
+    isLimit(v.reviewsPerDay)
+  )
 }

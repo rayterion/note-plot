@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoardSnapshot, NoteView } from './board'
 import type { Block, Link } from './model'
 import { createSearch } from './search'
+import type { StudyBadge } from './studyService'
 import { NaiveTextIndex } from './testing/memory'
 
 const now = new Date(2026, 10, 3, 12)
@@ -274,5 +275,60 @@ describe('title lives in the metadata', () => {
     snapshot.notes[3] = { ...snapshot.notes[3]!, title: 'Renomeado' }
 
     expect(search.query('renomeado', snapshot, now).results.map((r) => r.noteId)).toEqual(['N9'])
+  })
+})
+
+describe('spaces and study filters', () => {
+  const badge = (status: StudyBadge['status'], over: Partial<StudyBadge> = {}): StudyBadge => ({
+    status,
+    phase: status === 'new' ? 'new' : 'review',
+    due: now.toISOString(),
+    overdueDays: 0,
+    changed: false,
+    ...over
+  })
+
+  beforeEach(() => {
+    snapshot.notes.push(
+      note('S1', 'Mitose\nfases da divisão', { title: 'Mitose', space: 'study' }),
+      note('S2', 'Meiose\ndivisão reducional', { title: 'Meiose', space: 'study' }),
+      note('S3', 'Ciclo de Krebs\nmitocôndria', { title: 'Ciclo de Krebs', space: 'study' })
+    )
+  })
+
+  const badges: Record<string, StudyBadge> = {}
+  const query = (input: string, space?: 'notes' | 'study') =>
+    createSearch(index)
+      .query(input, snapshot, now, [], { space, studyOf: (id) => badges[id] ?? null })
+      .results.map((r) => r.noteId)
+
+  it('searches only the given space', () => {
+    expect(query('divisao', 'study').sort()).toEqual(['S1', 'S2'])
+    expect(query('divisao', 'notes')).toEqual([])
+  })
+
+  it('espaço:todos searches both spaces; espaço:notas/estudos picks one', () => {
+    expect(query('espaço:todos', 'notes')).toHaveLength(6)
+    expect(query('espaco:estudos', 'notes').sort()).toEqual(['S1', 'S2', 'S3'])
+    expect(query('espaço:notas', 'study')).toHaveLength(3)
+  })
+
+  it('estado: filters by the card state', () => {
+    badges.S1 = badge('new')
+    badges.S2 = badge('suspended')
+    badges.S3 = badge('due', { phase: 'learning' })
+    expect(query('estado:novo', 'study')).toEqual(['S1'])
+    expect(query('estado:pausado', 'study')).toEqual(['S2'])
+    expect(query('estado:aprendendo', 'study')).toEqual(['S3'])
+  })
+
+  it('vence: hoje (includes overdue), atrasada, 7d', () => {
+    const inDays = (d: number) => new Date(now.getTime() + d * 86_400_000).toISOString()
+    badges.S1 = badge('overdue', { due: inDays(-3), overdueDays: 3 })
+    badges.S2 = badge('due', { due: inDays(0) })
+    badges.S3 = badge('scheduled', { due: inDays(5) })
+    expect(query('vence:hoje', 'study').sort()).toEqual(['S1', 'S2'])
+    expect(query('vence:atrasada', 'study')).toEqual(['S1'])
+    expect(query('vence:7d', 'study').sort()).toEqual(['S1', 'S2', 'S3'])
   })
 })

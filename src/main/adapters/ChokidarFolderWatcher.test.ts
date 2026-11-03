@@ -43,6 +43,23 @@ describe('ChokidarFolderWatcher', () => {
     }
   })
 
+  it('sees reviews written by the other machine (three levels deep)', async () => {
+    const { dir, changes, stop } = await watching()
+    try {
+      await mkdir(join(dir, '.noteplot', 'reviews', 'N1'), { recursive: true })
+      await new Promise((r) => setTimeout(r, 300))
+      await writeFile(join(dir, '.noteplot', 'reviews', 'N1', 'R1.json'), '{}')
+      await vi.waitFor(
+        () => expect(changes).toContainEqual({ kind: 'meta', fileName: 'R1.json' }),
+        {
+          timeout: 3000
+        }
+      )
+    } finally {
+      stop()
+    }
+  })
+
   it('ignores the temporary files of atomic writes and unrelated files', async () => {
     const { dir, changes, stop } = await watching()
     try {

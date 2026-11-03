@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
-import { NaiveTextIndex } from '../core/testing/memory'
+import { FakeScheduler, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
+import { createStudy } from '../core/studyService'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
 import { MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
@@ -742,5 +743,169 @@ describe('createSession (real folder)', () => {
     expect(JSON.parse(await readFile(join(root, 'config', 'config.json'), 'utf8')).lastFolder).toBe(
       notesDir
     )
+  })
+})
+
+describe('createSession (study, Fase 7)', () => {
+  let study: ReturnType<typeof memoryStudy>
+  let notified: BoardSummary[]
+  let watcher: FakeWatcher
+  let clock: number
+
+  function deps(): SessionDeps {
+    notified = []
+    watcher = new FakeWatcher()
+    let n = 0
+    return {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date(clock)
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher,
+      notify: (s) => notified.push(s),
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(clock),
+      writeClipboard: () => {},
+      createStudy: () =>
+        createStudy({
+          repo: study,
+          scheduler: () => new FakeScheduler(),
+          newId: () => `R${++n}`,
+          now: () => new Date(clock),
+          installId: 'pc1'
+        })
+    }
+  }
+
+  beforeEach(() => {
+    study = memoryStudy()
+    clock = new Date(2026, 10, 3, 10).getTime()
+  })
+
+  async function withCard() {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Mitose',
+      text: 'fases',
+      space: 'study'
+    })
+    return { session, note }
+  }
+
+  it('study notes carry their card badge; Notas notes do not', async () => {
+    const { session, note } = await withCard()
+    const plain = await session.createNote({ position: { x: 0, y: 0 }, title: 'Lembrete' })
+
+    expect(note.study).toMatchObject({ status: 'new' })
+    expect(plain.study).toBeNull()
+  })
+
+  it('moving a note to Estudos makes it a new card in the queue', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, title: 'Mitose' })
+
+    const moved = await session.setNoteSpace(note.id, 'study')
+
+    expect(moved).toMatchObject({ space: 'study', study: { status: 'new' } })
+    await expect(session.getStudyQueue()).resolves.toEqual([{ noteId: note.id, status: 'new' }])
+  })
+
+  it('reviewing takes the card off the queue; the buttons show the next intervals; undo puts it back', async () => {
+    const { session, note } = await withCard()
+
+    await expect(session.getStudyCard(note.id)).resolves.toMatchObject({
+      preview: [
+        { rating: 1, label: '10 min' },
+        { rating: 2, label: '1 d' },
+        { rating: 3, label: '1 d' },
+        { rating: 4, label: '4 d' }
+      ]
+    })
+    await session.reviewCard(note.id, 3, 2000)
+    await expect(session.getStudyQueue()).resolves.toEqual([])
+
+    await expect(session.undoReview()).resolves.toBe(note.id)
+    await expect(session.getStudyQueue()).resolves.toHaveLength(1)
+  })
+
+  it('pause and bury return the updated badge', async () => {
+    const { session, note } = await withCard()
+    await expect(session.suspendCard(note.id, true)).resolves.toMatchObject({
+      study: { status: 'suspended' }
+    })
+    await expect(session.suspendCard(note.id, false)).resolves.toMatchObject({
+      study: { status: 'new' }
+    })
+    await expect(session.buryCard(note.id)).resolves.toMatchObject({ study: { status: 'buried' } })
+  })
+
+  it('stats and the queue of one block', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const bio = await session.createBlock({ name: 'Bio', position: { x: 0, y: 0 }, space: 'study' })
+    const a = await session.createNote({ categoryId: bio.id, title: 'Mitose' })
+    await session.createNote({ position: { x: 900, y: 0 }, title: 'Avulsa', space: 'study' })
+
+    await expect(session.getStudyStats()).resolves.toMatchObject({ new: 2, total: 2 })
+    await expect(session.getStudyQueue(bio.id)).resolves.toEqual([{ noteId: a.id, status: 'new' }])
+  })
+
+  it('after 15 days away, everything that piled up is pending and days away is reported', async () => {
+    const { session, note } = await withCard()
+    await session.reviewCard(note.id, 3, 1000)
+    clock += 15 * 86_400_000
+
+    await expect(session.getStudyStats()).resolves.toMatchObject({ overdue: 1, daysAway: 15 })
+  })
+
+  it('search stays in the space of the open tab unless espaço:todos', async () => {
+    const { session } = await withCard()
+    await session.createNote({ position: { x: 0, y: 0 }, title: 'Mitose no caderno' })
+
+    expect((await session.search('mitose', 'study')).total).toBe(1)
+    expect((await session.search('mitose', 'notes')).total).toBe(1)
+    expect((await session.search('mitose espaço:todos', 'notes')).total).toBe(2)
+    expect((await session.search('estado:novo', 'study')).total).toBe(1)
+  })
+
+  it('a review made on the other machine triggers a window update', async () => {
+    const { note } = await withCard()
+    await study.reviews.add({
+      id: 'OUTRA',
+      noteId: note.id,
+      at: new Date(clock).toISOString(),
+      rating: 4,
+      durationMs: 1,
+      contentHash: note.hash,
+      installId: 'pc2'
+    })
+
+    watcher.trigger({ kind: 'meta', fileName: 'OUTRA.json' })
+
+    await vi.waitFor(() => expect(notified).toHaveLength(1))
+    expect(notified[0]!.notes[0]!.study).toMatchObject({ status: 'scheduled' })
+  })
+
+  it('settings can be read and changed', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+
+    await expect(session.getStudySettings()).resolves.toMatchObject({
+      retention: 0.9,
+      dayStartHour: 4
+    })
+    await expect(session.setStudySettings({ retention: 0.85 })).resolves.toMatchObject({
+      retention: 0.85
+    })
   })
 })

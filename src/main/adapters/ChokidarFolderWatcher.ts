@@ -57,7 +57,8 @@ export class ChokidarFolderWatcher implements FolderWatcher {
     const polling = usePolling(folder)
     const watcher = watch(folder, {
       ignoreInitial: true,
-      depth: 2,
+      // .noteplot/reviews/<noteId>/<revisão>.json fica três níveis abaixo da pasta.
+      depth: 3,
       ignored,
       usePolling: polling,
       interval: pollIntervalMs,

@@ -2,10 +2,18 @@
 
 import type { BoardSnapshot, NoteView } from './board'
 import { fold, type Range } from './fold'
-import type { Block, Id } from './model'
+import type { Block, Id, Space } from './model'
 import type { TextIndex } from './ports'
 import { parseQuery, type QueryFilters } from './query'
 import type { SemanticHit } from './semantic'
+import type { StudyBadge } from './studyService'
+
+export interface SearchContext {
+  /** Espaço da aba aberta; sem ele, busca nos dois. O filtro espaço: tem prioridade. */
+  space?: Space
+  /** Estado de estudo de uma nota (filtros estado: e vence:). */
+  studyOf?: (noteId: Id) => StudyBadge | null
+}
 import { highlightRanges, makeSnippet } from './snippet'
 
 export interface SearchResult {
@@ -38,7 +46,13 @@ export interface SearchResponse {
 export const DETAILED_RESULTS = 50
 
 export interface Search {
-  query(input: string, snapshot: BoardSnapshot, now: Date, semantic?: SemanticHit[]): SearchResponse
+  query(
+    input: string,
+    snapshot: BoardSnapshot,
+    now: Date,
+    semantic?: SemanticHit[],
+    context?: SearchContext
+  ): SearchResponse
 }
 
 const NO_CATEGORY = 'nenhuma'
@@ -53,6 +67,37 @@ interface Context {
   blocks: Map<Id, Block>
   notes: Map<Id, NoteView>
   neighbors: Map<Id, Id[]>
+}
+
+const DAY_MS = 86_400_000
+
+function matchesStudy(badge: StudyBadge | null, f: QueryFilters, now: Date): boolean {
+  if (f.states.length === 0 && f.due.length === 0) return true
+  if (!badge) return false
+  const stateOk = f.states.every((s) => {
+    if (s === 'novo') return badge.status === 'new'
+    if (s === 'pausado') return badge.status === 'suspended'
+    if (s === 'adiado') return badge.status === 'buried'
+    if (s === 'aprendendo') return badge.phase === 'learning' || badge.phase === 'relearning'
+    return badge.phase === 'review'
+  })
+  const dueOk = f.due.every((d) => {
+    if (badge.status === 'new' || badge.status === 'suspended') return false
+    if (d === 'atrasada') return badge.status === 'overdue'
+    if (d === 'hoje') return badge.status === 'overdue' || badge.status === 'due'
+    const days = Number(d.slice(0, -1))
+    return Date.parse(badge.due) <= now.getTime() + days * DAY_MS
+  })
+  return stateOk && dueOk
+}
+
+function spacesFor(f: QueryFilters, context: SearchContext): Set<Space> | null {
+  if (f.space.includes('todos')) return null
+  const chosen = new Set<Space>()
+  if (f.space.includes('notas')) chosen.add('notes')
+  if (f.space.includes('estudos')) chosen.add('study')
+  if (chosen.size > 0) return chosen
+  return context.space ? new Set([context.space]) : null
 }
 
 function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean {
@@ -133,7 +178,7 @@ export function createSearch(index: TextIndex): Search {
   }
 
   return {
-    query(input, snapshot, now, semantic = []) {
+    query(input, snapshot, now, semantic = [], context = {}) {
       const parsed = parseQuery(input, now)
       if (parsed.isEmpty) return { results: [], matches: [], total: 0, warnings: parsed.warnings }
       sync(snapshot.notes)
@@ -166,7 +211,13 @@ export function createSearch(index: TextIndex): Search {
         }
       }
 
-      const matching = candidates.filter(({ note }) => matchesFilters(note, parsed.filters, ctx))
+      const spaces = spacesFor(parsed.filters, context)
+      const matching = candidates.filter(
+        ({ note }) =>
+          (spaces === null || spaces.has(note.space)) &&
+          matchesFilters(note, parsed.filters, ctx) &&
+          matchesStudy(context.studyOf?.(note.id) ?? null, parsed.filters, now)
+      )
       const results = matching
         .slice(0, DETAILED_RESULTS)
         .map(({ note, score, terms, match }): SearchResult => {

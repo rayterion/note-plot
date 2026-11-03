@@ -1,6 +1,14 @@
 // Liga config local, pasta aberta e NoteBoard aos canais IPC. Sem Electron aqui: tudo vem por deps.
 
-import { summarizeNote, summarizeSnapshot, type BoardSummary, type NoteBoard } from '../core/board'
+import {
+  summarizeNote,
+  type BoardSnapshot,
+  type BoardSummary,
+  type NoteBoard,
+  type NoteSummary,
+  type NoteView
+} from '../core/board'
+import type { StudyService } from '../core/studyService'
 import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
 import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
@@ -26,7 +34,11 @@ export interface SessionDeps {
   createSemantic?: (folder: string, onStatus: (status: SemanticStatus) => void) => SemanticIndex
   notifySemantic?: (status: SemanticStatus) => void
   writeClipboard: (text: string) => void
+  /** Serviço de revisão espaçada da pasta; ausente = aba Estudos desligada. */
+  createStudy?: (folder: string) => StudyService
 }
+
+const NO_STUDY = 'A aba Estudos não está disponível'
 
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
 
@@ -39,6 +51,7 @@ export interface Session extends IpcHandlers {
 export function createSession(deps: SessionDeps): Session {
   let board: NoteBoard | null = null
   let search: Search | null = null
+  let study: StudyService | null = null
   let semantic: SemanticIndex | null = null
   let semanticStatus: SemanticStatus = { state: 'idle' }
   let stopWatching: Unsubscribe | null = null
@@ -57,6 +70,29 @@ export function createSession(deps: SessionDeps): Session {
     return board
   }
 
+  function currentStudy(): StudyService {
+    if (!study) throw new Error(NO_STUDY)
+    return study
+  }
+
+  /** O que a janela recebe de uma nota: resumo + selo de estudo (se for do espaço Estudos). */
+  const summary = (note: NoteView): NoteSummary => ({
+    ...summarizeNote(note),
+    study: study?.badge(note) ?? null
+  })
+
+  const summarize = (s: BoardSnapshot): BoardSummary => ({
+    notes: s.notes.map(summary),
+    blocks: s.blocks,
+    links: s.links
+  })
+
+  const noteOf = (b: NoteBoard, id: string): NoteView => {
+    const note = b.snapshot().notes.find((n) => n.id === id)
+    if (!note) throw new Error(`Nota não encontrada: ${id}`)
+    return note
+  }
+
   function syncSemantic(target: NoteBoard): void {
     if (semantic && board === target) void semantic.sync(target.snapshot().notes)
   }
@@ -68,6 +104,8 @@ export function createSession(deps: SessionDeps): Session {
         const b = current()
         const result = await fn(b, ...args)
         syncSemantic(b)
+        // Nota nova (ou movida) no espaço Estudos vira card.
+        await study?.sync(b.snapshot().notes)
         return result
       })
 
@@ -89,9 +127,10 @@ export function createSession(deps: SessionDeps): Session {
       reloadQueued = false
       if (board !== target) return
       const { changed, snapshot } = await target.reload()
-      if (changed && board === target) {
-        deps.notify(summarizeSnapshot(snapshot))
-        syncSemantic(target)
+      const studyChanged = (await study?.reload(snapshot.notes)) ?? false
+      if ((changed || studyChanged) && board === target) {
+        deps.notify(summarize(snapshot))
+        if (changed) syncSemantic(target)
       }
     }).catch((error) => deps.onError?.(error))
   }
@@ -111,6 +150,8 @@ export function createSession(deps: SessionDeps): Session {
         stopWatching?.()
         board = next
         search = deps.createSearch()
+        study = deps.createStudy?.(folder) ?? null
+        await study?.load(snapshot.notes)
         const index = deps.createSemantic?.(folder, (status) => {
           if (semantic !== index) return
           semanticStatus = status
@@ -120,14 +161,18 @@ export function createSession(deps: SessionDeps): Session {
         syncSemantic(next)
         stopWatching = deps.watcher.watch(folder, () => scheduleReload(next))
         await deps.config.save(rememberFolder(await deps.config.load(), folder))
-        return { ok: true, folder, snapshot: summarizeSnapshot(snapshot) } as const
+        return { ok: true, folder, snapshot: summarize(snapshot) } as const
       }),
 
-    createNote: onBoard(async (b, input) => summarizeNote(await b.createNote(input))),
+    createNote: onBoard(async (b, input) => {
+      const note = await b.createNote(input)
+      await study?.sync([note])
+      return summary(note)
+    }),
     readNote: (id) => exclusive(() => current().readNote(id)),
     saveNote: onBoard(async (b, id, text, baseHash) => {
       const result = await b.saveNoteText(id, text, baseHash)
-      return result.ok ? { ok: true, note: summarizeNote(result.note) } : result
+      return result.ok ? { ok: true, note: summary(result.note) } : result
     }),
     copyNote: (id, options = {}) =>
       exclusive(async () => {
@@ -138,30 +183,77 @@ export function createSession(deps: SessionDeps): Session {
         deps.writeClipboard(text)
         return { words: countWords(text) }
       }),
-    setNoteStyle: onBoard(async (b, id, patch) => summarizeNote(await b.setNoteStyle(id, patch))),
-    setNoteTitle: onBoard(async (b, id, title) => summarizeNote(await b.setNoteTitle(id, title))),
-    moveNote: onBoard(async (b, id, position) => summarizeNote(await b.moveNote(id, position))),
+    setNoteStyle: onBoard(async (b, id, patch) => summary(await b.setNoteStyle(id, patch))),
+    setNoteTitle: onBoard(async (b, id, title) => summary(await b.setNoteTitle(id, title))),
+    moveNote: onBoard(async (b, id, position) => summary(await b.moveNote(id, position))),
     setNoteCategory: onBoard(async (b, id, categoryId) =>
-      summarizeNote(await b.setNoteCategory(id, categoryId))
+      summary(await b.setNoteCategory(id, categoryId))
     ),
+    setNoteSpace: onBoard(async (b, id, space) => {
+      const note = await b.setNoteSpace(id, space)
+      await study?.sync([note])
+      return summary(note)
+    }),
     createBlock: onBoard((b, input) => b.createBlock(input)),
     updateBlock: onBoard((b, id, patch) => b.updateBlock(id, patch)),
     moveBlock: onBoard(async (b, id, position) => {
       const { block, notes } = await b.moveBlock(id, position)
-      return { block, notes: notes.map(summarizeNote) }
+      return { block, notes: notes.map(summary) }
     }),
     createLink: onBoard((b, from, to) => b.createLink(from, to)),
     removeLink: onBoard((b, id) => b.removeLink(id)),
 
-    async search(query) {
+    async search(query, space) {
       // O vetor da consulta é calculado fora da fila: não espera gravações nem as atrasa.
       const hits = await semanticHits(query)
-      return exclusive(async () =>
-        board && search
-          ? search.query(query, board.snapshot(), deps.now(), hits)
-          : { results: [], matches: [], total: 0, warnings: [] }
-      )
+      return exclusive(async () => {
+        if (!board || !search) return { results: [], matches: [], total: 0, warnings: [] }
+        const snapshot = board.snapshot()
+        const byId = new Map(snapshot.notes.map((n) => [n.id, n]))
+        return search.query(query, snapshot, deps.now(), hits, {
+          space,
+          studyOf: (id) => {
+            const note = byId.get(id)
+            return note && study ? study.badge(note) : null
+          }
+        })
+      })
     },
+
+    getStudyQueue: (blockId) =>
+      exclusive(async () => (study && board ? study.queue(board.snapshot().notes, blockId) : [])),
+
+    getStudyStats: () => exclusive(async () => currentStudy().stats(current().snapshot().notes)),
+
+    getStudyCard: (noteId) =>
+      exclusive(async () => {
+        const s = currentStudy()
+        return { badge: s.badge(noteOf(current(), noteId)), preview: s.preview(noteId) }
+      }),
+
+    reviewCard: (noteId, rating, durationMs) =>
+      exclusive(async () => {
+        const note = noteOf(current(), noteId)
+        await currentStudy().review(note, rating, durationMs)
+        return summary(note)
+      }),
+
+    undoReview: () => exclusive(() => currentStudy().undo()),
+
+    suspendCard: (noteId, suspended) =>
+      exclusive(async () => {
+        await currentStudy().suspend(noteId, suspended)
+        return summary(noteOf(current(), noteId))
+      }),
+
+    buryCard: (noteId) =>
+      exclusive(async () => {
+        await currentStudy().bury(noteId)
+        return summary(noteOf(current(), noteId))
+      }),
+
+    getStudySettings: async () => currentStudy().settings(),
+    setStudySettings: (patch) => exclusive(() => currentStudy().updateSettings(patch)),
 
     getSemanticStatus: async () => semanticStatus,
 

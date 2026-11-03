@@ -2,7 +2,15 @@
 // O estado de cada card é recalculado do histórico; nada de estado "salvo" que possa divergir.
 
 import type { NoteView } from './board'
-import type { CardState, Id, Rating, Review, StudyCardMeta, StudySettings } from './model'
+import type {
+  CardPhase,
+  CardState,
+  Id,
+  Rating,
+  Review,
+  StudyCardMeta,
+  StudySettings
+} from './model'
 import type { Scheduler, StudyRepository } from './ports'
 import {
   DEFAULT_STUDY_SETTINGS,
@@ -22,6 +30,7 @@ import {
 
 export interface StudyBadge {
   status: CardStatus
+  phase: CardPhase
   due: string
   /** Dias de atraso (só para 'overdue'). */
   overdueDays: number
@@ -216,6 +225,7 @@ export function createStudy({
           : 0
       return {
         status,
+        phase: card.state.phase,
         due: card.state.due,
         overdueDays,
         changed: card.lastReview !== null && card.lastReview.contentHash !== note.hash

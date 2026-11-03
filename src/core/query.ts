@@ -7,6 +7,12 @@ export interface DateRange {
 }
 
 export interface QueryFilters {
+  /** Fase 7: novo | aprendendo | revisao | pausado | adiado */
+  states: string[]
+  /** Fase 7: hoje | atrasada | Nd */
+  due: string[]
+  /** Fase 7: todos | notas | estudos */
+  space: string[]
   colors: string[]
   icons: string[]
   categories: string[]
@@ -24,7 +30,20 @@ export interface ParsedQuery {
 }
 
 const TOKEN = /(\p{L}+):(?:"([^"]*)"|(\S*))|\S+/gu
-const FILTERS = new Set(['cat', 'tag', 'data', 'ligada', 'cor', 'icone'])
+const FILTERS = new Set([
+  'cat',
+  'tag',
+  'data',
+  'ligada',
+  'cor',
+  'icone',
+  'estado',
+  'vence',
+  'espaco'
+])
+const STATES = new Set(['novo', 'aprendendo', 'revisao', 'pausado', 'adiado'])
+const SPACES = new Set(['todos', 'notas', 'estudos'])
+const isDueValue = (v: string) => v === 'hoje' || v === 'atrasada' || /^\d+d$/.test(v)
 
 // Nome do filtro sem acento: "ícone:" e "icone:" valem o mesmo.
 const filterName = (raw: string) => raw.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -33,6 +52,9 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
   const text: string[] = []
   const warnings: string[] = []
   const filters: QueryFilters = {
+    states: [],
+    due: [],
+    space: [],
     colors: [],
     icons: [],
     categories: [],
@@ -52,6 +74,22 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
       warnings.push(`Filtro ${name}: sem valor`)
       continue
     }
+    const folded = filterName(value)
+    if (name === 'estado' || name === 'vence' || name === 'espaco') {
+      const ok =
+        name === 'estado'
+          ? STATES.has(folded)
+          : name === 'vence'
+            ? isDueValue(folded)
+            : SPACES.has(folded)
+      const label = name === 'espaco' ? 'espaço' : name
+      if (!ok) warnings.push(`Valor desconhecido em ${label}:${value}`)
+      else
+        (name === 'estado' ? filters.states : name === 'vence' ? filters.due : filters.space).push(
+          folded
+        )
+      continue
+    }
     if (name === 'cat') filters.categories.push(value)
     else if (name === 'cor') filters.colors.push(value)
     else if (name === 'icone') filters.icons.push(value)
@@ -65,6 +103,7 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
   }
 
   const joined = text.join(' ')
+  // espaço: só escolhe onde buscar; sozinho, lista tudo daquele espaço.
   const hasFilters = Object.values(filters).some((f) => f.length > 0)
   return { text: joined, filters, warnings, isEmpty: joined === '' && !hasFilters }
 }

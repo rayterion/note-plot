@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { LocalConfig } from '../../core/model'
 import type { LocalConfigStore } from '../../core/ports'
@@ -19,11 +20,21 @@ export class JsonLocalConfigStore implements LocalConfigStore {
       lastFolder: typeof raw.lastFolder === 'string' ? raw.lastFolder : null,
       recentFolders: Array.isArray(raw.recentFolders)
         ? raw.recentFolders.filter((f): f is string => typeof f === 'string')
-        : []
+        : [],
+      ...(typeof raw.installId === 'string' ? { installId: raw.installId } : {})
     }
   }
 
   async save(config: LocalConfig): Promise<void> {
     await writeFileAtomic(this.file, JSON.stringify(config, null, 2) + '\n')
   }
+}
+
+/** Id desta instalação, criado na primeira vez e guardado na config local. */
+export async function ensureInstallId(store: LocalConfigStore): Promise<string> {
+  const config = await store.load()
+  if (config.installId) return config.installId
+  const installId = randomUUID()
+  await store.save({ ...config, installId })
+  return installId
 }

@@ -10,7 +10,9 @@ import type {
   NoteSummary,
   NoteText
 } from '../core/board'
-import type { Block, Id, Link, Point } from '../core/model'
+import type { Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
+import type { QueueItem, StudyStats } from '../core/study'
+import type { PreviewOption, StudyBadge } from '../core/studyService'
 import type { SearchResponse } from '../core/search'
 import type { SemanticStatus } from '../core/semantic'
 import type { StartupState } from '../core/startup'
@@ -65,7 +67,20 @@ export interface IpcHandlers {
   moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
   createLink: (fromNoteId: Id, toNoteId: Id) => Promise<Link>
   removeLink: (id: Id) => Promise<void>
-  search: (query: string) => Promise<SearchResponse>
+  /** Busca no espaço da aba aberta (o filtro espaço: pode ampliar). */
+  search: (query: string, space?: Space) => Promise<SearchResponse>
+  setNoteSpace: (id: Id, space: Space) => Promise<NoteSummary>
+  /** Fila do momento; com blockId, só daquele bloco (baralho). */
+  getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
+  getStudyStats: () => Promise<StudyStats>
+  getStudyCard: (noteId: Id) => Promise<{ badge: StudyBadge | null; preview: PreviewOption[] }>
+  reviewCard: (noteId: Id, rating: Rating, durationMs: number) => Promise<NoteSummary>
+  /** Desfaz a última revisão desta sessão; devolve a nota (ou null). */
+  undoReview: () => Promise<Id | null>
+  suspendCard: (noteId: Id, suspended: boolean) => Promise<NoteSummary>
+  buryCard: (noteId: Id) => Promise<NoteSummary>
+  getStudySettings: () => Promise<StudySettings>
+  setStudySettings: (patch: Partial<StudySettings>) => Promise<StudySettings>
   getSemanticStatus: () => Promise<SemanticStatus>
   getRecentFolders: () => Promise<RecentFolder[]>
 }
@@ -91,6 +106,16 @@ export const IPC_CHANNELS = [
   'createLink',
   'removeLink',
   'search',
+  'setNoteSpace',
+  'getStudyQueue',
+  'getStudyStats',
+  'getStudyCard',
+  'reviewCard',
+  'undoReview',
+  'suspendCard',
+  'buryCard',
+  'getStudySettings',
+  'setStudySettings',
   'getSemanticStatus',
   'getRecentFolders'
 ] as const satisfies readonly IpcChannel[]

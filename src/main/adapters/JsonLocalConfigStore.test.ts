@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { JsonLocalConfigStore } from './JsonLocalConfigStore'
+import { JsonLocalConfigStore, ensureInstallId } from './JsonLocalConfigStore'
 import { folderExists } from './folderExists'
 import { useTempDir } from './testing'
 
@@ -35,6 +35,30 @@ describe('JsonLocalConfigStore', () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'config.json'), JSON.stringify({ lastFolder: 3, recentFolders: 'x' }))
     expect(await new JsonLocalConfigStore(join(dir, 'config.json')).load()).toEqual(defaults)
+  })
+})
+
+describe('installId', () => {
+  it('is created once per machine and kept', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+
+    const first = await ensureInstallId(store)
+    const second = await ensureInstallId(store)
+
+    expect(first).toMatch(/^[a-z0-9-]{8,}$/)
+    expect(second).toBe(first)
+    expect((await store.load()).installId).toBe(first)
+  })
+
+  it('keeps the folder settings when created', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+    await store.save({ lastFolder: '/notas', recentFolders: ['/notas'] })
+
+    await ensureInstallId(store)
+
+    expect(await store.load()).toMatchObject({ lastFolder: '/notas', recentFolders: ['/notas'] })
   })
 })
 

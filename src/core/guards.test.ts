@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isBlock, isLink, isNoteMeta } from './guards'
+import { isBlock, isLink, isNoteMeta, isReview, isStudyCardMeta, isStudySettings } from './guards'
 
 const meta = {
   id: 'n1',
@@ -68,5 +68,34 @@ describe('isNoteMeta — style (Fase 6)', () => {
   it('rejects a wrongly typed color or icon', () => {
     expect(isNoteMeta({ ...base, color: 3 })).toBe(false)
     expect(isNoteMeta({ ...base, icon: {} })).toBe(false)
+  })
+})
+
+describe('study guards (Fase 7)', () => {
+  it('isReview', () => {
+    const r = {
+      id: 'R',
+      noteId: 'N',
+      at: '2026',
+      rating: 3,
+      durationMs: 1,
+      contentHash: 'h',
+      installId: 'pc'
+    }
+    expect(isReview(r)).toBe(true)
+    expect(isReview({ ...r, rating: 5 })).toBe(false)
+    expect(isReview({ ...r, noteId: 1 })).toBe(false)
+  })
+
+  it('isStudyCardMeta', () => {
+    const c = { id: 'N', addedAt: '2026', suspended: false, buriedUntil: null }
+    expect(isStudyCardMeta(c)).toBe(true)
+    expect(isStudyCardMeta({ ...c, suspended: 'não' })).toBe(false)
+  })
+
+  it('isStudySettings', () => {
+    const s = { retention: 0.9, dayStartHour: 4, newPerDay: null, reviewsPerDay: 20 }
+    expect(isStudySettings(s)).toBe(true)
+    expect(isStudySettings({ ...s, retention: '90%' })).toBe(false)
   })
 })

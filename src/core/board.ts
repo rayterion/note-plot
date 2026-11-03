@@ -14,6 +14,7 @@ import {
 import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
 import { contentHash } from './hash'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
+import type { StudyBadge } from './studyService'
 import type { MetadataRepository, NoteRepository } from './ports'
 import { appFileName, isAppFileName, normalizeText, titleFromFileName, titleFromText } from './text'
 
@@ -46,6 +47,8 @@ export interface NoteSummary extends NoteMeta {
   preview: string
   /** Texto maior que PREVIEW_CHARS: o cartão mostra só título e tamanho. */
   long: boolean
+  /** Só no espaço Estudos: estado do card (selo de vencimento no cartão). */
+  study?: StudyBadge | null
 }
 
 export interface BoardSummary {

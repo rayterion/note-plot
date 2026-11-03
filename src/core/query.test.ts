@@ -100,3 +100,18 @@ describe('parseQuery — data:', () => {
     expect(parseQuery('data:2026-02-30', now).warnings).toHaveLength(1)
   })
 })
+
+describe('parseQuery — study filters (Fase 7)', () => {
+  it('estado:, vence: and espaço: (with or without accent)', () => {
+    const q = parseQuery('estado:novo vence:hoje espaço:todos mitose', now)
+    expect(q.filters).toMatchObject({ states: ['novo'], due: ['hoje'], space: ['todos'] })
+    expect(q.text).toBe('mitose')
+    expect(parseQuery('espaco:estudos', now).filters.space).toEqual(['estudos'])
+  })
+
+  it('warns about unknown values', () => {
+    expect(parseQuery('estado:talvez', now).warnings[0]).toMatch(/estado:talvez/)
+    expect(parseQuery('vence:ontem', now).warnings[0]).toMatch(/vence:ontem/)
+    expect(parseQuery('espaço:lixo', now).warnings[0]).toMatch(/espaço:lixo/)
+  })
+})
