@@ -136,3 +136,21 @@ export interface StudyRepository {
     save(settings: StudySettings): Promise<void>
   }
 }
+
+/** O que o atualizador avisa enquanto procura e baixa uma versão nova. */
+export type UpdateEvent =
+  | { kind: 'checking' }
+  | { kind: 'available'; version: string }
+  | { kind: 'not-available' }
+  | { kind: 'progress'; percent: number }
+  | { kind: 'downloaded'; version: string }
+  | { kind: 'error'; message: string }
+
+/** Atualização automática do app (electron-updater no app). */
+export interface Updater {
+  /** Procura versão nova e, se houver, já baixa. Pode rejeitar; o andamento chega por onEvent. */
+  check(): Promise<void>
+  /** Fecha o app e instala a versão baixada (reabrindo em seguida). */
+  quitAndInstall(): void
+  onEvent(listener: (event: UpdateEvent) => void): Unsubscribe
+}

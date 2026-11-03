@@ -23,7 +23,9 @@ import type {
   TextHit,
   TextIndex,
   TrashEntry,
-  TrashRepository
+  TrashRepository,
+  UpdateEvent,
+  Updater
 } from '../ports'
 
 export class MemoryNoteRepository implements NoteRepository {
@@ -209,5 +211,33 @@ export function memoryStudy(): StudyRepository & {
       }
     },
     saved
+  }
+}
+
+/** Atualizador de mentira: o teste decide o que acontece em cada check. */
+export class FakeUpdater implements Updater {
+  checks = 0
+  installs = 0
+  onCheck: () => void | Promise<void> = () => {}
+  onInstall: () => void = () => {}
+  private listeners = new Set<(event: UpdateEvent) => void>()
+
+  async check(): Promise<void> {
+    this.checks++
+    await this.onCheck()
+  }
+
+  quitAndInstall(): void {
+    this.installs++
+    this.onInstall()
+  }
+
+  onEvent(listener: (event: UpdateEvent) => void): () => void {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+
+  emit(event: UpdateEvent): void {
+    for (const listener of this.listeners) listener(event)
   }
 }
