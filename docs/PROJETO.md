@@ -341,7 +341,7 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
 
 **Testes com o tempo:** `NOTE_PLOT_CLOCK_OFFSET_DAYS` adianta o relógio do app. Os testes e2e reabrem o app "15 dias depois" para ver a fila acumulada.
 
-**Pendente:** ainda não há tela para mudar as configurações de estudo (retenção, hora de virada, limites). O núcleo e o IPC já suportam; por enquanto, só editando `.noteplot/settings/study.json`.
+**Tela de configurações:** "Configurar", no rodapé do painel de estudos, muda a retenção (70–99%), a hora de virada do dia e os limites opcionais de novos e de revisões por dia. Valores fora das regras desativam o "Salvar" e dizem por quê; o núcleo confere de novo. Só o que mudou é gravado em `.noteplot/settings/study.json`, e os selos dos cartões são recalculados na hora.
 
 ## Ajuste da revisão espaçada
 

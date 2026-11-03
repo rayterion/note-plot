@@ -106,7 +106,7 @@ Núcleo (TDD, relógio injetado):
 - [x] Cenários: "15 dias sem abrir" mostra tudo o que acumulou e todos os novos; duas máquinas revisando o mesmo card
 - [x] Desfazer, adiar, pausar; selo "mudou desde a última revisão" (hash do texto)
 - [x] Configurações por pasta (`settings/study.json`): retenção, virada do dia, limites opcionais — núcleo e IPC
-- [ ] Tela para mudar as configurações de estudo (hoje só pelo arquivo `settings/study.json`)
+- [x] Tela para mudar as configurações de estudo: botão "Configurar" no painel de estudos
 
 Espaços e abas:
 

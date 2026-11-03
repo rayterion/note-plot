@@ -108,7 +108,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       const result = await api.openFolder(folder)
       applyOpen(result)
       if (result.ok) {
-        set({ tab: 'notes', review: null, awayBanner: null, trash: null })
+        set({ tab: 'notes', review: null, awayBanner: null, trash: null, studySettings: null })
         await get().afterFolderOpened()
       }
     }
@@ -137,7 +137,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       fail: (error) => set({ error })
     })
 
-    const study = createStudySlice({ api, set, get, putNote, attempt })
+    const study = createStudySlice({ api, set, get, putNote, attempt, setSnapshot })
     const trash = createTrashSlice({ api, set, get, setSnapshot, attempt })
 
     return {

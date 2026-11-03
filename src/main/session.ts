@@ -264,7 +264,11 @@ export function createSession(deps: SessionDeps): Session {
       }),
 
     getStudySettings: async () => currentStudy().settings(),
-    setStudySettings: (patch) => exclusive(() => currentStudy().updateSettings(patch)),
+    setStudySettings: (patch) =>
+      exclusive(async () => {
+        const settings = await currentStudy().updateSettings(patch)
+        return { settings, board: summarize(current().snapshot()) }
+      }),
 
     getSemanticStatus: async () => semanticStatus,
 

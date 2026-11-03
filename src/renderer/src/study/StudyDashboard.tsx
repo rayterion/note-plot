@@ -8,6 +8,7 @@ interface StudyDashboardProps {
   banner: AwayBanner | null
   onReview: () => void
   onDismissBanner: () => void
+  onSettings: () => void
 }
 
 const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -16,7 +17,8 @@ export function StudyDashboard({
   stats,
   banner,
   onReview,
-  onDismissBanner
+  onDismissBanner,
+  onSettings
 }: StudyDashboardProps): React.JSX.Element {
   const pending = stats.overdue + stats.dueToday + stats.new
   const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
@@ -79,6 +81,15 @@ export function StudyDashboard({
         <span>
           {stats.total} cards{stats.suspended > 0 ? ` · ${stats.suspended} pausados` : ''}
         </span>
+        <button
+          type="button"
+          className="study-settings-button"
+          title="Configurações de estudo"
+          aria-label="Configurações de estudo"
+          onClick={onSettings}
+        >
+          Configurar
+        </button>
       </div>
     </section>
   )

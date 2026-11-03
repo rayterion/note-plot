@@ -26,7 +26,14 @@ const stats = emptyStats({
 })
 
 function setup(over: Partial<Parameters<typeof StudyDashboard>[0]> = {}) {
-  const props = { stats, banner: null, onReview: vi.fn(), onDismissBanner: vi.fn(), ...over }
+  const props = {
+    stats,
+    banner: null,
+    onReview: vi.fn(),
+    onDismissBanner: vi.fn(),
+    onSettings: vi.fn(),
+    ...over
+  }
   render(<StudyDashboard {...props} />)
   return { ...props, user: userEvent.setup() }
 }
@@ -67,5 +74,11 @@ describe('StudyDashboard', () => {
     )
     await h.user.click(screen.getByRole('button', { name: /dispensar/i }))
     expect(h.onDismissBanner).toHaveBeenCalledOnce()
+  })
+
+  it('opens the study settings', async () => {
+    const { user, onSettings } = setup()
+    await user.click(screen.getByRole('button', { name: /configurações de estudo/i }))
+    expect(onSettings).toHaveBeenCalledOnce()
   })
 })

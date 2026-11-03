@@ -1,7 +1,8 @@
 // Aba Estudos: abas, painel de estudos, aviso de atraso e a sessão de revisão.
 
 import type { NoteSummary } from '../../../core/board'
-import type { Id, Rating, Space } from '../../../core/model'
+import type { BoardSummary } from '../../../core/board'
+import type { Id, Rating, Space, StudySettings } from '../../../core/model'
 import type { StudyStats } from '../../../core/study'
 import type { PreviewOption, StudyBadge } from '../../../core/studyService'
 import type { NotePlotApi } from '../../../shared/ipc'
@@ -51,6 +52,11 @@ export interface StudySlice {
   buryCurrent(): Promise<void>
   suspendCurrent(): Promise<void>
   endReview(): void
+  /** Configurações de estudo da pasta abertas para edição; null = tela fechada. */
+  studySettings: StudySettings | null
+  openStudySettings(): Promise<void>
+  closeStudySettings(): void
+  saveStudySettings(patch: Partial<StudySettings>): Promise<void>
 }
 
 interface Ctx {
@@ -59,9 +65,17 @@ interface Ctx {
   get: () => BoardState
   putNote: (note: NoteSummary) => void
   attempt: (action: () => Promise<void>) => Promise<void>
+  setSnapshot: (snapshot: BoardSummary) => void
 }
 
-export function createStudySlice({ api, set, get, putNote, attempt }: Ctx): StudySlice {
+export function createStudySlice({
+  api,
+  set,
+  get,
+  putNote,
+  attempt,
+  setSnapshot
+}: Ctx): StudySlice {
   async function loadCard(noteId: Id): Promise<ReviewCardState> {
     const [{ badge, preview }, { text }] = await Promise.all([
       api.getStudyCard(noteId),
@@ -214,6 +228,25 @@ export function createStudySlice({ api, set, get, putNote, attempt }: Ctx): Stud
     endReview() {
       set({ review: null })
       void get().refreshStudy()
-    }
+    },
+
+    studySettings: null,
+
+    openStudySettings: () =>
+      attempt(async () => set({ studySettings: await api.getStudySettings() })),
+
+    closeStudySettings: () => set({ studySettings: null }),
+
+    saveStudySettings: (patch) =>
+      attempt(async () => {
+        const { board } = await api.setStudySettings(patch)
+        // Os selos (Para hoje, Atrasada) dependem da hora de virada: o board vem já recalculado.
+        setSnapshot(board)
+        set({
+          studySettings: null,
+          toast: { message: 'Configurações de estudo salvas', seq: (get().toast?.seq ?? 0) + 1 }
+        })
+        await get().refreshStudy()
+      })
   }
 }

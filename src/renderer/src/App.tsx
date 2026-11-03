@@ -14,6 +14,7 @@ import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
 import { ReviewSession } from './study/ReviewSession'
 import { StudyDashboard } from './study/StudyDashboard'
+import { StudySettingsDialog } from './study/StudySettingsDialog'
 import { SidePanel } from './panel/SidePanel'
 import { TextEditor, TextReader } from './panel/TextEditor'
 import { Workspace } from './panel/Workspace'
@@ -53,7 +54,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         !helpOpen &&
         !menu &&
         !store.getState().review &&
-        !store.getState().trash
+        !store.getState().trash &&
+        !store.getState().studySettings
       ) {
         if (store.getState().panel) {
           e.preventDefault()
@@ -190,6 +192,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     banner={state.awayBanner}
                     onReview={() => void state.startReview()}
                     onDismissBanner={state.dismissBanner}
+                    onSettings={() => void state.openStudySettings()}
                   />
                 )}
                 {state.review && (
@@ -262,6 +265,13 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       )}
       <Toast toast={state.toast} onUndo={(trashId) => void state.undoDelete(trashId)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {state.studySettings && (
+        <StudySettingsDialog
+          settings={state.studySettings}
+          onSave={(patch) => void state.saveStudySettings(patch)}
+          onClose={state.closeStudySettings}
+        />
+      )}
       {state.trash && (
         <TrashDialog
           items={state.trash}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { readdir } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
 
@@ -231,4 +231,42 @@ test('nada volta no mesmo dia: cada botão mostra dias, e até "Errei" fica para
   await expect(session.getByText(/tudo revisado por agora/i)).toBeVisible()
   await session.getByRole('button', { name: /voltar/i }).click()
   await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText(/Próxima/)
+})
+
+test('configurações de estudo pela tela: o limite de novos vale na fila e fica na pasta', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await moveToStudy(win, 'NKREBS')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+
+  await win.getByRole('button', { name: /configurações de estudo/i }).click()
+  const dialog = win.getByRole('dialog', { name: 'Configurações de estudo' })
+  await dialog.getByLabel(/retenção/i).fill('50')
+  await expect(dialog.getByRole('alert')).toContainText('70% e 99%')
+  await expect(dialog.getByRole('button', { name: 'Salvar' })).toBeDisabled()
+  await dialog.getByLabel(/retenção/i).fill('85')
+  await dialog.getByLabel(/virada do dia/i).selectOption('5')
+  await dialog.getByLabel(/limitar cards novos/i).check()
+  await dialog.getByLabel(/novos por dia/i).fill('1')
+  await dialog.getByRole('button', { name: 'Salvar' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect(win.locator('.toast')).toContainText('Configurações de estudo salvas')
+  const saved = JSON.parse(
+    await readFile(join(folder, '.noteplot', 'settings', 'study.json'), 'utf8')
+  )
+  expect(saved).toEqual({ retention: 0.85, dayStartHour: 5, newPerDay: 1, reviewsPerDay: null })
+
+  // Com limite de 1 novo por dia, a sessão mostra um card só.
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  const session = win.getByTestId('review-session')
+  await win.keyboard.press(' ')
+  await session.getByRole('button', { name: /^Bom/ }).click()
+  await expect(session.getByText(/tudo revisado por agora/i)).toBeVisible()
+  await session.getByRole('button', { name: 'Voltar ao canvas' }).click()
+
+  // Reabrir a tela mostra o que ficou gravado.
+  await win.getByRole('button', { name: /configurações de estudo/i }).click()
+  await expect(dialog.getByLabel(/retenção/i)).toHaveValue('85')
+  await expect(dialog.getByLabel(/novos por dia/i)).toHaveValue('1')
 })

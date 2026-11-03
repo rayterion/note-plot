@@ -260,3 +260,62 @@ describe('creating in the open tab', () => {
     expect(createBlock).toHaveBeenCalledWith(expect.objectContaining({ space: 'study' }))
   })
 })
+
+describe('study settings screen (store)', () => {
+  const defaults = { retention: 0.9, dayStartHour: 4, newPerDay: null, reviewsPerDay: null }
+
+  it('is closed until opened; opening loads the folder settings', async () => {
+    const getStudySettings = vi.fn(async () => ({ ...defaults, newPerDay: 20 }))
+    const { store } = await openStore({ getStudySettings })
+    expect(store.getState().studySettings).toBeNull()
+
+    await store.getState().openStudySettings()
+
+    expect(store.getState().studySettings).toEqual({ ...defaults, newPerDay: 20 })
+  })
+
+  it('saving writes the patch, applies the refreshed board, refreshes the stats and closes', async () => {
+    const setStudySettings = vi.fn(async (patch: object) => ({
+      settings: { ...defaults, ...patch },
+      board: {
+        notes: [summary({ id: 'N1', space: 'study', study: { status: 'due', phase: 'review', due: '2026-11-03T12:00:00.000Z', overdueDays: 0, changed: false } })],
+        blocks: [],
+        links: []
+      }
+    }))
+    const getStudyStats = vi.fn(async () => emptyStats({ dueToday: 1 }))
+    const { store } = await openStore({ setStudySettings, getStudyStats })
+    await store.getState().openStudySettings()
+    getStudyStats.mockClear()
+
+    await store.getState().saveStudySettings({ dayStartHour: 6 })
+
+    expect(setStudySettings).toHaveBeenCalledWith({ dayStartHour: 6 })
+    expect(store.getState().notes.N1?.study).toMatchObject({ status: 'due' })
+    expect(getStudyStats).toHaveBeenCalled()
+    expect(store.getState().studyStats?.dueToday).toBe(1)
+    expect(store.getState().studySettings).toBeNull()
+    expect(store.getState().toast?.message).toBe('Configurações de estudo salvas')
+  })
+
+  it('a refused save keeps the screen open and shows why', async () => {
+    const { store } = await openStore({
+      setStudySettings: async () => {
+        throw new Error('Retenção deve ficar entre 70% e 99%')
+      }
+    })
+    await store.getState().openStudySettings()
+
+    await store.getState().saveStudySettings({ retention: 0.5 })
+
+    expect(store.getState().studySettings).toEqual(defaults)
+    expect(store.getState().error).toMatch(/retenção/i)
+  })
+
+  it('closing discards it', async () => {
+    const { store } = await openStore()
+    await store.getState().openStudySettings()
+    store.getState().closeStudySettings()
+    expect(store.getState().studySettings).toBeNull()
+  })
+})

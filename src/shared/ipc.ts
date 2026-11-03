@@ -92,7 +92,10 @@ export interface IpcHandlers {
   suspendCard: (noteId: Id, suspended: boolean) => Promise<NoteSummary>
   buryCard: (noteId: Id) => Promise<NoteSummary>
   getStudySettings: () => Promise<StudySettings>
-  setStudySettings: (patch: Partial<StudySettings>) => Promise<StudySettings>
+  /** Grava as configurações de estudo da pasta; devolve o board com os selos já pelas regras novas. */
+  setStudySettings: (
+    patch: Partial<StudySettings>
+  ) => Promise<{ settings: StudySettings; board: BoardSummary }>
   getSemanticStatus: () => Promise<SemanticStatus>
   getRecentFolders: () => Promise<RecentFolder[]>
   getUpdateStatus: () => Promise<UpdateStatus>

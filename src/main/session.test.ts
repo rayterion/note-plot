@@ -931,7 +931,30 @@ describe('createSession (study, Fase 7)', () => {
       dayStartHour: 4
     })
     await expect(session.setStudySettings({ retention: 0.85 })).resolves.toMatchObject({
-      retention: 0.85
+      settings: { retention: 0.85 }
+    })
+  })
+
+  it('changing the settings returns the board again, with badges under the new rules', async () => {
+    const { session, note } = await withCard()
+
+    const { settings, board } = await session.setStudySettings({ dayStartHour: 6, newPerDay: 5 })
+
+    expect(settings).toMatchObject({ dayStartHour: 6, newPerDay: 5, reviewsPerDay: null })
+    expect(board.notes.find((n) => n.id === note.id)?.study).toMatchObject({ status: 'new' })
+    await expect(session.getStudySettings()).resolves.toMatchObject({ dayStartHour: 6 })
+  })
+
+  it('invalid settings are refused and nothing changes', async () => {
+    const { session } = await withCard()
+
+    await expect(session.setStudySettings({ retention: 0.5 })).rejects.toThrow(/retenção/i)
+    await expect(session.setStudySettings({ dayStartHour: 24 })).rejects.toThrow(/virada/i)
+    await expect(session.setStudySettings({ newPerDay: -1 })).rejects.toThrow(/limite/i)
+    await expect(session.getStudySettings()).resolves.toMatchObject({
+      retention: 0.9,
+      dayStartHour: 4,
+      newPerDay: null
     })
   })
 })
