@@ -29,9 +29,10 @@ Gere cada um no próprio sistema (o `sharp` instala binários só da plataforma 
 npm run dist:linux     # Ubuntu: dist/*.AppImage e dist/*.deb
 npm run dist:win       # Windows: dist/note-plot-setup-<versão>.exe
 npm run test:e2e:packaged  # roda a suíte e2e contra dist/linux-unpacked
+npm run test:e2e:appimage-update  # gera dois AppImages e testa a atualização entre eles (servidor local)
 ```
 
-Para publicar uma versão com atualização automática no Windows, use uma tag (`npm version patch && git push --follow-tags`): o CI gera e publica o instalador. Veja [docs/RELEASE.md](docs/RELEASE.md).
+Para publicar uma versão (com atualização automática no Windows e no AppImage), use uma tag (`npm version patch && git push --follow-tags`): o CI gera e publica os instaladores dos dois sistemas. Veja [docs/RELEASE.md](docs/RELEASE.md).
 
 No Ubuntu 22.04+ o AppImage precisa da libfuse2 (`sudo apt install libfuse2t64` no 24.04) ou de `APPIMAGE_EXTRACT_AND_RUN=1`.
 

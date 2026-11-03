@@ -376,11 +376,12 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Depois do aviso:** o que está na lixeira pode ser recuperado à mão, abrindo `.noteplot/trash/`. A lixeira não é esvaziada automaticamente.
     - **Estudos:** o histórico de revisões de uma nota excluída fica guardado. Se ela for restaurada, continua de onde parou.
 
-## Atualização automática (Windows)
+## Atualização automática (Windows e Linux)
 
-51. **O app instalado no Windows se atualiza sozinho** (`electron-updater`, atrás da interface `Updater`). Passo a passo de publicação em [RELEASE.md](RELEASE.md).
+51. **O app se atualiza sozinho no instalador NSIS (Windows) e no AppImage (Linux)** (`electron-updater`, atrás da interface `Updater`). Passo a passo de publicação em [RELEASE.md](RELEASE.md).
     - **Onde ficam as versões:** releases do repositório público `rayterion/note-plot-releases`, que só guarda instaladores. O código continua no repositório privado. O app lê sem token; embutir um token do repositório privado foi descartado, porque daria para extraí-lo do instalador.
-    - **Quando publica:** só com uma tag de versão (`npm version patch` + `git push --follow-tags`). O CI gera o instalador NSIS num runner Windows e publica com o segredo `RELEASES_TOKEN`. Push comum só roda os testes.
+    - **Quando publica:** só com uma tag de versão (`npm version patch` + `git push --follow-tags`). O CI cria a release como rascunho, gera o NSIS num runner Windows e o AppImage e o `.deb` num runner Ubuntu (em paralelo, enviando para o mesmo rascunho) e só publica quando os dois terminam. Usa o segredo `RELEASES_TOKEN`. Push comum só roda os testes.
     - **Quando procura:** 10 s depois de abrir e a cada 6 h. Baixa sozinho; na barra do topo, "Reiniciar e atualizar" instala na hora (salvando a nota aberta antes). Sem clique, instala ao fechar o app. Falhas viram o aviso "Falha ao atualizar" e nunca travam nem derrubam o app.
-    - **Onde roda:** só no app instalado no Windows. Em dev, no Linux e no macOS fica desligada. `NOTE_PLOT_UPDATES=off` desliga também no app instalado; `NOTE_PLOT_UPDATE_URL` aponta para um servidor de teste, mas só fora do app instalado.
+    - **Onde roda:** no app instalado pelo NSIS e no AppImage, reconhecido pela variável `APPIMAGE`. O `.deb` não se atualiza sozinho (instalar pacote pede senha de administrador), então nem procura e não mostra aviso; atualiza-se baixando o `.deb` novo. Em dev e no macOS fica desligada. `NOTE_PLOT_UPDATES=off` desliga também no app instalado; `NOTE_PLOT_UPDATE_URL` aponta para um servidor de teste, mas só fora do app instalado.
+    - **AppImage:** o arquivo é trocado na mesma pasta. Com a versão no nome (o padrão), o novo ganha o nome da versão nova; sem versão no nome, é substituído no mesmo nome.
     - **Por que electron-updater:** o `update-electron-app` (update.electronjs.org) só funciona com Squirrel.Windows, não com o instalador NSIS.

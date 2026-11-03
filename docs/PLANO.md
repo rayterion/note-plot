@@ -131,9 +131,10 @@ Testes:
 - [x] Intervalos de revisão em dias, sem passos no mesmo dia; esquecer volta no dia seguinte; teto de 1 ano (decisão 49)
 - [ ] Tela da lixeira (listar, restaurar depois do aviso e esvaziar)
 - [x] Atualização automática no Windows (decisão 51): electron-updater atrás de interface, aviso na barra do topo, testes com servidor local (integração e e2e)
-- [x] CI: testes em push/PR; release por tag gera o NSIS no Windows e publica em `rayterion/note-plot-releases`
+- [x] Atualização automática no AppImage (Linux); o `.deb` fica sem atualização e sem aviso. E2e com AppImages reais contra servidor local (`npm run test:e2e:appimage-update`)
+- [x] CI: testes em push/PR; release por tag: rascunho → NSIS (Windows) e AppImage + `.deb` (Linux) em paralelo → publicação em `rayterion/note-plot-releases`
 - [ ] Configuração única no GitHub (README no repositório público, token, segredo `RELEASES_TOKEN`) — ver `docs/RELEASE.md`
-- [ ] Teste manual no Windows: instalar a primeira release à mão e ver a seguinte chegar sozinha
+- [ ] Teste manual com releases de verdade: instalar a primeira release à mão (Windows e AppImage) e ver a seguinte chegar sozinha
 
 ## Ideias futuras (fora do plano)
 
