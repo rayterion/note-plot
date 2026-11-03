@@ -4,6 +4,11 @@
 
 App desktop multiplataforma (Windows + Ubuntu) de notas em texto puro, organizadas num canvas infinito, como papéis espalhados numa mesa.
 
+Dois usos, em duas abas (Fase 7):
+
+- **Notas:** lembretes e arquivos de referência, inclusive grandes (prompts e templates de prompt com mais de 5 mil palavras), que precisam ser lidos, editados e copiados com rapidez.
+- **Estudos:** assuntos para revisar com repetição espaçada, no estilo do Anki, sem sair do mesmo sistema de notas.
+
 ## Princípios
 
 - **O .txt é a fonte da verdade do conteúdo.** Se o app morrer, as notas continuam legíveis em qualquer editor.
@@ -11,6 +16,8 @@ App desktop multiplataforma (Windows + Ubuntu) de notas em texto puro, organizad
 - **O app não faz sync.** Ele só aponta para uma pasta escolhida pelo usuário.
 - **Nunca apagar dados por engano.** Pasta ausente, arquivo corrompido ou conflito → avisar, não destruir.
 - **Dependências externas isoladas.** Canvas, índice de busca, sistema de arquivos e embeddings ficam atrás de interfaces próprias, para poderem ser trocados sem mexer no núcleo.
+- **Arquivo grande é caso normal, não exceção** (Fase 6). Nada no app pode depender de carregar ou mostrar o texto inteiro de todas as notas ao mesmo tempo.
+- **Revisar nunca perde histórico** (Fase 7). Cada revisão é registrada à parte e nunca é sobrescrita; o estado de estudo é sempre recalculável a partir desse histórico.
 
 ## Requisitos funcionais
 
@@ -63,9 +70,12 @@ notas/
 ├── 01JX3K…-lista-de-compras.txt
 ├── 01JX3M…-ideias-projeto.txt
 └── .noteplot/
-    ├── notes/<id>.json     # título, posição, categoria, tags, datas
-    ├── blocks/<id>.json    # bloco de categoria: nome, posição, cor
-    └── links/<id>.json     # fio nota↔nota
+    ├── notes/<id>.json              # posição, categoria, tags, datas; + espaço, cor, ícone (Fases 6–7)
+    ├── blocks/<id>.json             # bloco de categoria: nome, posição, cor; + espaço (Fase 7)
+    ├── links/<id>.json              # fio nota↔nota
+    ├── study/<noteId>.json          # (Fase 7) card de estudo: adicionado em, pausado, adiado até
+    ├── reviews/<noteId>/<id>.json   # (Fase 7) uma revisão por arquivo, nunca editada
+    └── settings/study.json          # (Fase 7) retenção desejada, virada do dia, limites opcionais
 ```
 
 IDs: ULID (ordenável por data, seguro em nome de arquivo).
@@ -152,3 +162,135 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 21. **Desempenho (3 000 notas):** abrir ~0,4 s no disco e ~1,7 s até o canvas; busca no processo principal ≤ 25 ms; de tecla a realce ~100–200 ms. Técnicas: trecho/destaque só dos 50 primeiros resultados; realce por nó (`data-match`) com assinatura individual; nós reaproveitados; de longe (zoom < 40 %) o cartão mostra só o título; só o que está na tela é desenhado. Duplo clique numa nota vista de longe aproxima e abre o editor.
 
 22. **Empacotamento:** electron-builder. Ubuntu: AppImage (~155 MB) e .deb (~124 MB). Windows: instalador NSIS (por usuário, pasta escolhível). Ficam de fora: provedores de GPU do onnxruntime, binários de outras plataformas, onnxruntime-web (já embutido no transformers.js) e as bibliotecas da janela (já compiladas). Binários nativos ficam fora do asar. O modelo de embeddings não vai no instalador (baixado no primeiro uso). Metadados provisórios a trocar: `author`, `homepage` e `linux.maintainer`.
+
+---
+
+# Planejado — Fases 6 e 7
+
+Ainda não implementado. Cada decisão abaixo tem um padrão proposto; as perguntas em aberto estão no fim.
+
+## Fase 6 — Arquivos grandes, painel lateral, cor/ícone e copiar
+
+### Painel lateral de edição
+
+Substitui a edição dentro do cartão.
+
+- **Abrir:** duplo clique na nota, Enter na nota selecionada, Ctrl+N (nota nova) e Enter num resultado da busca abrem a nota num painel à direita, com a altura da janela. O canvas encolhe para dar lugar ao painel.
+- **Tamanho:** uma divisória arrastável divide canvas e painel. Larguras mínimas: 320 px para cada lado. Duplo clique na divisória alterna entre 50/50 e a última largura usada. Um botão maximiza o painel (o canvas some até restaurar). A largura fica na config local de cada máquina.
+- **Fechar:** botão ✕ ou Esc quando o foco não está no texto. Abrir outra nota salva a atual e a substitui. Na v1, uma nota por vez.
+- **Editor de texto puro:** CodeMirror 6, atrás de uma interface própria. Ele rola sem travar com dezenas de milhares de linhas e tem:
+  - desfazer e refazer;
+  - localizar e substituir (Ctrl+F dentro do painel);
+  - quebra de linha liga/desliga e fonte monoespaçada opcional;
+  - contagem de palavras e caracteres.
+
+  Não há formatação: o que aparece é exatamente o .txt.
+
+- **Gravação:** automática cerca de 1 s depois de parar de digitar, ao trocar de nota, ao fechar o painel e com Ctrl+S. Um indicador mostra "Salvo", "Salvando…" ou "Erro ao salvar". Continua com escrita atômica e LF. A regra de renomear o arquivo quando o título muda (decisão 6) vale ao salvar.
+- **Mudança vinda de fora com a nota aberta:**
+  - Sem edição pendente: recarrega e mantém a posição de leitura.
+  - Com edição pendente: mostra uma barra de conflito com [Usar a versão do disco] [Manter a minha] [Salvar a minha como cópia]. Nada é descartado sem o usuário escolher. O salvamento envia o hash da versão que o editor carregou; se o disco não bate mais com esse hash, é conflito.
+
+### Cartões compactos, cor e ícone
+
+Com arquivos grandes, o canvas não pode mais mostrar o conteúdo inteiro das notas.
+
+- **O cartão mostra:** ícone, título, cor e um rodapé com o tamanho (ex.: "5,2 mil palavras"). No espaço Estudos, o rodapé mostra também o selo de vencimento.
+- **Prévia do corpo só para notas curtas** (até 280 caracteres). Lembretes continuam legíveis direto no canvas; arquivos longos aparecem só com título e tamanho.
+- **Cor por nota, independente da categoria:** paleta fixa de 8 cores, mais "nenhuma", aplicada como faixa lateral e fundo suave no cartão. A categoria continua sendo o bloco e o fio.
+- **Ícone por nota:** conjunto fixo de cerca de 30 ícones (lucide), como prompt, template, livro, lista, ideia, código, alerta e link.
+- **Onde escolher:** menu de contexto (botão direito no cartão) e cabeçalho do painel.
+- **Novos filtros de busca:** `cor:azul` e `icone:prompt`.
+
+### Copiar o conteúdo inteiro
+
+Feito para prompts que se copiam várias vezes por dia.
+
+- **Botão de copiar:** aparece no cartão ao passar o mouse e fica sempre visível no cabeçalho do painel.
+- **Atalhos:** Ctrl+Shift+C copia a nota selecionada ou aberta. Na busca, Ctrl+Enter num resultado copia sem abrir a nota (buscar "prompt revisão", depois Ctrl+Enter).
+- **O que é copiado:** o arquivo inteiro. Se a nota está aberta com edição pendente, copia o que está no editor. A cópia é feita pelo processo principal, que lê do disco, e a janela não precisa ter o texto.
+- **Aviso:** "Copiado · 5.231 palavras".
+
+### Mudanças de arquitetura (exigidas por arquivos grandes)
+
+- **A janela deixa de receber o texto completo.** O snapshot passa a levar `preview` (até ~300 caracteres), `words` e `bytes`. O texto inteiro só vem via `readNote(id)`, ao abrir o painel ou um card de estudo. Hoje 3 000 notas de 40 KB significariam cerca de 120 MB atravessando o IPC e o estado do React.
+- **Releitura por data e tamanho:** a releitura periódica compara data de modificação e tamanho de cada arquivo e só lê os que mudaram. Hoje ela relê e compara tudo, o que não escala com arquivos grandes.
+- **Memória do processo principal:** continua com o texto completo para o índice de busca; o orçamento vai ser medido com a pasta de teste grande. Se não couber, o índice passa a ler sob demanda.
+- **Busca por significado em notas longas:** continua usando os primeiros 2 000 caracteres. Dividir notas longas em pedaços e combinar os vetores fica como melhoria futura.
+- **Novos canais IPC:** `readNote`, `saveNote(id, texto, hashBase)` (detecta conflito), `copyNote` e `setNoteStyle(id, {cor, ícone})`.
+
+### Impacto nas decisões existentes
+
+- **19 (atalhos):** Ctrl+N cria a nota e abre no painel; o duplo clique abre o painel, em vez da edição dentro do cartão.
+- **21 (desempenho):** o modo "de longe" (só o título) passa a ser o modo normal para notas longas em qualquer zoom.
+- **Testes de desempenho:** a pasta de teste ganha arquivos grandes (por exemplo, 200 notas de 5 mil palavras).
+
+## Fase 7 — Revisão espaçada (aba Estudos)
+
+### Conceito
+
+- **Duas abas no topo: Notas e Estudos.** Cada nota e cada bloco pertencem a um _espaço_, guardado no metadado (`space`). A aba Notas é o canvas de hoje e mostra só as notas do espaço Notas. A aba Estudos tem o mesmo canvas (blocos, fios, busca), em que os blocos funcionam como baralhos ou assuntos, e acrescenta a revisão.
+- **Mesma pasta, mesmos .txt:** o espaço é só metadado. Metadado antigo sem o campo conta como Notas, então não há migração.
+- **Mover entre espaços:** pelo menu de contexto ("Mover para Estudos" / "Mover para Notas"). Ao entrar em Estudos, a nota vira card novo. Ao sair, o histórico de revisões fica guardado, e se a nota voltar, continua de onde parou. Uma nota movida sem categoria cai na coluna de entrada do outro espaço.
+- **Card = nota.** A frente é o título (primeira linha); o verso é o resto do arquivo. Isso vale para um assunto inteiro ("Teorema de Bayes" e a explicação embaixo) e também para pergunta e resposta.
+
+### Sessão de revisão
+
+- **Onde começa:** botão "Revisar" na aba Estudos (tudo o que venceu) ou no bloco (só aquele baralho).
+- **Fluxo:**
+  1. Mostra a frente.
+  2. "Mostrar resposta" (Espaço) abre o verso no mesmo leitor do painel lateral, só leitura até clicar em Editar.
+  3. O usuário dá uma nota de 1 a 4: **Errei / Difícil / Bom / Fácil**. Cada botão mostra o próximo intervalo previsto ("Bom · 4 d"). Atalhos: teclas 1–4.
+- **Outras ações:**
+  - desfazer a última nota (Ctrl+Z);
+  - adiar para amanhã;
+  - pausar o card (sai da fila até ser reativado);
+  - editar (abre o painel);
+  - copiar.
+- **Nota editada depois da última revisão** ganha o selo "mudou desde a última revisão". A revisão guarda o hash do texto, então isso é detectável.
+
+### Agendamento
+
+- **Algoritmo:** FSRS, o padrão atual do Anki, via ts-fsrs, atrás de uma interface `Scheduler` no núcleo. A retenção desejada é configurável (padrão 90%). Os passos de aprendizado e reaprendizado são os do FSRS.
+- **Dia de estudo:** vira às 4h, no horário local, como no Anki. Um card está "vencido" se a data dele é até o fim do dia de estudo atual.
+- **Fila, sem limite diário por padrão:** entram tudo o que venceu e todas as notas novas. **Depois de muitos dias sem abrir o app, a fila mostra tudo o que acumulou e todas as notas nunca revisadas. Nada é escondido nem descartado.**
+- **Ordem da fila:**
+  1. atrasados, os de menor retenção estimada primeiro;
+  2. os que vencem hoje;
+  3. os novos, os mais antigos primeiro.
+- **Opções, desligadas por padrão:** limite de novos por dia, limite de revisões por dia e "espalhar o atraso" em N dias. Mesmo com limite, sempre existe o botão "mostrar todas".
+- **Ao abrir o app:** continua abrindo no canvas da aba Notas, como no requisito original. A aba Estudos mostra um contador. Se houver atraso, aparece um aviso: "Você ficou 12 dias sem revisar: 87 pendentes (40 atrasadas, 47 novas). [Revisar agora]".
+
+### Painel de estudos
+
+- **Contadores:** para hoje, atrasadas, novas, pausadas e total.
+- **Próximos dias:** previsão de vencimentos da semana.
+- **Constância:** dias seguidos revisando e revisões por dia nas últimas semanas.
+- **Busca no espaço atual:** filtros novos `estado:novo|aprendendo|revisao|pausado` e `vence:hoje|atrasada|7d`. Os filtros existentes continuam valendo.
+
+### Dados e duas máquinas
+
+- **Uma revisão por arquivo:** `.noteplot/reviews/<noteId>/<ULID>.json` guarda data, nota de 1 a 4, duração, hash do texto e o id da instalação. O arquivo é criado uma vez e nunca é editado.
+- **Estado recalculado:** o estado de cada card é obtido reproduzindo o histórico em ordem cronológica, o que é determinístico e rápido. Se o Windows e o Ubuntu revisarem o mesmo card sem se verem, as duas revisões entram no histórico e não há conflito de escrita.
+- **Configurações do card:** `.noteplot/study/<noteId>.json` guarda adicionado em, pausado e adiado até. É editado raramente e vale "o último a gravar".
+- **Desfazer** apaga só a revisão que acabou de ser criada nesta sessão, nesta máquina. É a única exceção a "não apagar", e ela é controlada.
+- **Muitos arquivos com o tempo:** cerca de 90 mil em 5 anos com 50 revisões por dia. Fica planejada uma compactação opcional: revisões com mais de 1 ano viram um arquivo anual por card, com duplicatas removidas pelo id. Assim é seguro mesmo se as duas máquinas compactarem ao mesmo tempo.
+- **Relógio injetável:** já existe no núcleo (`now`). Os testes simulam "15 dias sem abrir o app" sem esperar.
+
+### Novos canais IPC
+
+`setNoteSpace`, `getStudyQueue`, `reviewCard(noteId, nota, duração)`, `undoReview`, `suspendCard`, `buryCard`, `getStudyStats` e `getStudySettings` / `setStudySettings`.
+
+## Em aberto (padrão proposto entre parênteses)
+
+1. **Notas de estudo também aparecem na aba Notas?** (Não: espaços separados; a busca pode incluir os dois espaços com um filtro.)
+2. **Algoritmo:** FSRS ou SM-2 clássico? (FSRS via ts-fsrs.)
+3. **Formato do card:** frente = título e verso = resto, ou separador `---` dentro do .txt? (Título/resto; o separador fica como opção futura.)
+4. **Limite diário:** sem limite, ou limite com "mostrar todas"? (Sem limite, pelo requisito de mostrar tudo o que não foi visto.)
+5. **Ao abrir com revisões atrasadas:** abrir no canvas com aviso, ou direto na aba Estudos? (Canvas com aviso e contador.)
+6. **Histórico de revisões:** um arquivo por revisão ou um arquivo por card? (Um por revisão: sem conflitos entre máquinas.)
+7. **Editor:** CodeMirror 6 ou textarea simples? (CodeMirror 6.)
+8. **Copiar:** arquivo inteiro, sem a linha do título, ou configurável por nota? (Arquivo inteiro; "copiar sem título" no menu de contexto.)
+9. **Cartão:** prévia nas notas curtas, ou sempre só o título? (Prévia até 280 caracteres.)
+10. **Ícones:** conjunto fixo ou emoji livre? (Conjunto fixo: o emoji muda de aparência entre Windows e Ubuntu.)
+11. **Fios entre espaços** (uma nota de Estudos ligada a uma de Notas)? (Não na v1.)

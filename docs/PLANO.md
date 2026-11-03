@@ -58,3 +58,75 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 - [ ] Empacotar para Windows (NSIS) — configurado; gerar num Windows com `npm run dist:win`
 - [x] Duas instâncias na mesma pasta se enxergando (e2e, simula Windows + Ubuntu)
 - [ ] Teste manual com a mesma partição NTFS no Windows e no Ubuntu (dual boot)
+
+## Fase 6 — Arquivos grandes, painel lateral, cor/ícone e copiar
+
+Vem antes da Fase 7: a revisão usa o leitor do painel e os cartões compactos.
+
+Modelo e desempenho:
+
+- [ ] Fechar as perguntas 7–10 de "Em aberto" no `PROJETO.md`
+- [ ] Pasta de teste grande: 3 000 notas pequenas + 200 notas de 5 mil palavras; medir abrir, buscar, reler e memória
+- [ ] Snapshot com `preview`, `words` e `bytes` no lugar do texto completo; canal `readNote`
+- [ ] Releitura comparando data de modificação e tamanho; ler só arquivos alterados
+- [ ] `saveNote` com hash da versão-base e detecção de conflito
+
+Painel lateral:
+
+- [ ] Layout dividido canvas | painel, divisória arrastável, larguras mínimas, maximizar/restaurar, largura na config local
+- [ ] Editor de texto puro (CodeMirror 6 atrás de interface): desfazer, localizar/substituir, quebra de linha, contagem de palavras
+- [ ] Gravação automática (~1 s), ao trocar de nota/fechar e Ctrl+S; indicador de estado
+- [ ] Barra de conflito quando o arquivo muda por fora com edição pendente (usar a do disco / manter a minha / salvar como cópia)
+- [ ] Abrir pelo duplo clique, Enter, Ctrl+N e resultado da busca; remover a edição dentro do cartão
+
+Cartões, cor e ícone:
+
+- [ ] Cartão compacto: ícone, título, cor, tamanho; prévia só para notas curtas
+- [ ] Cor (8 + nenhuma) e ícone (~30) por nota, no metadado; menu de contexto e cabeçalho do painel
+- [ ] Filtros `cor:` e `icone:`
+
+Copiar:
+
+- [ ] Botão no cartão e no painel, menu de contexto, Ctrl+Shift+C, Ctrl+Enter na busca
+- [ ] Cópia feita pelo processo principal (ou pelo editor, se houver edição pendente); aviso com contagem de palavras
+
+Testes:
+
+- [ ] e2e: abrir, editar e salvar arquivo de 5 mil palavras; conflito com edição externa; redimensionar o painel; copiar e conferir a área de transferência
+
+## Fase 7 — Revisão espaçada (aba Estudos)
+
+Núcleo (TDD, relógio injetado):
+
+- [ ] Fechar as perguntas 1–6 e 11 de "Em aberto" no `PROJETO.md`
+- [ ] Interface `Scheduler` + adaptador ts-fsrs; estado do card recalculado a partir do histórico
+- [ ] Histórico: uma revisão por arquivo (`reviews/<noteId>/<ULID>.json`), leitura tolerante, deduplicação por id
+- [ ] Fila: vencidos até o fim do dia de estudo (virada às 4h), sem limite diário; ordem atrasados → hoje → novos
+- [ ] Cenários: "15 dias sem abrir" mostra tudo o que acumulou e todos os novos; duas máquinas revisando o mesmo card
+- [ ] Desfazer, adiar, pausar; selo "mudou desde a última revisão" (hash do texto)
+- [ ] Configurações por pasta (`settings/study.json`): retenção, virada do dia, limites opcionais
+
+Espaços e abas:
+
+- [ ] Campo `space` em notas e blocos (ausente = Notas); abas Notas | Estudos, cada uma com seu canvas
+- [ ] Mover nota entre espaços (mantém o histórico); busca no espaço atual, com opção de incluir os dois
+- [ ] Filtros `estado:` e `vence:`
+
+Interface de estudo:
+
+- [ ] Sessão: frente → mostrar resposta (Espaço) → notas 1–4 com intervalo previsto; leitor do painel; editar e copiar
+- [ ] Revisar tudo ou só um bloco/baralho
+- [ ] Painel de estudos: contadores, previsão da semana, constância
+- [ ] Ao abrir: contador na aba e aviso de atraso com "Revisar agora"
+
+Testes:
+
+- [ ] e2e: transformar nota em card, revisar, avançar o relógio, ver a fila acumulada, desfazer; duas instâncias revisando a mesma pasta
+
+## Ideias futuras (fora do plano)
+
+- Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar
+- Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze
+- Vários arquivos abertos em abas no painel
+- Busca por significado em notas longas dividindo o texto em pedaços
+- Compactação do histórico de revisões
