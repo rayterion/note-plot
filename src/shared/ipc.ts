@@ -44,6 +44,8 @@ export interface CopyOptions {
   withTitle?: boolean
   /** Texto do editor com edição ainda não salva; sem ele, copia o que está no disco. */
   text?: string
+  /** Valores das variáveis `{{nome}}` do template; o .txt não muda. */
+  vars?: Record<string, string>
 }
 
 export interface MovedBlockSummary {
@@ -60,6 +62,8 @@ export interface IpcHandlers {
   readNote: (id: Id) => Promise<NoteText>
   saveNote: (id: Id, text: string, baseHash: string | null) => Promise<SaveNoteResult>
   copyNote: (id: Id, options?: CopyOptions) => Promise<{ words: number }>
+  /** Variáveis `{{nome}}` da nota (do texto do editor, se dado), na ordem em que aparecem. */
+  getTemplateVars: (id: Id, text?: string) => Promise<string[]>
   setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
   setNoteTitle: (id: Id, title: string) => Promise<NoteSummary>
   moveNote: (id: Id, position: Point) => Promise<NoteSummary>
@@ -114,6 +118,7 @@ export const IPC_CHANNELS = [
   'readNote',
   'saveNote',
   'copyNote',
+  'getTemplateVars',
   'setNoteStyle',
   'setNoteTitle',
   'moveNote',

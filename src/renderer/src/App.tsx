@@ -9,6 +9,7 @@ import { matchShortcut } from './shortcuts'
 import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
 import { TabBar } from './components/TabBar'
+import { TemplateDialog } from './components/TemplateDialog'
 import { Toast } from './components/Toast'
 import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
@@ -55,7 +56,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         !menu &&
         !store.getState().review &&
         !store.getState().trash &&
-        !store.getState().studySettings
+        !store.getState().studySettings &&
+        !store.getState().template
       ) {
         if (store.getState().panel) {
           e.preventDefault()
@@ -258,6 +260,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           onOpen={() => void state.openNote(menu.noteId)}
           onCopy={() => void state.copyNote(menu.noteId)}
           onCopyWithTitle={() => void state.copyNote(menu.noteId, { withTitle: true })}
+          onCopyTemplate={() => void state.startTemplateCopy(menu.noteId)}
           onColor={(color) => void state.setNoteStyle(menu.noteId, { color })}
           onIcon={(icon) => void state.setNoteStyle(menu.noteId, { icon })}
           onClose={() => setMenu(null)}
@@ -265,6 +268,17 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       )}
       <Toast toast={state.toast} onUndo={(trashId) => void state.undoDelete(trashId)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {state.template && (
+        <TemplateDialog
+          key={state.template.noteId}
+          title={state.notes[state.template.noteId]?.title ?? ''}
+          vars={state.template.vars}
+          onCopy={(vars, withTitle) =>
+            state.template && void state.copyNote(state.template.noteId, { vars, withTitle })
+          }
+          onClose={state.closeTemplate}
+        />
+      )}
       {state.studySettings && (
         <StudySettingsDialog
           settings={state.studySettings}

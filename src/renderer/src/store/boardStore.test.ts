@@ -59,6 +59,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     readNote: async () => ({ text: 'Oi', hash: 'h-oi' }),
     saveNote: fail,
     copyNote: fail,
+    getTemplateVars: fail,
     setNoteStyle: fail,
     setNoteTitle: fail,
     moveNote: fail,

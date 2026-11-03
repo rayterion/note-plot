@@ -69,6 +69,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     readNote: fail,
     saveNote: fail,
     copyNote: fail,
+    getTemplateVars: fail,
     setNoteStyle: fail,
     setNoteTitle: fail,
     moveNote: fail,

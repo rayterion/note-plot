@@ -32,7 +32,10 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Ctrl+O', description: 'Trocar de pasta', action: 'openFolder' },
   { keys: 'Duplo clique no fundo', description: 'Nova nota ali' },
   { keys: 'Duplo clique na nota', description: 'Abrir no painel lateral' },
-  { keys: 'Botão direito na nota', description: 'Copiar, cor, ícone, mover de aba, excluir' },
+  {
+    keys: 'Botão direito na nota',
+    description: 'Copiar (ou preenchendo as {{variáveis}}), cor, ícone, mover de aba, excluir'
+  },
   { keys: 'Lixeira no bloco', description: 'Excluir a categoria (as notas ficam, sem categoria)' },
   { keys: 'Arrastar a divisória', description: 'Mudar a largura do painel (duplo clique: metade)' },
   { keys: 'Arrastar a ponta do fio', description: 'Mudar a nota de bloco' },

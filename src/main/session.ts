@@ -14,6 +14,7 @@ import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { decideStartup, rememberFolder } from '../core/startup'
+import { fillTemplate, findTemplateVars } from '../core/template'
 import { normalizeText } from '../core/text'
 import type { UpdateService } from '../core/update'
 import type { AppInfo, IpcHandlers } from '../shared/ipc'
@@ -180,12 +181,15 @@ export function createSession(deps: SessionDeps): Session {
     copyNote: (id, options = {}) =>
       exclusive(async () => {
         const b = current()
-        const content = normalizeText(options.text ?? (await b.readNote(id)).text)
+        const raw = normalizeText(options.text ?? (await b.readNote(id)).text)
+        const content = options.vars ? fillTemplate(raw, options.vars) : raw
         const title = b.snapshot().notes.find((n) => n.id === id)?.title ?? ''
         const text = options.withTitle && title ? `${title}\n\n${content}` : content
         deps.writeClipboard(text)
         return { words: countWords(text) }
       }),
+    getTemplateVars: (id, text) =>
+      exclusive(async () => findTemplateVars(text ?? (await current().readNote(id)).text)),
     setNoteStyle: onBoard(async (b, id, patch) => summary(await b.setNoteStyle(id, patch))),
     setNoteTitle: onBoard(async (b, id, title) => summary(await b.setNoteTitle(id, title))),
     moveNote: onBoard(async (b, id, position) => summary(await b.moveNote(id, position))),

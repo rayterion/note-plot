@@ -12,6 +12,8 @@ interface NoteContextMenuProps {
   onOpen: () => void
   onCopy: () => void
   onCopyWithTitle: () => void
+  /** Template de prompt: preenche as variáveis {{nome}} numa caixa e copia. */
+  onCopyTemplate: () => void
   onColor: (color: NoteColor | null) => void
   onIcon: (icon: NoteIcon | null) => void
   /** Move a nota para a outra aba (Notas ↔ Estudos). */
@@ -29,6 +31,7 @@ export function NoteContextMenu({
   onOpen,
   onCopy,
   onCopyWithTitle,
+  onCopyTemplate,
   onColor,
   onIcon,
   onMove,
@@ -75,6 +78,9 @@ export function NoteContextMenu({
       </button>
       <button type="button" role="menuitem" onClick={act(onCopyWithTitle)}>
         Copiar com título
+      </button>
+      <button type="button" role="menuitem" onClick={act(onCopyTemplate)}>
+        Copiar preenchendo {'{{variáveis}}'}…
       </button>
       <button
         type="button"

@@ -611,6 +611,47 @@ describe('createSession (large files: summaries, read, save, copy, style)', () =
     expect(repo.files.get(`${note.id}-novo.txt`)).toBe('corpo')
   })
 
+  it('lists the {{variables}} of a prompt template, from the disk or from the editor', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      text: 'Revise {{arquivo}} em {{linguagem}}. {{arquivo}}!'
+    })
+
+    await expect(session.getTemplateVars(note.id)).resolves.toEqual(['arquivo', 'linguagem'])
+    await expect(session.getTemplateVars(note.id, 'só {{tom}}')).resolves.toEqual(['tom'])
+  })
+
+  it('copies a template filled in, without touching the .txt; words counted on what was copied', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Revisão',
+      text: 'Revise {{arquivo}} em {{linguagem}}.'
+    })
+
+    const result = await session.copyNote(note.id, {
+      withTitle: true,
+      vars: { arquivo: 'board.ts', linguagem: 'TypeScript estrito' }
+    })
+
+    expect(clipboard).toEqual(['Revisão\n\nRevise board.ts em TypeScript estrito.'])
+    expect(result).toEqual({ words: 6 })
+    expect(repo.files.get(note.fileName)).toBe('Revise {{arquivo}} em {{linguagem}}.')
+  })
+
+  it('a filled-in copy uses the unsaved editor text when given', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, text: '{{a}}' })
+
+    await session.copyNote(note.id, { text: 'editado {{b}}', vars: { b: 'B' } })
+
+    expect(clipboard).toEqual(['editado B'])
+  })
+
   it('copies the text given by the editor (unsaved edits) instead of the disk', async () => {
     const session = createSession(deps())
     await session.openFolder('/notas')

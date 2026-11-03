@@ -208,6 +208,7 @@ Feito para prompts que se copiam várias vezes por dia.
 
 - **Botão de copiar:** aparece no cartão ao passar o mouse e fica sempre visível no cabeçalho do painel.
 - **Atalhos:** Ctrl+Shift+C copia a nota selecionada ou aberta. Na busca, Ctrl+Enter num resultado copia sem abrir a nota (buscar "prompt revisão", depois Ctrl+Enter).
+- **Templates de prompt:** `{{nome}}` no texto vira variável. Botão direito → "Copiar preenchendo {{variáveis}}…" abre uma caixa com um campo por variável (na ordem em que aparecem; Enter vai para o próximo, Shift+Enter quebra a linha, Ctrl+Enter copia). Quem preenche e copia é o processo principal; o .txt nunca muda. Nomes aceitam letras, números, espaço, `.`, `-` e `_`; `{{}}` e chaves de JSON não contam. Sem variáveis, copia como está e avisa. O Copiar normal continua copiando o texto cru.
 - **O que é copiado:** o arquivo inteiro. Se a nota está aberta com edição pendente, copia o que está no editor. A cópia é feita pelo processo principal, que lê do disco, e a janela não precisa ter o texto.
 - **Aviso:** "Copiado · 5.231 palavras".
 

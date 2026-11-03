@@ -36,7 +36,15 @@ export interface PanelSlice {
   savePanel(): Promise<void>
   closePanel(): Promise<void>
   resolveConflict(choice: ConflictChoice): Promise<void>
-  copyNote(noteId: Id, options?: { withTitle?: boolean }): Promise<void>
+  copyNote(
+    noteId: Id,
+    options?: { withTitle?: boolean; vars?: Record<string, string> }
+  ): Promise<void>
+  /** Caixa para preencher as variáveis {{nome}} antes de copiar; null = fechada. */
+  template: { noteId: Id; vars: string[] } | null
+  /** Procura as variáveis; sem nenhuma, copia como está. */
+  startTemplateCopy(noteId: Id): Promise<void>
+  closeTemplate(): void
   /** Título fica no metadado: renomear não mexe no texto do editor. */
   renameNote(noteId: Id, title: string): Promise<void>
   setNoteStyle(noteId: Id, patch: NoteStylePatch): Promise<void>
@@ -107,6 +115,13 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
       return false
     }
     return after?.status !== 'error'
+  }
+
+  /** Texto do editor quando a nota aberta tem edição ainda não salva (copiar usa o que se vê). */
+  function unsavedText(noteId: Id): string | undefined {
+    const p = get().panel
+    const unsaved = p?.noteId === noteId && p.status !== 'saved' && p.status !== 'loading'
+    return unsaved ? p.text : undefined
   }
 
   return {
@@ -215,16 +230,39 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
 
     copyNote: (noteId, options = {}) =>
       attempt(async () => {
-        const p = get().panel
-        const unsaved = p?.noteId === noteId && p.status !== 'saved' && p.status !== 'loading'
         const { words } = await api.copyNote(noteId, {
           withTitle: Boolean(options.withTitle),
-          text: unsaved ? p.text : undefined
+          text: unsavedText(noteId),
+          ...(options.vars ? { vars: options.vars } : {})
         })
         set({
+          ...(options.vars ? { template: null } : {}),
           toast: { message: `Copiado · ${wordsLabel(words)}`, seq: (get().toast?.seq ?? 0) + 1 }
         })
       }),
+
+    template: null,
+
+    startTemplateCopy: (noteId) =>
+      attempt(async () => {
+        const vars = await api.getTemplateVars(noteId, unsavedText(noteId))
+        if (vars.length > 0) {
+          set({ template: { noteId, vars } })
+          return
+        }
+        const { words } = await api.copyNote(noteId, {
+          withTitle: false,
+          text: unsavedText(noteId)
+        })
+        set({
+          toast: {
+            message: `Sem variáveis {{…}}: copiado como está · ${wordsLabel(words)}`,
+            seq: (get().toast?.seq ?? 0) + 1
+          }
+        })
+      }),
+
+    closeTemplate: () => set({ template: null }),
 
     renameNote: (noteId, title) =>
       attempt(async () => {

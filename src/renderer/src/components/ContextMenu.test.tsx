@@ -11,6 +11,7 @@ function setup() {
     onOpen: vi.fn(),
     onCopy: vi.fn(),
     onCopyWithTitle: vi.fn(),
+    onCopyTemplate: vi.fn(),
     onColor: vi.fn(),
     onIcon: vi.fn(),
     onMove: vi.fn(),
@@ -25,7 +26,8 @@ describe('NoteContextMenu', () => {
   it.each([
     ['Abrir', 'onOpen'],
     ['Copiar', 'onCopy'],
-    ['Copiar com título', 'onCopyWithTitle']
+    ['Copiar com título', 'onCopyWithTitle'],
+    ['Copiar preenchendo {{variáveis}}…', 'onCopyTemplate']
   ] as const)('"%s" calls %s and closes', async (label, handler) => {
     const h = setup()
     await h.user.click(screen.getByRole('menuitem', { name: label }))
@@ -100,6 +102,7 @@ describe('NoteContextMenu — stays inside the window', () => {
         onOpen={vi.fn()}
         onCopy={vi.fn()}
         onCopyWithTitle={vi.fn()}
+        onCopyTemplate={vi.fn()}
         onColor={vi.fn()}
         onIcon={vi.fn()}
         onMove={vi.fn()}

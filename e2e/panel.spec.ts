@@ -278,3 +278,30 @@ test('tamanho da fonte do editor: Ctrl+= / Ctrl+- e botões, sem zoom da janela,
   await win.keyboard.press('Control+0')
   await expect(win.getByTestId('editor-font-size')).toHaveText('14 px')
 })
+
+test('template de prompt: preencher {{variáveis}} numa caixa e copiar, sem mudar o arquivo', async () => {
+  await openNoteInPanel(win, 'NCURTA')
+  await fillPanel(win, 'Revise {{arquivo}} em {{linguagem}}.\nDe novo: {{arquivo}}')
+  await closePanel(win)
+  const saved = await file('NCURTA')
+
+  await card('NCURTA').click({ button: 'right' })
+  await win.getByRole('menuitem', { name: /preenchendo/i }).click()
+  const dialog = win.getByRole('dialog', { name: 'Preencher variáveis' })
+  await expect(dialog.getByRole('textbox')).toHaveCount(2)
+  await dialog.getByRole('textbox', { name: 'arquivo' }).fill('board.ts')
+  await dialog.getByRole('textbox', { name: 'linguagem' }).fill('TypeScript')
+  await dialog.getByRole('button', { name: 'Copiar' }).click()
+
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(clipboard).toBe('Revise board.ts em TypeScript.\nDe novo: board.ts')
+  await expect(win.locator('.toast')).toContainText('Copiado')
+  expect(await file('NCURTA')).toBe(saved)
+
+  // Sem variáveis, copia como está e avisa.
+  await card('NBIG').click({ button: 'right' })
+  await win.getByRole('menuitem', { name: /preenchendo/i }).click()
+  await expect(win.locator('.toast')).toContainText('Sem variáveis')
+  await expect(dialog).toHaveCount(0)
+  await expect.poll(async () => (await clipboard()).startsWith('1. Verifique')).toBe(true)
+})
