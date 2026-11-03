@@ -189,6 +189,12 @@ export function createSession(deps: SessionDeps): Session {
     setNoteCategory: onBoard(async (b, id, categoryId) =>
       summary(await b.setNoteCategory(id, categoryId))
     ),
+    deleteNote: onBoard((b, id) => b.deleteNote(id)),
+    deleteBlock: onBoard(async (b, id) => {
+      const { trashId, notes } = await b.deleteBlock(id)
+      return { trashId, notes: notes.map(summary) }
+    }),
+    restoreFromTrash: onBoard(async (b, trashId) => summarize(await b.restore(trashId))),
     setNoteSpace: onBoard(async (b, id, space) => {
       const note = await b.setNoteSpace(id, space)
       await study?.sync([note])

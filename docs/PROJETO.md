@@ -366,3 +366,12 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - Esqueceu na 4ª revisão: 1 d, depois 5, 13 e 29 d.
 
     **Histórico existente:** como o estado é recalculado a partir do histórico, os cards antigos passam a seguir a regra nova automaticamente. As duas máquinas precisam rodar a mesma versão do app para concordar.
+
+## Excluir notas e categorias
+
+50. **Excluir vai para a lixeira da pasta, com "Desfazer".** Segue o princípio de nunca apagar dados por engano.
+    - **Nota:** botão direito → "Excluir nota", ou a lixeira no cabeçalho do painel. O .txt (com o nome original), o metadado e os fios dela vão para `.noteplot/trash/<id>/`, e só então os originais são removidos. Se a nota estava aberta com edição pendente, ela é salva antes, para a lixeira guardar a versão mais recente. Com um conflito sem resolver, a exclusão não acontece.
+    - **Categoria:** a lixeira no cabeçalho do bloco remove só o bloco. As notas dele **ficam** no mesmo lugar, sem categoria.
+    - **Desfazer:** o aviso mostra "Desfazer" por 7 s. Restaurar uma nota devolve arquivo, conteúdo, posição e os fios cujas outras pontas ainda existem. Se o nome do arquivo foi ocupado nesse meio-tempo, ela volta como `…-restaurada.txt`, e nada é sobrescrito: o disco é conferido, não só a memória do app. Restaurar uma categoria devolve o bloco e põe de volta nele as notas que continuam sem categoria. As que foram para outro bloco nesse meio-tempo ficam onde estão.
+    - **Depois do aviso:** o que está na lixeira pode ser recuperado à mão, abrindo `.noteplot/trash/`. A lixeira não é esvaziada automaticamente.
+    - **Estudos:** o histórico de revisões de uma nota excluída fica guardado. Se ela for restaurada, continua de onde parou.

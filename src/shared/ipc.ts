@@ -70,6 +70,12 @@ export interface IpcHandlers {
   /** Busca no espaço da aba aberta (o filtro espaço: pode ampliar). */
   search: (query: string, space?: Space) => Promise<SearchResponse>
   setNoteSpace: (id: Id, space: Space) => Promise<NoteSummary>
+  /** Move a nota para a lixeira da pasta. */
+  deleteNote: (id: Id) => Promise<{ trashId: Id }>
+  /** Remove o bloco; as notas ficam, sem categoria. */
+  deleteBlock: (id: Id) => Promise<{ trashId: Id; notes: NoteSummary[] }>
+  /** Desfaz uma exclusão; devolve o estado inteiro (notas, blocos e fios restaurados). */
+  restoreFromTrash: (trashId: Id) => Promise<BoardSummary>
   /** Fila do momento; com blockId, só daquele bloco (baralho). */
   getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
   getStudyStats: () => Promise<StudyStats>
@@ -107,6 +113,9 @@ export const IPC_CHANNELS = [
   'removeLink',
   'search',
   'setNoteSpace',
+  'deleteNote',
+  'deleteBlock',
+  'restoreFromTrash',
   'getStudyQueue',
   'getStudyStats',
   'getStudyCard',

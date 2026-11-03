@@ -67,5 +67,6 @@ describe('fsMetadata', () => {
     await meta.links.write({ id: 'L1', fromNoteId: 'a', toNoteId: 'b' })
 
     expect((await readdir(join(dir, '.noteplot'))).sort()).toEqual(['blocks', 'links'])
+    expect(meta.trash).toBeDefined()
   })
 })

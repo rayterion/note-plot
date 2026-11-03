@@ -958,3 +958,146 @@ describe('spaces (Notas | Estudos)', () => {
     await expect(board.setNoteCategory(note.id, block.id)).rejects.toThrow(/espaço/i)
   })
 })
+
+describe('deleting (to the trash, with undo)', () => {
+  it('deleting a note moves its text, metadata and links to the trash, then removes them', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Apagar',
+      text: 'conteúdo'
+    })
+    const b = await board.createNote({ position: { x: 1000, y: 0 }, title: 'Fica' })
+    await board.createLink(a.id, b.id)
+
+    const { trashId } = await board.deleteNote(a.id)
+
+    expect(files.files.has(a.fileName)).toBe(false)
+    expect(meta.notes.items.has(a.id)).toBe(false)
+    expect(meta.links.items.size).toBe(0)
+    expect(board.snapshot().notes.map((n) => n.id)).toEqual([b.id])
+    const trashed = await meta.trash.get(trashId)
+    expect(trashed).toMatchObject({
+      content: 'conteúdo',
+      entry: { kind: 'note', note: { id: a.id, title: 'Apagar' }, links: [{ fromNoteId: a.id }] }
+    })
+  })
+
+  it('restoring brings the note back as it was: same file, content, position and links', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({
+      position: { x: 300, y: 300 },
+      title: 'Volta',
+      text: 'conteúdo'
+    })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+    await board.createLink(a.id, b.id)
+    const { trashId } = await board.deleteNote(a.id)
+
+    const snapshot = await board.restore(trashId)
+
+    expect(snapshot.notes.find((n) => n.id === a.id)).toMatchObject({
+      fileName: a.fileName,
+      text: 'conteúdo',
+      title: 'Volta',
+      position: { x: 300, y: 300 }
+    })
+    expect(snapshot.links).toHaveLength(1)
+    expect(await meta.trash.get(trashId)).toBeNull()
+  })
+
+  it('restoring when the file name was taken meanwhile uses another name, keeping both', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 }, title: 'Nota', text: 'antiga' })
+    const { trashId } = await board.deleteNote(a.id)
+    files.files.set(a.fileName, 'outro arquivo com o mesmo nome')
+
+    const snapshot = await board.restore(trashId)
+
+    const restored = snapshot.notes.find((n) => n.id === a.id)!
+    expect(restored.fileName).not.toBe(a.fileName)
+    expect(files.files.get(restored.fileName)).toBe('antiga')
+    expect(files.files.get(a.fileName)).toBe('outro arquivo com o mesmo nome')
+  })
+
+  it('a link to a note that is gone is not restored', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    const b = await board.createNote({ position: { x: 1000, y: 0 } })
+    await board.createLink(a.id, b.id)
+    const { trashId } = await board.deleteNote(a.id)
+    await board.deleteNote(b.id)
+
+    const snapshot = await board.restore(trashId)
+
+    expect(snapshot.links).toEqual([])
+  })
+
+  it('deleting a category keeps its notes, uncategorized and in place', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: block.id, title: 'Lâmpada' })
+
+    const { trashId, notes } = await board.deleteBlock(block.id)
+
+    expect(meta.blocks.items.has(block.id)).toBe(false)
+    expect(notes).toEqual([
+      expect.objectContaining({ id: note.id, categoryId: null, position: note.position })
+    ])
+    expect(board.snapshot().notes[0]).toMatchObject({ categoryId: null })
+    expect(files.files.get(note.fileName)).toBe('')
+    expect((await meta.trash.get(trashId))?.entry).toMatchObject({
+      kind: 'block',
+      noteIds: [note.id]
+    })
+  })
+
+  it('restoring a category brings the block back and puts its notes back in it', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: block.id })
+    const { trashId } = await board.deleteBlock(block.id)
+
+    const snapshot = await board.restore(trashId)
+
+    expect(snapshot.blocks.map((b) => b.id)).toEqual([block.id])
+    expect(snapshot.notes.find((n) => n.id === note.id)?.categoryId).toBe(block.id)
+  })
+
+  it('restoring a category does not steal notes that were put in another block meanwhile', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryId: casa.id })
+    const { trashId } = await board.deleteBlock(casa.id)
+    const trabalho = await board.createBlock({ name: 'Trabalho', position: { x: 2000, y: 0 } })
+    await board.setNoteCategory(note.id, trabalho.id)
+
+    const snapshot = await board.restore(trashId)
+
+    expect(snapshot.notes.find((n) => n.id === note.id)?.categoryId).toBe(trabalho.id)
+  })
+
+  it('deleting a note whose file already vanished still works', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 }, text: 'x' })
+    files.files.delete(a.fileName)
+
+    await expect(board.deleteNote(a.id)).resolves.toMatchObject({ trashId: expect.any(String) })
+  })
+
+  it('unknown ids are rejected', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await expect(board.deleteNote('nope')).rejects.toThrow(/nota/i)
+    await expect(board.deleteBlock('nope')).rejects.toThrow(/bloco/i)
+    await expect(board.restore('nope')).rejects.toThrow(/lixeira/i)
+  })
+})

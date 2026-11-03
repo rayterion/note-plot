@@ -909,3 +909,52 @@ describe('createSession (study, Fase 7)', () => {
     })
   })
 })
+
+describe('createSession (deleting)', () => {
+  function deps(): SessionDeps {
+    return {
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher: new FakeWatcher(),
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {}
+    }
+  }
+
+  it('a deleted note disappears from the search and comes back on restore', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 }, title: 'Prompt de revisão' })
+
+    const { trashId } = await session.deleteNote(note.id)
+    expect((await session.search('revisao')).total).toBe(0)
+
+    const snapshot = await session.restoreFromTrash(trashId)
+    expect(snapshot.notes.map((n) => n.id)).toEqual([note.id])
+    expect((await session.search('revisao')).total).toBe(1)
+  })
+
+  it('deleting a category returns its notes, now uncategorized', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const block = await session.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await session.createNote({ categoryId: block.id })
+
+    const result = await session.deleteBlock(block.id)
+
+    expect(result.notes).toEqual([expect.objectContaining({ id: note.id, categoryId: null })])
+    const restored = await session.restoreFromTrash(result.trashId)
+    expect(restored.notes[0]?.categoryId).toBe(block.id)
+  })
+})

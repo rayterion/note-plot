@@ -1,6 +1,6 @@
 // Painel lateral: cabeçalho, barra de conflito e o editor de texto puro.
 
-import { Copy, Maximize2, Minimize2, X } from 'lucide-react'
+import { Copy, Maximize2, Minimize2, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
@@ -35,6 +35,7 @@ export interface SidePanelProps {
   onToggleMaximize: () => void
   /** Título fica no metadado (não no .txt). */
   onRename: (title: string) => void
+  onDelete: () => void
 }
 
 function TitleField({
@@ -114,7 +115,8 @@ export function SidePanel({
   onCopy,
   onResolve,
   onToggleMaximize,
-  onRename
+  onRename,
+  onDelete
 }: SidePanelProps): React.JSX.Element {
   return (
     <aside
@@ -146,6 +148,14 @@ export function SidePanel({
           onClick={onToggleMaximize}
         >
           {maximized ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+        <button
+          type="button"
+          title="Excluir nota (vai para a lixeira)"
+          aria-label="Excluir nota"
+          onClick={onDelete}
+        >
+          <Trash2 size={15} />
         </button>
         <button type="button" title="Fechar (Esc)" aria-label="Fechar" onClick={onClose}>
           <X size={15} />

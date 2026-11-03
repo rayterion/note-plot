@@ -21,7 +21,9 @@ import type {
   Scheduler,
   StudyRepository,
   TextHit,
-  TextIndex
+  TextIndex,
+  TrashEntry,
+  TrashRepository
 } from '../ports'
 
 export class MemoryNoteRepository implements NoteRepository {
@@ -68,11 +70,26 @@ export class MemoryEntityRepository<T extends { id: Id }> implements EntityRepos
   }
 }
 
+export class MemoryTrash implements TrashRepository {
+  items = new Map<Id, { entry: TrashEntry; content: string | null }>()
+  async put(entry: TrashEntry, content?: string): Promise<void> {
+    this.items.set(entry.id, { entry: structuredClone(entry), content: content ?? null })
+  }
+  async get(id: Id) {
+    const item = this.items.get(id)
+    return item ? structuredClone(item) : null
+  }
+  async remove(id: Id): Promise<void> {
+    this.items.delete(id)
+  }
+}
+
 export function memoryMetadata() {
   return {
     notes: new MemoryEntityRepository(),
     blocks: new MemoryEntityRepository(),
-    links: new MemoryEntityRepository()
+    links: new MemoryEntityRepository(),
+    trash: new MemoryTrash()
   } satisfies MetadataRepository
 }
 

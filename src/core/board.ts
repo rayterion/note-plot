@@ -15,7 +15,7 @@ import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
 import { contentHash } from './hash'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { StudyBadge } from './studyService'
-import type { MetadataRepository, NoteRepository } from './ports'
+import type { MetadataRepository, NoteRepository, TrashEntry } from './ports'
 import { appFileName, isAppFileName, normalizeText, titleFromFileName, titleFromText } from './text'
 
 export interface NoteStylePatch {
@@ -145,6 +145,12 @@ export interface NoteBoard {
   moveBlock(id: Id, position: Point): Promise<MovedBlock>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<Link>
   removeLink(id: Id): Promise<void>
+  /** Move a nota (texto, metadado e fios) para a lixeira da pasta. */
+  deleteNote(id: Id): Promise<{ trashId: Id }>
+  /** Remove o bloco; as notas dele ficam, sem categoria, no mesmo lugar. */
+  deleteBlock(id: Id): Promise<{ trashId: Id; notes: NoteView[] }>
+  /** Desfaz uma exclusão. */
+  restore(trashId: Id): Promise<BoardSnapshot>
 }
 
 export interface BoardDeps {
@@ -528,6 +534,84 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       if (!s.links.has(id)) return
       await meta.links.remove(id)
       s.links.delete(id)
+    },
+
+    async deleteNote(id) {
+      const s = loaded()
+      const current = noteById(id)
+      const links = [...s.links.values()].filter((l) => l.fromNoteId === id || l.toNoteId === id)
+      const content = await files.read(current.fileName)
+      const entry: TrashEntry = {
+        id: newId(),
+        deletedAt: now().toISOString(),
+        kind: 'note',
+        note: metaOf(current),
+        links
+      }
+      // Ordem segura: copia para a lixeira, só então remove os originais.
+      await meta.trash.put(entry, content === null ? '' : normalizeText(content))
+      for (const l of links) {
+        await meta.links.remove(l.id)
+        s.links.delete(l.id)
+      }
+      await meta.notes.remove(id)
+      await files.remove(current.fileName)
+      s.notes.delete(id)
+      cache.delete(current.fileName)
+      return { trashId: entry.id }
+    },
+
+    async deleteBlock(id) {
+      const s = loaded()
+      const block = blockById(id)
+      const members = [...s.notes.values()].filter((n) => n.categoryId === id)
+      const entry: TrashEntry = {
+        id: newId(),
+        deletedAt: now().toISOString(),
+        kind: 'block',
+        block,
+        noteIds: members.map((n) => n.id)
+      }
+      await meta.trash.put(entry)
+      const notes = await Promise.all(members.map((n) => saveMeta({ ...n, categoryId: null })))
+      await meta.blocks.remove(id)
+      s.blocks.delete(id)
+      return { trashId: entry.id, notes }
+    },
+
+    async restore(trashId) {
+      const s = loaded()
+      const item = await meta.trash.get(trashId)
+      if (!item) throw new Error(`Item não encontrado na lixeira: ${trashId}`)
+      const { entry } = item
+      if (entry.kind === 'note') {
+        const original = entry.note
+        // Confere o disco, não só a memória: nunca sobrescrever um arquivo que apareceu por fora.
+        const taken = (await files.read(original.fileName)) !== null
+        const fileName = taken
+          ? original.fileName.replace(/(\.txt)?$/i, '-restaurada.txt')
+          : original.fileName
+        const text = item.content ?? ''
+        await files.write({ fileName, text })
+        const note = await saveMeta(view({ ...original, fileName }, text))
+        for (const l of entry.links) {
+          const other = l.fromNoteId === note.id ? l.toNoteId : l.fromNoteId
+          if (!s.notes.has(other)) continue
+          await meta.links.write(l)
+          s.links.set(l.id, l)
+        }
+      } else {
+        await meta.blocks.write(entry.block)
+        s.blocks.set(entry.block.id, entry.block)
+        for (const noteId of entry.noteIds) {
+          const n = s.notes.get(noteId)
+          if (n && n.categoryId === null && n.space === (entry.block.space ?? 'notes')) {
+            await saveMeta({ ...n, categoryId: entry.block.id })
+          }
+        }
+      }
+      await meta.trash.remove(trashId)
+      return snapshotOf(s)
     }
   }
 }

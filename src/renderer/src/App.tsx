@@ -172,6 +172,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onLinkRemove={state.removeLink}
                   onNoteEditRequest={(id) => void state.requestEdit(id)}
                   onBlockReview={(blockId) => void state.startReview(blockId)}
+                  onBlockDelete={(blockId) => void state.deleteBlock(blockId)}
                 />
                 {state.tab === 'study' && stats && !state.review && (
                   <StudyDashboard
@@ -222,6 +223,10 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onResolve={(choice) => void state.resolveConflict(choice)}
                   onToggleMaximize={() => setMaximized((m) => !m)}
                   onRename={(title) => void state.renameNote(panel.noteId, title)}
+                  onDelete={() => {
+                    setMaximized(false)
+                    void state.deleteNote(panel.noteId)
+                  }}
                 />
               )
             }
@@ -236,6 +241,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           icon={menuNote.icon}
           space={menuNote.space}
           onMove={(space) => void state.moveToSpace(menu.noteId, space)}
+          onDelete={() => void state.deleteNote(menu.noteId)}
           onOpen={() => void state.openNote(menu.noteId)}
           onCopy={() => void state.copyNote(menu.noteId)}
           onCopyWithTitle={() => void state.copyNote(menu.noteId, { withTitle: true })}
@@ -244,7 +250,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           onClose={() => setMenu(null)}
         />
       )}
-      <Toast toast={state.toast} />
+      <Toast toast={state.toast} onUndo={(trashId) => void state.undoDelete(trashId)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
     </div>
   )

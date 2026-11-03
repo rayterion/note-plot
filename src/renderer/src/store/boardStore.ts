@@ -60,6 +60,11 @@ export interface BoardState extends PanelSlice, StudySlice {
   focusNote(noteId: Id): void
   /** Aproxima o canvas da nota e a abre no painel (duplo clique num cartão visto de longe). */
   requestEdit(noteId: Id): Promise<void>
+  /** Move a nota para a lixeira (salva e fecha o painel antes, se ela estiver aberta). */
+  deleteNote(noteId: Id): Promise<void>
+  /** Remove a categoria; as notas ficam, sem categoria. */
+  deleteBlock(blockId: Id): Promise<void>
+  undoDelete(trashId: Id): Promise<void>
   dismissError(): void
 }
 
@@ -260,6 +265,51 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         get().focusNote(noteId)
         return get().openNote(noteId)
       },
+
+      deleteNote: (noteId) =>
+        attempt(async () => {
+          if (get().panel?.noteId === noteId) {
+            await get().closePanel()
+            if (get().panel) return // conflito sem resolver: não exclui
+          }
+          const { trashId } = await api.deleteNote(noteId)
+          const notes = { ...get().notes }
+          delete notes[noteId]
+          set({
+            notes,
+            links: get().links.filter((l) => l.fromNoteId !== noteId && l.toNoteId !== noteId),
+            selectedNoteId: get().selectedNoteId === noteId ? null : get().selectedNoteId,
+            toast: {
+              message: 'Nota excluída',
+              seq: (get().toast?.seq ?? 0) + 1,
+              undoTrashId: trashId
+            }
+          })
+          void get().refreshStudy()
+        }),
+
+      deleteBlock: (blockId) =>
+        attempt(async () => {
+          const { trashId, notes } = await api.deleteBlock(blockId)
+          const blocks = { ...get().blocks }
+          delete blocks[blockId]
+          set({
+            blocks,
+            notes: { ...get().notes, ...byId(notes) },
+            toast: {
+              message: 'Categoria excluída (as notas ficaram, sem categoria)',
+              seq: (get().toast?.seq ?? 0) + 1,
+              undoTrashId: trashId
+            }
+          })
+        }),
+
+      undoDelete: (trashId) =>
+        attempt(async () => {
+          setSnapshot(await api.restoreFromTrash(trashId))
+          set({ toast: { message: 'Restaurado', seq: (get().toast?.seq ?? 0) + 1 } })
+          void get().refreshStudy()
+        }),
 
       dismissError: () => set({ error: null })
     }

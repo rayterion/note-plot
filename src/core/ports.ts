@@ -36,10 +36,23 @@ export interface EntityRepository<T extends { id: Id }> {
   remove(id: Id): Promise<void>
 }
 
+/** O que foi excluído e como restaurar (.noteplot/trash/<id>/). */
+export type TrashEntry =
+  | { id: Id; deletedAt: string; kind: 'note'; note: NoteMeta; links: Link[] }
+  | { id: Id; deletedAt: string; kind: 'block'; block: Block; noteIds: Id[] }
+
+/** Lixeira dentro da pasta: excluir copia para cá antes de remover o original. */
+export interface TrashRepository {
+  put(entry: TrashEntry, content?: string): Promise<void>
+  get(id: Id): Promise<{ entry: TrashEntry; content: string | null } | null>
+  remove(id: Id): Promise<void>
+}
+
 export interface MetadataRepository {
   notes: EntityRepository<NoteMeta>
   blocks: EntityRepository<Block>
   links: EntityRepository<Link>
+  trash: TrashRepository
 }
 
 export interface LocalConfigStore {

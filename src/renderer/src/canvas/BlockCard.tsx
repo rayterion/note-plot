@@ -1,3 +1,4 @@
+import { Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 interface BlockCardProps {
@@ -5,6 +6,8 @@ interface BlockCardProps {
   color: string
   onRename: (name: string) => void
   onAddNote: () => void
+  /** Exclui a categoria (as notas ficam, sem categoria). */
+  onDelete: () => void
   /** Só na aba Estudos: revisar os cards deste bloco. */
   onReview?: () => void
 }
@@ -14,6 +17,7 @@ export function BlockCard({
   color,
   onRename,
   onAddNote,
+  onDelete,
   onReview
 }: BlockCardProps): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null)
@@ -48,6 +52,15 @@ export function BlockCard({
             {name}
           </span>
         )}
+        <button
+          type="button"
+          className="block-delete nodrag"
+          aria-label="Excluir categoria"
+          title="Excluir categoria (as notas ficam, sem categoria)"
+          onClick={onDelete}
+        >
+          <Trash2 size={13} />
+        </button>
       </div>
       <div className="block-actions">
         <button type="button" className="block-add nodrag" onClick={onAddNote}>

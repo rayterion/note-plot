@@ -125,6 +125,12 @@ Testes:
 
 - [x] e2e: transformar nota em card, revisar, avançar o relógio, ver a fila acumulada, desfazer; duas instâncias revisando a mesma pasta
 
+## Depois da Fase 7
+
+- [x] Excluir notas e categorias, indo para a lixeira da pasta, com "Desfazer" (decisão 50)
+- [x] Intervalos de revisão em dias, sem passos no mesmo dia; esquecer volta no dia seguinte; teto de 1 ano (decisão 49)
+- [ ] Tela da lixeira (listar, restaurar depois do aviso e esvaziar)
+
 ## Ideias futuras (fora do plano)
 
 - **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina

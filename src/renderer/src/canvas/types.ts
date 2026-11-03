@@ -41,6 +41,7 @@ export interface CanvasActions {
   onNoteSelect: (id: Id) => void
   /** Botão "Revisar" de um bloco da aba Estudos. */
   onBlockReview: (blockId: Id) => void
+  onBlockDelete: (blockId: Id) => void
   onBlockRename: (id: Id, name: string) => void
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void

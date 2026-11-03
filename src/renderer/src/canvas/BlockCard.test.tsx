@@ -9,8 +9,17 @@ afterEach(cleanup)
 function setup() {
   const onRename = vi.fn()
   const onAddNote = vi.fn()
-  render(<BlockCard name="Casa" color="#f6c344" onRename={onRename} onAddNote={onAddNote} />)
-  return { user: userEvent.setup(), onRename, onAddNote }
+  const onDelete = vi.fn()
+  render(
+    <BlockCard
+      name="Casa"
+      color="#f6c344"
+      onRename={onRename}
+      onAddNote={onAddNote}
+      onDelete={onDelete}
+    />
+  )
+  return { user: userEvent.setup(), onRename, onAddNote, onDelete }
 }
 
 describe('BlockCard', () => {
@@ -51,6 +60,12 @@ describe('BlockCard', () => {
     expect(screen.getByText('Casa')).toBeTruthy()
   })
 
+  it('deletes the category', async () => {
+    const { user, onDelete } = setup()
+    await user.click(screen.getByRole('button', { name: 'Excluir categoria' }))
+    expect(onDelete).toHaveBeenCalledOnce()
+  })
+
   it('adds a note to the block', async () => {
     const { user, onAddNote } = setup()
 
@@ -67,6 +82,7 @@ describe('BlockCard', () => {
         color="#000"
         onRename={vi.fn()}
         onAddNote={vi.fn()}
+        onDelete={vi.fn()}
         onReview={onReview}
       />
     )

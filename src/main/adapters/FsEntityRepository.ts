@@ -4,6 +4,7 @@ import { isBlock, isLink, isNoteMeta } from '../../core/guards'
 import type { Id } from '../../core/model'
 import type { EntityRepository, MetadataRepository } from '../../core/ports'
 import { writeFileAtomic } from './atomicWrite'
+import { FsTrash } from './FsTrash'
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/
 
@@ -58,6 +59,7 @@ export function fsMetadata(folder: string, onInvalid?: OnInvalid): MetadataRepos
   return {
     notes: new FsEntityRepository(join(root, 'notes'), isNoteMeta, onInvalid),
     blocks: new FsEntityRepository(join(root, 'blocks'), isBlock, onInvalid),
-    links: new FsEntityRepository(join(root, 'links'), isLink, onInvalid)
+    links: new FsEntityRepository(join(root, 'links'), isLink, onInvalid),
+    trash: new FsTrash(folder)
   }
 }

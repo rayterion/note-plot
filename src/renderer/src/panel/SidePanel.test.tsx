@@ -20,7 +20,8 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
     onCopy: vi.fn(),
     onResolve: vi.fn(),
     onToggleMaximize: vi.fn(),
-    onRename: vi.fn()
+    onRename: vi.fn(),
+    onDelete: vi.fn()
   }
   render(
     <SidePanel
@@ -102,6 +103,12 @@ describe('SidePanel', () => {
     const { user, onChange } = setup()
     await user.type(screen.getByLabelText('editor'), '!')
     expect(onChange).toHaveBeenCalledWith('um dois três quatro!')
+  })
+
+  it('header has a delete button', async () => {
+    const h = setup()
+    await h.user.click(screen.getByRole('button', { name: 'Excluir nota' }))
+    expect(h.onDelete).toHaveBeenCalledOnce()
   })
 
   it('header buttons: copy, maximize, close', async () => {

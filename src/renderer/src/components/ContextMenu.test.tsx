@@ -14,6 +14,7 @@ function setup() {
     onColor: vi.fn(),
     onIcon: vi.fn(),
     onMove: vi.fn(),
+    onDelete: vi.fn(),
     onClose: vi.fn()
   }
   render(<NoteContextMenu x={10} y={20} color="azul" icon={null} space="notes" {...handlers} />)
@@ -61,9 +62,54 @@ describe('NoteContextMenu', () => {
     expect(h.onMove).toHaveBeenCalledWith('study')
   })
 
+  it('deletes the note', async () => {
+    const h = setup()
+    await h.user.click(screen.getByRole('menuitem', { name: 'Excluir nota' }))
+    expect(h.onDelete).toHaveBeenCalledOnce()
+  })
+
   it('Escape closes', async () => {
     const h = setup()
     await h.user.keyboard('{Escape}')
     expect(h.onClose).toHaveBeenCalled()
+  })
+})
+
+describe('NoteContextMenu — stays inside the window', () => {
+  it('opened near the bottom-right corner, it moves up and left to fit', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 })
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 })
+    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+      width: 240,
+      height: 420,
+      top: 0,
+      left: 0,
+      right: 240,
+      bottom: 420,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    })
+    render(
+      <NoteContextMenu
+        x={700}
+        y={500}
+        color={null}
+        icon={null}
+        space="notes"
+        onOpen={vi.fn()}
+        onCopy={vi.fn()}
+        onCopyWithTitle={vi.fn()}
+        onColor={vi.fn()}
+        onIcon={vi.fn()}
+        onMove={vi.fn()}
+        onDelete={vi.fn()}
+        onClose={vi.fn()}
+      />
+    )
+    const menu = screen.getByRole('menu')
+    expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(600 - 420)
+    expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(800 - 240)
+    spy.mockRestore()
   })
 })

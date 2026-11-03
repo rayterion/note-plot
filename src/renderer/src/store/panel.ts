@@ -29,7 +29,8 @@ export type ConflictChoice = 'disk' | 'mine' | 'copy'
 
 export interface PanelSlice {
   panel: PanelState | null
-  toast: { message: string; seq: number } | null
+  /** Aviso rápido; com `undoTrashId`, mostra "Desfazer" (exclusões). */
+  toast: { message: string; seq: number; undoTrashId?: string } | null
   openNote(noteId: Id, options?: { focusTitle?: boolean }): Promise<void>
   editPanel(text: string): void
   savePanel(): Promise<void>
