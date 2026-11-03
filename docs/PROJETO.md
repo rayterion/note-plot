@@ -328,7 +328,7 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
 
 41. **Espaços:** cada nota e cada bloco têm `space` ('notes' | 'study'); metadado antigo sem o campo conta como Notas. Cada aba tem o seu canvas. As regras de não sobrepor, as categorias e os fios valem dentro de um espaço: não dá para pôr uma nota num bloco de outro espaço nem ligar notas de espaços diferentes. Mover uma nota de aba tira a categoria, remove os fios dela e a põe na coluna de entrada do outro espaço.
 42. **Card = nota do espaço Estudos.** A frente é o título (metadado) e o verso é o conteúdo, mostrado no mesmo editor do painel em modo só leitura. O card é criado quando a nota entra em Estudos (`.noteplot/study/<id>.json`). Ao voltar para Notas, o card e o histórico ficam guardados; se a nota voltar para Estudos, continua de onde parou.
-43. **FSRS** via ts-fsrs, com retenção desejada de 90% e **fuzz desligado**: o mesmo histórico dá exatamente o mesmo estado nas duas máquinas. Passos de aprendizado do próprio FSRS: "Bom" num card novo o traz de volta em ~10 min, ainda na mesma sessão (um card em aprendizado entra na fila até 20 min antes de vencer, como no Anki); "Fácil" já agenda para dias depois.
+43. **FSRS** via ts-fsrs, com retenção desejada de 90% e **fuzz desligado**: o mesmo histórico dá exatamente o mesmo estado nas duas máquinas. **(Os passos curtos foram removidos; ver decisão 49.)**
 44. **Histórico:** uma revisão por arquivo em `.noteplot/reviews/<noteId>/<id>.json` (data, nota de 1 a 4, duração, hash do conteúdo, id da instalação). O estado de cada card é recalculado reproduzindo o histórico em ordem, sem duplicatas. Desfazer (Ctrl+Z) apaga só a revisão feita nesta sessão, nesta máquina. O id da instalação fica na config local. O observador da pasta desce até as revisões, então a revisão feita na outra máquina aparece sozinha.
 45. **Fila e dia de estudo:** o dia vira às 4h, no horário local. A ordem é: atrasados (os de menor chance estimada de lembrar primeiro), os de hoje e os novos (os mais antigos primeiro). Sem limite diário por padrão; limites opcionais descontam o que já foi feito no dia. Cards pausados saem da fila; cards adiados voltam no próximo dia de estudo; revisar um card adiado tira o adiamento.
 46. **Ao abrir:** se há cards atrasados, o app abre na aba Estudos com o aviso ("Você ficou 15 dias sem revisar: 5 pendentes (3 atrasadas, 2 novas)"), sem começar a sessão sozinho. Sem atraso, abre em Notas, e a aba Estudos mostra o número de pendentes.
@@ -342,3 +342,27 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
 **Testes com o tempo:** `NOTE_PLOT_CLOCK_OFFSET_DAYS` adianta o relógio do app. Os testes e2e reabrem o app "15 dias depois" para ver a fila acumulada.
 
 **Pendente:** ainda não há tela para mudar as configurações de estudo (retenção, hora de virada, limites). O núcleo e o IPC já suportam; por enquanto, só editando `.noteplot/settings/study.json`.
+
+## Ajuste da revisão espaçada
+
+49. **Intervalos em dias, nunca no mesmo dia.**
+
+    **Antes:** com os passos padrão do FSRS, um card novo voltava em 1 min ("Errei") ou 10 min ("Bom"), e só depois ganhava 2 dias. Esquecer um card já aprendido o reagendava para 3 dias depois.
+
+    **Por que mudar:**
+    - Repetir no mesmo dia melhora o desempenho na hora, mas pouco a lembrança semanas depois. O efeito de espaçamento favorece intervalos maiores: meta-análise de Cepeda et al. (2006, _Psychological Bulletin_) e Kornell (2009, _Applied Cognitive Psychology_), que mostrou que espaçar rende mais que estudar tudo de uma vez.
+    - O intervalo ideal cresce com o tempo que se quer lembrar, em torno de 10% a 20% desse prazo (Cepeda et al., 2008, _Psychological Science_). Para lembrar por meses, são dias e semanas, não minutos.
+    - Revisar depois de dormir aproveita a consolidação da memória durante o sono (Diekelmann & Born, 2010, _Nature Reviews Neuroscience_). Por isso o mínimo é o dia seguinte.
+    - O que mais pesa é o tamanho do intervalo, mais do que crescer aos poucos ou ficar constante (Karpicke & Bauernschmidt, 2011, _JEP: Learning, Memory, and Cognition_). O FSRS (Ye et al., 2022, KDD) já calcula esse tamanho a partir de um modelo da memória, então agenda desde a primeira resposta.
+
+    **Agora** (`src/main/adapters/FsrsScheduler.ts`):
+    - **Sem passos de aprendizado nem de reaprendizado.** Primeira resposta: Errei 1 d, Difícil 2 d, Bom 3 d, Fácil 8 d.
+    - **Esqueceu, volta amanhã.** "Errei" num card já aprendido marca a revisão para o dia seguinte. A estabilidade calculada pelo FSRS não muda; só a data é antecipada.
+    - **Teto de 1 ano por intervalo.** As notas mudam com o tempo, e todo card volta pelo menos uma vez por ano.
+
+    **Progressão** (respondendo sempre em dia):
+    - Bom em toda revisão: 3 d, 14 d, 57 d, 196 d, depois 1 ano.
+    - Fácil: 8 d, 66 d, depois 1 ano.
+    - Esqueceu na 4ª revisão: 1 d, depois 5, 13 e 29 d.
+
+    **Histórico existente:** como o estado é recalculado a partir do histórico, os cards antigos passam a seguir a regra nova automaticamente. As duas máquinas precisam rodar a mesma versão do app para concordar.

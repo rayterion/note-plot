@@ -121,7 +121,6 @@ test('desfazer (Ctrl+Z) devolve o card e apaga só aquela revisão', async () =>
   await win.getByRole('tab', { name: /Estudos/ }).click()
   await win.getByRole('button', { name: /revisar agora/i }).click()
   await win.keyboard.press(' ')
-  // "Fácil" gradua o card novo (com "Bom" ele voltaria em 10 min, como no Anki).
   await win.keyboard.press('4')
   await expect(win.getByText(/tudo revisado por agora/i)).toBeVisible()
 
@@ -211,17 +210,25 @@ test('duas instâncias na mesma pasta: a revisão feita numa aparece na outra', 
   })
 })
 
-test('"Bom" num card novo o traz de volta na mesma sessão (passo de aprendizado)', async () => {
+test('nada volta no mesmo dia: cada botão mostra dias, e até "Errei" fica para amanhã', async () => {
   const win = await start()
   await moveToStudy(win, 'NMIT')
   await win.getByRole('tab', { name: /Estudos/ }).click()
   await win.getByRole('button', { name: /revisar agora/i }).click()
-
   await win.keyboard.press(' ')
-  await win.keyboard.press('3')
 
-  await expect(win.getByTestId('review-progress')).toHaveText('1 revisada · faltam 1')
-  await expect(
-    win.getByTestId('review-session').getByRole('heading', { name: 'Fases da mitose' })
-  ).toBeVisible()
+  const session = win.getByTestId('review-session')
+  await expect(session.getByRole('button', { name: /^Errei/ })).toContainText('1 d')
+  for (const label of ['Errei', 'Difícil', 'Bom', 'Fácil']) {
+    await expect(session.getByRole('button', { name: new RegExp(`^${label}`) })).not.toContainText(
+      'min'
+    )
+  }
+
+  await win.keyboard.press('1')
+
+  // Errei num card novo: volta amanhã, não nesta sessão.
+  await expect(session.getByText(/tudo revisado por agora/i)).toBeVisible()
+  await session.getByRole('button', { name: /voltar/i }).click()
+  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText(/Próxima/)
 })

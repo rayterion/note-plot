@@ -1,9 +1,17 @@
 // FSRS (o algoritmo atual do Anki) via ts-fsrs, atrás da interface Scheduler do núcleo.
 // Fuzz desligado: o mesmo histórico precisa dar o mesmo estado no Windows e no Ubuntu.
+//
+// Ajustado para memória de longo prazo (ver docs/PROJETO.md, decisão 49):
+// - sem passos no mesmo dia (1 min / 10 min): o FSRS agenda em dias desde a primeira resposta;
+// - "Errei" volta no dia seguinte (depois de dormir), não dias depois;
+// - nenhum intervalo passa de um ano: a nota muda com o tempo e precisa ser revista.
 
 import { createEmptyCard, fsrs, generatorParameters, State, type Card, type FSRS } from 'ts-fsrs'
 import type { CardPhase, CardState, Rating } from '../../core/model'
 import type { Scheduler } from '../../core/ports'
+
+export const MAX_INTERVAL_DAYS = 365
+const DAY_MS = 86_400_000
 
 const PHASE_OF: Record<State, CardPhase> = {
   [State.New]: 'new',
@@ -52,7 +60,16 @@ export class FsrsScheduler implements Scheduler {
   private readonly f: FSRS
 
   constructor(retention: number) {
-    this.f = fsrs(generatorParameters({ request_retention: retention, enable_fuzz: false }))
+    this.f = fsrs(
+      generatorParameters({
+        request_retention: retention,
+        enable_fuzz: false,
+        enable_short_term: false,
+        learning_steps: [],
+        relearning_steps: [],
+        maximum_interval: MAX_INTERVAL_DAYS
+      })
+    )
   }
 
   empty(now: Date): CardState {
@@ -60,7 +77,13 @@ export class FsrsScheduler implements Scheduler {
   }
 
   next(state: CardState, rating: Rating, now: Date): CardState {
-    return fromCard(this.f.next(toCard(state), now, rating as never).card)
+    const next = fromCard(this.f.next(toCard(state), now, rating as never).card)
+    if (rating !== 1) return next
+    // Esqueceu: revisa amanhã. A estabilidade calculada pelo FSRS fica como está; só a data antecipa.
+    const tomorrow = new Date(now.getTime() + DAY_MS)
+    return Date.parse(next.due) > tomorrow.getTime()
+      ? { ...next, due: tomorrow.toISOString(), scheduledDays: 1 }
+      : next
   }
 
   retrievability(state: CardState, now: Date): number {
