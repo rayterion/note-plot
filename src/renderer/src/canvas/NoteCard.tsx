@@ -76,3 +76,32 @@ export function NoteCard({
     </div>
   )
 }
+
+export interface FarNoteCardProps {
+  title: string
+  color: NoteColor | null
+  icon: NoteIcon | null
+  onOpen: () => void
+}
+
+/**
+ * Cartão visto de longe: só ícone e título, em letra que cresce com o afastamento (--far-title, posto
+ * uma vez no canvas) e com a cor ocupando o cartão inteiro, para reconhecer cada caixa sem aproximar.
+ */
+export function FarNoteCard({ title, color, icon, onOpen }: FarNoteCardProps): React.JSX.Element {
+  return (
+    <div
+      className="note-card far"
+      data-testid="note-card"
+      data-color={color ?? undefined}
+      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+      onDoubleClick={onOpen}
+    >
+      {/* Ícone na mesma linha do título: não rouba uma linha das três que cabem. */}
+      <span className="far-title">
+        {icon && <NoteIconView icon={icon} size={14} />}
+        {title || 'Sem título'}
+      </span>
+    </div>
+  )
+}

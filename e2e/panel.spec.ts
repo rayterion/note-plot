@@ -3,6 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   closePanel,
+  computedStyle,
   fillPanel,
   setPanelTitle,
   launch,
@@ -243,9 +244,7 @@ test('tamanho da fonte do editor: Ctrl+= / Ctrl+- e botões, sem zoom da janela,
   await openNoteInPanel(win, 'NCURTA')
   const size = win.getByTestId('editor-font-size')
   const fontPx = () =>
-    win
-      .locator('[data-testid="side-panel"] .cm-editor')
-      .evaluate((el) => getComputedStyle(el).fontSize)
+    computedStyle(win.locator('[data-testid="side-panel"] .cm-editor'), 'font-size')
   const zoom = () =>
     launched.app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.webContents.getZoomFactor()

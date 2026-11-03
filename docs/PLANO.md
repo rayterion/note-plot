@@ -140,7 +140,7 @@ Testes:
 ## Ideias futuras (fora do plano)
 
 - **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina. _Editor feito_ (Ctrl+= / Ctrl+- / Ctrl+0 no texto e botões A−/A+, 10–28 px, localStorage). Falta o canvas: o tamanho do cartão entra nas regras de não sobrepor (`NOTE_FOOTPRINT`), então precisa de decisão antes.
-- **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar
+- **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar. _Feito_: abaixo do zoom 0,4 o cartão vira 200×160 (dentro do `NOTE_FOOTPRINT`), título até 3 linhas de 16–40 px com o ícone na mesma linha, cor no cartão inteiro; o tamanho vem de uma variável CSS posta uma vez no canvas (`farScale.ts`), sem re-renderizar os cartões
 
 - Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar
 - Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze

@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NoteCard, type NoteCardProps } from './NoteCard'
+import { FarNoteCard, NoteCard, type FarNoteCardProps, type NoteCardProps } from './NoteCard'
 
 afterEach(cleanup)
 
@@ -83,5 +83,46 @@ describe('NoteCard', () => {
   it('no badge outside Estudos', () => {
     setup()
     expect(screen.queryByTestId('study-badge')).toBeNull()
+  })
+})
+
+describe('FarNoteCard (seen from far away)', () => {
+  function far(over: Partial<FarNoteCardProps> = {}) {
+    const props: FarNoteCardProps = {
+      title: 'Prompt de revisão',
+      color: null,
+      icon: null,
+      onOpen: vi.fn(),
+      ...over
+    }
+    render(<FarNoteCard {...props} />)
+    return { ...props, user: userEvent.setup() }
+  }
+
+  it('shows only the title, without preview or buttons', () => {
+    far()
+    const card = screen.getByTestId('note-card')
+    expect(card.classList.contains('far')).toBe(true)
+    expect(card.textContent).toBe('Prompt de revisão')
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+
+  it('the color fills the card and the icon is shown', () => {
+    far({ color: 'azul', icon: 'estrela' })
+    const card = screen.getByTestId('note-card')
+    expect(card.dataset.color).toBe('azul')
+    expect(card.style.getPropertyValue('--note-color')).toBe('#4a8fe0')
+    expect(card.querySelector('[data-icon="estrela"]')).not.toBeNull()
+  })
+
+  it('an untitled note says so', () => {
+    far({ title: '' })
+    expect(screen.getByTestId('note-card').textContent).toBe('Sem título')
+  })
+
+  it('double click asks to come closer and open', async () => {
+    const { user, onOpen } = far()
+    await user.dblClick(screen.getByTestId('note-card'))
+    expect(onOpen).toHaveBeenCalledOnce()
   })
 })

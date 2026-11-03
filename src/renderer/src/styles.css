@@ -320,11 +320,37 @@ button.danger-outline {
   background: color-mix(in srgb, var(--note-color) 9%, var(--paper));
 }
 
+/* De longe (zoom < 0,4): ícone e título grandes, cor no cartão inteiro. O tamanho fixo cabe no
+   NOTE_FOOTPRINT (240×180), então nada se sobrepõe. --far-title vem do canvas (farScale.ts). */
 .note-card.far {
-  min-height: 64px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 160px;
+  max-height: 160px;
+  padding: 10px 14px 10px 17px;
+  font-size: var(--far-title, 16px);
   font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  line-height: 1.15;
+}
+
+.note-card.far[data-color] {
+  background: color-mix(in srgb, var(--note-color) 55%, var(--paper));
+}
+
+.note-card.far svg {
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.25em;
+  vertical-align: -0.1em;
+}
+
+.far-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 
 .note-head {

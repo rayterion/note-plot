@@ -1,4 +1,9 @@
-import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
+import {
+  _electron as electron,
+  type ElectronApplication,
+  type Locator,
+  type Page
+} from '@playwright/test'
 import { mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -141,4 +146,14 @@ export async function setPanelTitle(win: Page, title: string): Promise<void> {
   const field = win.getByTestId('side-panel').getByRole('textbox', { name: 'Título' })
   await field.fill(title)
   await field.press('Enter')
+}
+
+/** Estilo calculado de um elemento na janela (o tsconfig dos testes não tem os tipos do DOM). */
+export async function computedStyle(locator: Locator, property: string): Promise<string> {
+  return locator.evaluate((el, prop) => {
+    const g = globalThis as unknown as {
+      getComputedStyle(e: unknown): { getPropertyValue(p: string): string }
+    }
+    return g.getComputedStyle(el).getPropertyValue(prop)
+  }, property)
 }

@@ -43,7 +43,8 @@ import {
   type MatchStore,
   type NoteNode
 } from './flow'
-import { NoteCard } from './NoteCard'
+import { FarNoteCard, NoteCard } from './NoteCard'
+import { farTitlePx, isFarZoom } from './farScale'
 import { matchShortcut } from '../shortcuts'
 import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
@@ -52,9 +53,24 @@ const ActionsContext = createContext<CanvasActions | null>(null)
 const OpenNoteContext = createContext<string | null>(null)
 const MatchContext = createContext<MatchStore | null>(null)
 
-/** Abaixo deste zoom o texto fica ilegível: o cartão mostra só o título (bem menos para desenhar). */
-const DETAIL_ZOOM = 0.4
-const isFar = (s: { transform: [number, number, number] }) => s.transform[2] < DETAIL_ZOOM
+const isFar = (s: { transform: [number, number, number] }) => isFarZoom(s.transform[2])
+const farTitle = (s: { transform: [number, number, number] }) =>
+  isFarZoom(s.transform[2]) ? farTitlePx(s.transform[2]) : null
+
+/**
+ * Põe o tamanho do título de longe numa variável CSS do canvas: um só estilo muda enquanto o zoom
+ * anda, em vez de re-renderizar milhares de cartões.
+ */
+function FarTitleScale({ target }: { target: React.RefObject<HTMLDivElement | null> }): null {
+  const px = useFlowStore(farTitle)
+  useLayoutEffect(() => {
+    const el = target.current
+    if (!el) return
+    if (px === null) el.style.removeProperty('--far-title')
+    else el.style.setProperty('--far-title', `${px}px`)
+  }, [px, target])
+  return null
+}
 
 function useMatch(id: string): MatchState | undefined {
   const store = useContext(MatchContext)!
@@ -83,14 +99,12 @@ const NoteNodeView = memo(function NoteNodeView({
       <Handle id={HANDLES.catIn} type="target" position={Position.Top} isConnectable={false} />
       <Handle id={HANDLES.linkIn} type="target" position={Position.Left} isConnectable={false} />
       {far ? (
-        <div
-          className="note-card far"
-          data-testid="note-card"
-          data-color={data.color ?? undefined}
-          onDoubleClick={() => actions.onNoteEditRequest(id)}
-        >
-          {data.title || 'Sem título'}
-        </div>
+        <FarNoteCard
+          title={data.title}
+          color={data.color}
+          icon={data.icon}
+          onOpen={() => actions.onNoteEditRequest(id)}
+        />
       ) : (
         <NoteCard
           {...data}
@@ -322,6 +336,7 @@ function CanvasInner({
               onlyRenderVisibleElements
               proOptions={{ hideAttribution: true }}
             >
+              <FarTitleScale target={wrapper} />
               <Background />
               <Controls showInteractive={false} />
               <Panel position="top-left" className="canvas-toolbar">
