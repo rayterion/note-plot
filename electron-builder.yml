@@ -55,15 +55,20 @@ win:
     - package.json
     - '!.models/**'
     - '!node_modules/onnxruntime-node/bin/napi-v*/linux/**'
-# Atualização automática (só Windows/NSIS): o CI publica as releases no repositório público
-# rayterion/note-plot-releases, que só guarda instaladores; o código fica no repositório privado.
-# O app lê dali sem token. `releaseType: release` porque um rascunho não é visto pelo app.
-# Passo a passo em docs/RELEASE.md.
+# Atualização automática (NSIS no Windows, AppImage no Linux): o CI publica as releases no repositório
+# público rayterion/note-plot-releases, que só guarda instaladores; o código fica no repositório
+# privado. O app lê dali sem token.
+# `draft`: os jobs de Windows e Linux enviam os arquivos para um rascunho criado antes por eles; o
+# rascunho só é publicado (e visto pelo app) quando os dois terminam. Passo a passo em docs/RELEASE.md.
 publish:
   provider: github
   owner: rayterion
   repo: note-plot-releases
-  releaseType: release
+  releaseType: draft
+appImage:
+  # Sem espaços (o GitHub troca espaços no nome dos anexos). A versão no nome faz o atualizador
+  # renomear o arquivo para a versão nova; um nome sem versão é mantido.
+  artifactName: ${name}-${version}.${ext}
 nsis:
   # Sem espaços: o GitHub troca espaços no nome dos anexos e o latest.yml deixaria de bater.
   artifactName: ${name}-setup-${version}.${ext}

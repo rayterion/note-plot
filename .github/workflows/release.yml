@@ -1,6 +1,15 @@
-# Release: disparada por uma tag de versão (ex.: v0.1.1). Testa, gera o instalador NSIS no Windows
-# (o onnxruntime-node e o sharp têm binários por sistema) e publica em rayterion/note-plot-releases,
-# o repositório público de onde o app instalado baixa as atualizações. Passo a passo em docs/RELEASE.md.
+# Release: disparada por uma tag de versão (ex.: v0.1.1). Publica em rayterion/note-plot-releases, o
+# repositório público de onde o app instalado baixa as atualizações. Passo a passo em docs/RELEASE.md.
+#
+#   test ── draft ──┬── windows (NSIS) ──┬── publish
+#                   └── linux (AppImage, deb) ┘
+#
+# - `draft` cria a release como rascunho antes dos builds. Os dois jobs de build enviam os arquivos para
+#   esse mesmo rascunho, em paralelo e sem disputa: o electron-builder usa um rascunho que já existe, e
+#   os nomes de arquivo das duas plataformas nunca se repetem (scripts/release/publish.test.ts).
+# - `publish` só publica o rascunho quando os dois builds deram certo. Até lá, nenhum app instalado vê a
+#   versão nova; assim, ninguém acha um latest.yml sem o instalador do seu sistema.
+# - Cada instalador é gerado no próprio sistema: o onnxruntime-node e o sharp têm binários por sistema.
 name: Release
 
 on:
@@ -13,6 +22,9 @@ permissions:
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  RELEASES_REPO: rayterion/note-plot-releases
 
 jobs:
   test:
@@ -35,8 +47,35 @@ jobs:
       - run: npm run lint
       - run: npm test
 
-  windows:
+  draft:
     needs: test
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - name: Conferir o segredo RELEASES_TOKEN
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Falta o segredo RELEASES_TOKEN (token com escrita em $RELEASES_REPO). Veja docs/RELEASE.md."
+            exit 1
+          fi
+      - name: Criar o rascunho da release
+        run: |
+          tag="$GITHUB_REF_NAME"
+          draft="$(gh release view "$tag" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>/dev/null || echo none)"
+          case "$draft" in
+            none)
+              gh release create "$tag" --repo "$RELEASES_REPO" --draft \
+                --title "${tag#v}" --notes "Note Plot ${tag#v}" ;;
+            true)
+              echo "O rascunho $tag já existe (workflow repetido): os builds enviam para ele." ;;
+            *)
+              echo "::error::$tag já está publicada em $RELEASES_REPO. Publique uma versão nova (npm version patch)."
+              exit 1 ;;
+          esac
+
+  windows:
+    needs: draft
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -44,27 +83,63 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Conferir o segredo RELEASES_TOKEN
-        shell: bash
-        env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Falta o segredo RELEASES_TOKEN (token com escrita em rayterion/note-plot-releases). Veja docs/RELEASE.md."
-            exit 1
-          fi
       - run: npm ci
       - run: npm run build
       # O GITHUB_TOKEN padrão não escreve em outro repositório: por isso o token próprio.
-      - name: Gerar o instalador e publicar a release
+      - name: Gerar o instalador NSIS e enviar ao rascunho
         run: npx electron-builder --win --publish always
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
       - uses: actions/upload-artifact@v4
         with:
-          name: instalador-windows
+          name: windows
           path: |
             dist/*.exe
             dist/*.blockmap
             dist/latest.yml
           retention-days: 14
+
+  linux:
+    needs: draft
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Gerar o AppImage e o .deb e enviar ao rascunho
+        run: npx electron-builder --linux AppImage deb --publish always
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            dist/*.AppImage
+            dist/*.deb
+            dist/latest-linux.yml
+          retention-days: 14
+
+  publish:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+    steps:
+      - name: Conferir os arquivos do rascunho
+        run: |
+          tag="$GITHUB_REF_NAME"; version="${tag#v}"
+          assets="$(gh release view "$tag" --repo "$RELEASES_REPO" --json assets --jq '.assets[].name')"
+          echo "$assets"
+          missing=0
+          for name in latest.yml "note-plot-setup-$version.exe" "note-plot-setup-$version.exe.blockmap" \
+                      latest-linux.yml "note-plot-$version.AppImage" "note-plot_${version}_amd64.deb"; do
+            if ! grep -qx "$name" <<< "$assets"; then echo "::error::Falta $name no rascunho."; missing=1; fi
+          done
+          exit $missing
+      # Ao publicar, o GitHub cria a tag no repositório público (no último commit da branch padrão).
+      - name: Publicar a release
+        run: gh release edit "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --draft=false --latest
