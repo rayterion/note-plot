@@ -2,8 +2,10 @@
 
 import type { Id, NoteContent } from '../model'
 import { fold } from '../fold'
+import { contentHash } from '../hash'
 import type {
   EntityRepository,
+  FileStat,
   IndexedDoc,
   MetadataRepository,
   NoteRepository,
@@ -13,9 +15,21 @@ import type {
 
 export class MemoryNoteRepository implements NoteRepository {
   files = new Map<string, string>()
+  /** Arquivos lidos, na ordem (para testar que a releitura só lê o que mudou). */
+  reads: string[] = []
 
-  async list(): Promise<NoteContent[]> {
-    return [...this.files].map(([fileName, text]) => ({ fileName, text }))
+  async stats(): Promise<FileStat[]> {
+    // "Data de modificação" derivada do conteúdo: qualquer mudança no Map é percebida.
+    return [...this.files].map(([fileName, text]) => ({
+      fileName,
+      mtimeMs: parseInt(contentHash(text), 16),
+      size: text.length
+    }))
+  }
+
+  async read(fileName: string): Promise<string | null> {
+    this.reads.push(fileName)
+    return this.files.get(fileName) ?? null
   }
 
   async write(note: NoteContent): Promise<void> {

@@ -3,8 +3,17 @@
 
 import type { Block, Id, Link, LocalConfig, NoteContent, NoteMeta } from './model'
 
+export interface FileStat {
+  fileName: string
+  mtimeMs: number
+  size: number
+}
+
 export interface NoteRepository {
-  list(): Promise<NoteContent[]>
+  /** Lista barata (sem ler conteúdo): a releitura só lê o que mudou de data ou tamanho. */
+  stats(): Promise<FileStat[]>
+  /** Conteúdo cru do arquivo; null se não existe mais. */
+  read(fileName: string): Promise<string | null>
   write(note: NoteContent): Promise<void>
   remove(fileName: string): Promise<void>
 }

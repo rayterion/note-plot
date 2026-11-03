@@ -1,5 +1,7 @@
 // Tipos de domínio. Sem dependência de Electron, Node ou React.
 
+import type { NoteColor, NoteIcon } from './style'
+
 export type Id = string
 
 export interface Point {
@@ -23,6 +25,9 @@ export interface NoteMeta {
   tags: string[]
   createdAt: string
   updatedAt: string
+  /** Fase 6. Ausente em metadados antigos (= nenhuma). */
+  color?: NoteColor | null
+  icon?: NoteIcon | null
 }
 
 /** Bloco de categoria (.noteplot/blocks/<id>.json). */

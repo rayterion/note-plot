@@ -1,7 +1,6 @@
 // Índice de significado: mantém um vetor por nota (recalcula só o que mudou) e busca por similaridade.
 
 import type { NoteView } from './board'
-import { contentHash } from './hash'
 import type { Id } from './model'
 import type { Embedder, EmbeddingStore, StoredEmbedding } from './ports'
 import { dot } from './vector'
@@ -84,7 +83,7 @@ export function createSemanticIndex({
       }
     }
     const todo = notes
-      .map((n) => ({ id: n.id, text: n.text.slice(0, maxChars), hash: contentHash(n.text) }))
+      .map((n) => ({ id: n.id, text: n.text.slice(0, maxChars), hash: n.hash }))
       .filter((n) => current.get(n.id)?.hash !== n.hash)
 
     try {

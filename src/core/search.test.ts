@@ -1,3 +1,4 @@
+import { contentHash } from './hash'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoardSnapshot, NoteView } from './board'
 import type { Block, Link } from './model'
@@ -17,6 +18,10 @@ function note(id: string, text: string, over: Partial<NoteView> = {}): NoteView 
     updatedAt: new Date(2026, 10, 1).toISOString(),
     text,
     title: text.split('\n')[0]!,
+    hash: contentHash(text),
+    words: text.split(/\s+/).filter(Boolean).length,
+    color: null,
+    icon: null,
     ...over
   }
 }
@@ -231,5 +236,26 @@ describe('large result sets', () => {
       { noteId: 'N1', match: 'text' },
       { noteId: 'N3', match: 'semantic' }
     ])
+  })
+})
+
+describe('filters cor: and icone:', () => {
+  beforeEach(() => {
+    snapshot.notes[0] = { ...snapshot.notes[0]!, color: 'azul', icon: 'prompt' }
+    snapshot.notes[1] = { ...snapshot.notes[1]!, color: 'verde', icon: null }
+  })
+
+  it('cor: matches the color name', () => {
+    expect(ids('cor:azul')).toEqual(['N1'])
+    expect(ids('cor:verde')).toEqual(['N2'])
+  })
+
+  it('icone: matches the icon name, also written with accent', () => {
+    expect(ids('icone:prompt')).toEqual(['N1'])
+    expect(ids('ícone:prompt')).toEqual(['N1'])
+  })
+
+  it('cor:nenhuma finds notes without color', () => {
+    expect(ids('cor:nenhuma')).toEqual(['N3'])
   })
 })

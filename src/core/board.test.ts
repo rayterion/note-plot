@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createBoard, type BoardDeps } from './board'
+import {
+  PREVIEW_CHARS,
+  createBoard,
+  summarizeNote,
+  summarizeSnapshot,
+  type BoardDeps
+} from './board'
+import { contentHash } from './hash'
 import {
   ATTRACTION_RADIUS,
   BLOCK_FOOTPRINT,
@@ -560,10 +567,204 @@ describe('snapshot', () => {
     const board = createBoard(deps)
     await board.load()
     const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Oi' })
-    files.list = async () => {
+    files.stats = async () => {
       throw new Error('não deveria ler o disco')
     }
 
     expect(board.snapshot().notes).toEqual([expect.objectContaining({ id: note.id, text: 'Oi' })])
+  })
+})
+
+describe('large files', () => {
+  it('reload reads only the files whose size or date changed', async () => {
+    files.files.set('a.txt', 'A')
+    files.files.set('b.txt', 'B')
+    const board = createBoard(deps)
+    await board.load()
+    files.reads = []
+
+    files.files.set('b.txt', 'B editado')
+    await board.reload()
+
+    expect(files.reads).toEqual(['b.txt'])
+  })
+
+  it('reload with nothing changed reads no file', async () => {
+    files.files.set('a.txt', 'A')
+    const board = createBoard(deps)
+    await board.load()
+    files.reads = []
+
+    const { changed } = await board.reload()
+
+    expect(changed).toBe(false)
+    expect(files.reads).toEqual([])
+  })
+
+  it('each note knows its hash and word count', async () => {
+    const board = createBoard(deps)
+    await board.load()
+
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Um dois\ntrês  quatro' })
+
+    expect(note.words).toBe(4)
+    expect(note.hash).toBe(contentHash('Um dois\ntrês  quatro'))
+  })
+})
+
+describe('summaries (what the window receives)', () => {
+  it('carry no full text: only title, a short preview and the size', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const long = 'Prompt grande\n' + 'palavra '.repeat(6000)
+
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: long })
+    const summary = summarizeNote(note)
+
+    expect(summary).not.toHaveProperty('text')
+    expect(summary).toMatchObject({ title: 'Prompt grande', words: 6002, long: true })
+    expect(summary.preview.length).toBeLessThanOrEqual(PREVIEW_CHARS)
+  })
+
+  it('short notes keep their whole body as preview', async () => {
+    const board = createBoard(deps)
+    await board.load()
+
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Lembrete\ncomprar pão' })
+
+    expect(summarizeNote(note)).toMatchObject({ preview: 'comprar pão', long: false })
+  })
+
+  it('summarizeSnapshot keeps blocks and links', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+
+    const summary = summarizeSnapshot(board.snapshot())
+
+    expect(summary.blocks).toEqual([block])
+  })
+})
+
+describe('readNote', () => {
+  it('returns the full text and its hash, straight from disk', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Antes' })
+    files.files.set(note.fileName, 'Mudou no outro PC\r\n')
+
+    const read = await board.readNote(note.id)
+
+    expect(read).toEqual({ text: 'Mudou no outro PC\n', hash: contentHash('Mudou no outro PC\n') })
+  })
+
+  it('rejects an unknown note', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await expect(board.readNote('nope')).rejects.toThrow(/nota/i)
+  })
+})
+
+describe('saveNoteText', () => {
+  it('saves when the disk still has the version the editor started from', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Versão 1' })
+
+    const result = await board.saveNoteText(note.id, 'Versão 2', note.hash)
+
+    expect(result).toMatchObject({ ok: true, note: { text: 'Versão 2' } })
+    expect(files.files.get(result.ok ? result.note.fileName : '')).toBe('Versão 2')
+  })
+
+  it('reports a conflict and writes nothing when the file changed meanwhile', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Versão 1' })
+    files.files.set(note.fileName, 'Editado no Windows')
+
+    const result = await board.saveNoteText(note.id, 'Editado aqui', note.hash)
+
+    expect(result).toEqual({
+      ok: false,
+      reason: 'conflict',
+      disk: { text: 'Editado no Windows', hash: contentHash('Editado no Windows') }
+    })
+    expect(files.files.get(note.fileName)).toBe('Editado no Windows')
+  })
+
+  it('force-saves when no base hash is given (the user chose "keep mine")', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Versão 1' })
+    files.files.set(note.fileName, 'Editado no Windows')
+
+    const result = await board.saveNoteText(note.id, 'Editado aqui', null)
+
+    // O título mudou, então o arquivo foi renomeado (decisão 6).
+    expect(result.ok).toBe(true)
+    expect(files.files.get(result.ok ? result.note.fileName : '')).toBe('Editado aqui')
+  })
+
+  it('a conflicting file that was deleted outside is also a conflict', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Versão 1' })
+    files.files.delete(note.fileName)
+
+    const result = await board.saveNoteText(note.id, 'Editado aqui', note.hash)
+
+    expect(result).toEqual({ ok: false, reason: 'conflict', disk: null })
+  })
+})
+
+describe('setNoteStyle', () => {
+  it('sets color and icon, kept in the metadata (never in the .txt)', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Prompt' })
+
+    const styled = await board.setNoteStyle(note.id, { color: 'azul', icon: 'prompt' })
+
+    expect(styled).toMatchObject({ color: 'azul', icon: 'prompt' })
+    expect(meta.notes.items.get(note.id)).toMatchObject({ color: 'azul', icon: 'prompt' })
+    expect(files.files.get(note.fileName)).toBe('Prompt')
+  })
+
+  it('clears with null and keeps the other field', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+    await board.setNoteStyle(note.id, { color: 'azul', icon: 'prompt' })
+
+    const cleared = await board.setNoteStyle(note.id, { color: null })
+
+    expect(cleared).toMatchObject({ color: null, icon: 'prompt' })
+  })
+
+  it('rejects colors and icons outside the fixed sets', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(board.setNoteStyle(note.id, { color: '#f00' as never })).rejects.toThrow(/cor/i)
+    await expect(board.setNoteStyle(note.id, { icon: '🤖' as never })).rejects.toThrow(/ícone/i)
+  })
+
+  it('old metadata without style reads as no color and no icon', async () => {
+    files.files.set('N1-a.txt', 'A')
+    await meta.notes.write({
+      id: 'N1',
+      fileName: 'N1-a.txt',
+      position: { x: 0, y: 0 },
+      categoryId: null,
+      tags: [],
+      createdAt: '',
+      updatedAt: ''
+    })
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes[0]).toMatchObject({ color: null, icon: null })
   })
 })

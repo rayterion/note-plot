@@ -1,3 +1,4 @@
+import { contentHash } from './hash'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoteView } from './board'
 import type { Embedder, EmbeddingStore, StoredEmbedding } from './ports'
@@ -58,7 +59,11 @@ function note(id: string, text: string): NoteView {
     createdAt: '',
     updatedAt: '',
     text,
-    title: text.split('\n')[0]!
+    title: text.split('\n')[0]!,
+    hash: contentHash(text),
+    words: text.split(/\s+/).filter(Boolean).length,
+    color: null,
+    icon: null
   }
 }
 
@@ -117,7 +122,8 @@ describe('sync', () => {
     await index.sync(notes)
     embedder.passages = []
 
-    await index.sync([notes[0]!, { ...notes[1]!, text: 'Relatório anual' }, notes[2]!])
+    const edited = { ...notes[1]!, text: 'Relatório anual', hash: contentHash('Relatório anual') }
+    await index.sync([notes[0]!, edited, notes[2]!])
 
     expect(embedder.passages).toEqual([['Relatório anual']])
   })

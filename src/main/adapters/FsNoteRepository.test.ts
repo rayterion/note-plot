@@ -7,6 +7,14 @@ import { useTempDir } from './testing'
 const tempDir = useTempDir()
 
 describe('FsNoteRepository', () => {
+  const list = async (repo: FsNoteRepository) =>
+    Promise.all(
+      (await repo.stats()).map(async (s) => ({
+        fileName: s.fileName,
+        text: await repo.read(s.fileName)
+      }))
+    )
+
   it('lists only top-level .txt files', async () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'a.txt'), 'A')
@@ -15,7 +23,7 @@ describe('FsNoteRepository', () => {
     await writeFile(join(dir, '.noteplot', 'b.txt'), 'oculto')
     await mkdir(join(dir, 'sub.txt'))
 
-    const notes = await new FsNoteRepository(dir).list()
+    const notes = await list(new FsNoteRepository(dir))
 
     expect(notes).toEqual([{ fileName: 'a.txt', text: 'A' }])
   })
@@ -24,16 +32,48 @@ describe('FsNoteRepository', () => {
     const dir = await tempDir()
     await writeFile(join(dir, '.a.txt.tmp-123.txt'), 'x')
 
-    expect(await new FsNoteRepository(dir).list()).toEqual([])
+    expect(await list(new FsNoteRepository(dir))).toEqual([])
   })
 
   it('reads the raw text, leaving normalization to the core', async () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'a.txt'), 'linha\r\noutra')
 
-    const [note] = await new FsNoteRepository(dir).list()
+    const [note] = await list(new FsNoteRepository(dir))
 
     expect(note?.text).toBe('linha\r\noutra')
+  })
+
+  it('stats report size and modification time without reading the content', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'a.txt'), 'olá')
+
+    const [stat] = await new FsNoteRepository(dir).stats()
+
+    expect(stat).toMatchObject({ fileName: 'a.txt', size: 4 })
+    expect(stat!.mtimeMs).toBeGreaterThan(0)
+  })
+
+  it('stats change when the file is rewritten', async () => {
+    const dir = await tempDir()
+    const repo = new FsNoteRepository(dir)
+    await writeFile(join(dir, 'a.txt'), 'curto')
+    const [before] = await repo.stats()
+
+    await writeFile(join(dir, 'a.txt'), 'bem mais comprido')
+    const [after] = await repo.stats()
+
+    expect(after!.size).not.toBe(before!.size)
+  })
+
+  it('reading a missing file gives null', async () => {
+    const dir = await tempDir()
+    await expect(new FsNoteRepository(dir).read('nada.txt')).resolves.toBeNull()
+  })
+
+  it('refuses to read a file name that escapes the folder', async () => {
+    const dir = await tempDir()
+    await expect(new FsNoteRepository(dir).read('../fora.txt')).rejects.toThrow()
   })
 
   it('writes and removes files', async () => {

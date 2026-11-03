@@ -47,3 +47,26 @@ describe('isLink', () => {
     expect(isLink({ id: 'l1', fromNoteId: 'a' })).toBe(false)
   })
 })
+
+describe('isNoteMeta — style (Fase 6)', () => {
+  const base = {
+    id: 'n1',
+    fileName: 'n1-a.txt',
+    position: { x: 1, y: 2 },
+    categoryId: null,
+    tags: [],
+    createdAt: '',
+    updatedAt: ''
+  }
+
+  it('accepts metadata with or without color and icon', () => {
+    expect(isNoteMeta(base)).toBe(true)
+    expect(isNoteMeta({ ...base, color: 'azul', icon: 'prompt' })).toBe(true)
+    expect(isNoteMeta({ ...base, color: null, icon: null })).toBe(true)
+  })
+
+  it('rejects a wrongly typed color or icon', () => {
+    expect(isNoteMeta({ ...base, color: 3 })).toBe(false)
+    expect(isNoteMeta({ ...base, icon: {} })).toBe(false)
+  })
+})

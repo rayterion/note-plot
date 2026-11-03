@@ -12,13 +12,68 @@ import {
   type Rect
 } from './layout'
 import type { Block, Id, Link, NoteMeta, Point } from './model'
+import { contentHash } from './hash'
+import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { MetadataRepository, NoteRepository } from './ports'
-import { appFileName, isAppFileName, normalizeText, titleFromText } from './text'
+import { appFileName, bodyFromText, isAppFileName, normalizeText, titleFromText } from './text'
+
+export interface NoteStylePatch {
+  color?: NoteColor | null
+  icon?: NoteIcon | null
+}
 
 export interface NoteView extends NoteMeta {
+  color: NoteColor | null
+  icon: NoteIcon | null
   text: string
   title: string
+  /** Hash do texto: identifica a versão (conflitos, cache de vetores, revisões). */
+  hash: string
+  words: number
 }
+
+/** O que a janela recebe de cada nota: nunca o texto completo (pode ter milhares de palavras). */
+export interface NoteSummary extends NoteMeta {
+  color: NoteColor | null
+  icon: NoteIcon | null
+  title: string
+  hash: string
+  words: number
+  /** Começo do corpo, até PREVIEW_CHARS caracteres. */
+  preview: string
+  /** Texto maior que PREVIEW_CHARS: o cartão mostra só título e tamanho. */
+  long: boolean
+}
+
+export interface BoardSummary {
+  notes: NoteSummary[]
+  blocks: Block[]
+  links: Link[]
+}
+
+export const PREVIEW_CHARS = 280
+
+export function summarizeNote({ text, ...rest }: NoteView): NoteSummary {
+  return {
+    ...rest,
+    preview: bodyFromText(text).slice(0, PREVIEW_CHARS),
+    long: text.length > PREVIEW_CHARS
+  }
+}
+
+export function summarizeSnapshot(s: BoardSnapshot): BoardSummary {
+  return { notes: s.notes.map(summarizeNote), blocks: s.blocks, links: s.links }
+}
+
+export interface NoteText {
+  text: string
+  hash: string
+}
+
+export type SaveResult =
+  | { ok: true; note: NoteView }
+  /** O arquivo mudou (ou sumiu) desde a versão que o editor abriu. Nada foi gravado. */
+  | { ok: false; reason: 'conflict'; disk: NoteText | null }
 
 export interface BoardSnapshot {
   notes: NoteView[]
@@ -59,8 +114,16 @@ export interface NoteBoard {
   reload(): Promise<ReloadResult>
   createNote(input: CreateNoteInput): Promise<NoteView>
   updateNoteText(id: Id, text: string): Promise<NoteView>
+  /** Texto atual da nota, lido do disco. */
+  readNote(id: Id): Promise<NoteText>
+  /**
+   * Salva se o disco ainda tem a versão `baseHash` (a que o editor abriu); senão devolve conflito.
+   * `baseHash = null` grava de qualquer jeito (o usuário escolheu "manter a minha").
+   */
+  saveNoteText(id: Id, text: string, baseHash: string | null): Promise<SaveResult>
   /** Aplica as regras físicas: não sobrepor e não se afastar demais do bloco. */
   moveNote(id: Id, position: Point): Promise<NoteView>
+  setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
   setNoteCategory(id: Id, categoryId: Id | null): Promise<NoteView>
   createBlock(input: CreateBlockInput): Promise<Block>
   updateBlock(id: Id, patch: BlockPatch): Promise<Block>
@@ -96,11 +159,37 @@ function snapshotOf(s: State): BoardSnapshot {
 /** Forma canônica para comparar snapshots independentemente da ordem de leitura do disco. */
 function fingerprint(s: BoardSnapshot): string {
   const byId = <T extends { id: Id }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id))
-  return JSON.stringify([byId(s.notes), byId(s.blocks), byId(s.links)])
+  // O hash representa o texto: não serializa megabytes de conteúdo a cada releitura.
+  const notes = byId(s.notes).map(({ text: _text, ...rest }) => rest)
+  return JSON.stringify([notes, byId(s.blocks), byId(s.links)])
+}
+
+const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
+
+interface CachedFile {
+  mtimeMs: number
+  size: number
+  text: string
+  title: string
+  hash: string
+  words: number
+}
+
+function cacheEntry(mtimeMs: number, size: number, text: string): CachedFile {
+  return {
+    mtimeMs,
+    size,
+    text,
+    title: titleFromText(text),
+    hash: contentHash(text),
+    words: countWords(text)
+  }
 }
 
 export function createBoard({ notes: files, meta, newId, now }: BoardDeps): NoteBoard {
   let state: State | null = null
+  // Texto e dados derivados de cada arquivo, válidos enquanto data e tamanho não mudarem.
+  let cache = new Map<string, CachedFile>()
 
   function loaded(): State {
     if (!state) throw new Error('Board não carregado: chame load() antes')
@@ -119,11 +208,12 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     return block
   }
 
-  function view(m: NoteMeta, text: string): NoteView {
-    return { ...m, text, title: titleFromText(text) }
+  function view(m: NoteMeta, text: string, entry?: CachedFile): NoteView {
+    const e = entry ?? cacheEntry(0, 0, text)
+    return { color: null, icon: null, ...m, text, title: e.title, hash: e.hash, words: e.words }
   }
 
-  function metaOf({ text: _text, title: _title, ...m }: NoteView): NoteMeta {
+  function metaOf({ text: _t, title: _ti, hash: _h, words: _w, ...m }: NoteView): NoteMeta {
     return m
   }
 
@@ -145,26 +235,37 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
   }
 
   async function readAll(): Promise<State> {
-    const [contents, metas, blocks, links] = await Promise.all([
-      files.list(),
+    const [stats, metas, blocks, links] = await Promise.all([
+      files.stats(),
       meta.notes.list(),
       meta.blocks.list(),
       meta.links.list()
     ])
+    const nextCache = new Map<string, CachedFile>()
+    for (const { fileName, mtimeMs, size } of stats) {
+      const cached = cache.get(fileName)
+      if (cached && cached.mtimeMs === mtimeMs && cached.size === size) {
+        nextCache.set(fileName, cached)
+        continue
+      }
+      const raw = await files.read(fileName)
+      if (raw !== null) nextCache.set(fileName, cacheEntry(mtimeMs, size, normalizeText(raw)))
+    }
+    cache = nextCache
+
     const metaByFile = new Map(metas.map((m) => [m.fileName, m]))
     const next: State = {
       notes: new Map(),
       blocks: new Map(blocks.map((b) => [b.id, b])),
       links: new Map(links.map((l) => [l.id, l]))
     }
-    const orphans: { fileName: string; text: string }[] = []
-    for (const { fileName, text: raw } of contents) {
-      const text = normalizeText(raw)
+    const orphans: { fileName: string; text: string; entry: CachedFile }[] = []
+    for (const [fileName, entry] of cache) {
       const m = metaByFile.get(fileName)
-      if (m) next.notes.set(m.id, view(m, text))
-      else orphans.push({ fileName, text })
+      if (m) next.notes.set(m.id, view(m, entry.text, entry))
+      else orphans.push({ fileName, text: entry.text, entry })
     }
-    for (const { fileName, text } of orphans) {
+    for (const { fileName, text, entry } of orphans) {
       const stamp = now().toISOString()
       const m: NoteMeta = {
         id: newId(),
@@ -176,7 +277,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         updatedAt: stamp
       }
       await meta.notes.write(m)
-      next.notes.set(m.id, view(m, text))
+      next.notes.set(m.id, view(m, text, entry))
     }
     return next
   }
@@ -239,6 +340,36 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       )
       if (fileName !== current.fileName) await files.remove(current.fileName)
       return note
+    },
+
+    async readNote(id) {
+      const current = noteById(id)
+      const raw = await files.read(current.fileName)
+      if (raw === null) throw new Error(`Arquivo da nota não encontrado: ${current.fileName}`)
+      const text = normalizeText(raw)
+      return { text, hash: contentHash(text) }
+    },
+
+    async saveNoteText(id, raw, baseHash) {
+      const current = noteById(id)
+      if (baseHash !== null) {
+        const onDisk = await files.read(current.fileName)
+        if (onDisk === null) return { ok: false, reason: 'conflict', disk: null }
+        const text = normalizeText(onDisk)
+        const hash = contentHash(text)
+        if (hash !== baseHash) return { ok: false, reason: 'conflict', disk: { text, hash } }
+      }
+      return { ok: true, note: await this.updateNoteText(id, raw) }
+    },
+
+    async setNoteStyle(id, patch) {
+      if (patch.color != null && !isNoteColor(patch.color)) {
+        throw new Error(`Cor inválida: ${String(patch.color)}`)
+      }
+      if (patch.icon != null && !isNoteIcon(patch.icon)) {
+        throw new Error(`Ícone inválido: ${String(patch.icon)}`)
+      }
+      return saveMeta({ ...noteById(id), ...patch })
     },
 
     async moveNote(id, position) {

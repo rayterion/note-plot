@@ -19,7 +19,9 @@ export function isNoteMeta(v: unknown): v is NoteMeta {
     Array.isArray(v.tags) &&
     v.tags.every(isStr) &&
     isStr(v.createdAt) &&
-    isStr(v.updatedAt)
+    isStr(v.updatedAt) &&
+    (v.color === undefined || v.color === null || isStr(v.color)) &&
+    (v.icon === undefined || v.icon === null || isStr(v.icon))
   )
 }
 

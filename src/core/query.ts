@@ -7,6 +7,8 @@ export interface DateRange {
 }
 
 export interface QueryFilters {
+  colors: string[]
+  icons: string[]
   categories: string[]
   tags: string[]
   linkedTo: string[]
@@ -22,15 +24,25 @@ export interface ParsedQuery {
 }
 
 const TOKEN = /(\p{L}+):(?:"([^"]*)"|(\S*))|\S+/gu
-const FILTERS = new Set(['cat', 'tag', 'data', 'ligada'])
+const FILTERS = new Set(['cat', 'tag', 'data', 'ligada', 'cor', 'icone'])
+
+// Nome do filtro sem acento: "ícone:" e "icone:" valem o mesmo.
+const filterName = (raw: string) => raw.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
 export function parseQuery(input: string, now: Date): ParsedQuery {
   const text: string[] = []
   const warnings: string[] = []
-  const filters: QueryFilters = { categories: [], tags: [], linkedTo: [], dates: [] }
+  const filters: QueryFilters = {
+    colors: [],
+    icons: [],
+    categories: [],
+    tags: [],
+    linkedTo: [],
+    dates: []
+  }
 
   for (const m of input.matchAll(TOKEN)) {
-    const name = m[1]?.toLowerCase()
+    const name = m[1] ? filterName(m[1]) : undefined
     if (!name || !FILTERS.has(name)) {
       text.push(m[0])
       continue
@@ -41,6 +53,8 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
       continue
     }
     if (name === 'cat') filters.categories.push(value)
+    else if (name === 'cor') filters.colors.push(value)
+    else if (name === 'icone') filters.icons.push(value)
     else if (name === 'tag') filters.tags.push(value.replace(/^#/, ''))
     else if (name === 'ligada') filters.linkedTo.push(value)
     else {

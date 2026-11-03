@@ -56,6 +56,16 @@ interface Context {
 }
 
 function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean {
+  if (f.colors.length > 0) {
+    const ok = f.colors.some((c) =>
+      fold(c) === NO_CATEGORY ? !note.color : note.color === fold(c)
+    )
+    if (!ok) return false
+  }
+  if (f.icons.length > 0) {
+    const ok = f.icons.some((i) => (fold(i) === NO_CATEGORY ? !note.icon : note.icon === fold(i)))
+    if (!ok) return false
+  }
   if (f.categories.length > 0) {
     const block = note.categoryId ? ctx.blocks.get(note.categoryId) : undefined
     const ok = f.categories.some((c) =>

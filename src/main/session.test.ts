@@ -248,14 +248,14 @@ describe('createSession (watching)', () => {
     const onError = vi.fn()
     const session = createSession({ ...deps, onError })
     await session.openFolder('/notas')
-    repo.list = async () => {
+    repo.stats = async () => {
       throw new Error('drive sumiu')
     }
 
     watcher.trigger()
 
     await vi.waitFor(() => expect(onError).toHaveBeenCalled())
-    repo.list = MemoryNoteRepository.prototype.list.bind(repo)
+    repo.stats = MemoryNoteRepository.prototype.stats.bind(repo)
     await expect(session.createNote({ position: { x: 0, y: 0 } })).resolves.toBeTruthy()
   })
 

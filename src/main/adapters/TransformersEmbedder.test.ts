@@ -1,3 +1,4 @@
+import { contentHash } from '../../core/hash'
 import { existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -84,7 +85,11 @@ describe.skipIf(!hasModel)('semantic index with the real model', () => {
     createdAt: '',
     updatedAt: '',
     text,
-    title: text.split('\n')[0]!
+    title: text.split('\n')[0]!,
+    hash: contentHash(text),
+    words: text.split(/\s+/).filter(Boolean).length,
+    color: null,
+    icon: null
   })
   const notes = [
     note('LAMP', 'Trocar lâmpada\nda cozinha'),
