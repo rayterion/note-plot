@@ -15,7 +15,7 @@ import {
   type NodeProps
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { createContext, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { BlockCard } from './BlockCard'
 import {
   findDropTarget,
@@ -79,13 +79,22 @@ function targetUnderPointer(event: MouseEvent | TouchEvent) {
   return p ? findDropTarget(document.elementsFromPoint(p.x, p.y)) : null
 }
 
-function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Element {
-  const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, []))
-  const [lastNodes, setLastNodes] = useState(nodes)
-  if (nodes !== lastNodes) {
+const FOCUS_ZOOM = 1
+const FOCUS_MS = 400
+
+function CanvasInner({
+  nodes,
+  edges,
+  highlight,
+  focus,
+  ...actions
+}: CanvasProps): React.JSX.Element {
+  const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, [], highlight))
+  const [last, setLast] = useState({ nodes, highlight })
+  if (nodes !== last.nodes || highlight !== last.highlight) {
     // Sincroniza com as props durante a renderização (padrão recomendado pelo React).
-    setLastNodes(nodes)
-    setFlowNodes((prev) => toFlowNodes(nodes, prev))
+    setLast({ nodes, highlight })
+    setFlowNodes((prev) => toFlowNodes(nodes, prev, highlight))
   }
 
   // Fios vêm das props; só a seleção (para apagar com Delete) é estado local.
@@ -107,7 +116,20 @@ function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Eleme
     })
   }
   const wrapper = useRef<HTMLDivElement>(null)
-  const { screenToFlowPosition } = useReactFlow()
+  const { screenToFlowPosition, setCenter, getNode, getZoom } = useReactFlow()
+
+  // Clique num resultado da busca: leva o canvas até a nota.
+  useEffect(() => {
+    if (!focus) return
+    const node = getNode(focus.noteId)
+    if (!node) return
+    const w = node.measured?.width ?? 0
+    const h = node.measured?.height ?? 0
+    void setCenter(node.position.x + w / 2, node.position.y + h / 2, {
+      zoom: Math.max(getZoom(), FOCUS_ZOOM),
+      duration: FOCUS_MS
+    })
+  }, [focus, getNode, getZoom, setCenter])
 
   function viewportCenter() {
     const rect = wrapper.current!.getBoundingClientRect()
@@ -117,7 +139,7 @@ function CanvasInner({ nodes, edges, ...actions }: CanvasProps): React.JSX.Eleme
   return (
     <ActionsContext.Provider value={actions}>
       <div
-        className="canvas"
+        className={highlight ? 'canvas searching' : 'canvas'}
         data-testid="canvas"
         ref={wrapper}
         onDoubleClick={(e) => {

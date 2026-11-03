@@ -3,6 +3,7 @@ import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { FolderScreen } from './components/FolderScreen'
+import { SearchBar } from './components/SearchBar'
 import type { BoardStore } from './store/boardStore'
 
 export function App({ store }: { store: BoardStore }): React.JSX.Element {
@@ -17,6 +18,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     [state.notes, state.blocks, state.links]
   )
 
+  const highlight = useMemo(
+    () => (state.search.results ? new Set(state.search.results.map((r) => r.noteId)) : null),
+    [state.search.results]
+  )
+
   const { screen } = state
 
   return (
@@ -24,9 +30,19 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       <header className="topbar">
         <span className="brand">Note Plot</span>
         {screen.kind === 'board' && (
-          <span className="folder-path" data-testid="folder-path" title={screen.folder}>
-            {screen.folder}
-          </span>
+          <>
+            <SearchBar
+              query={state.search.query}
+              results={state.search.results}
+              warnings={state.search.warnings}
+              onQueryChange={state.setSearchQuery}
+              onPick={state.focusNote}
+              onClear={state.clearSearch}
+            />
+            <span className="folder-path" data-testid="folder-path" title={screen.folder}>
+              {screen.folder}
+            </span>
+          </>
         )}
       </header>
       {state.error && (
@@ -52,6 +68,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             key={screen.folder}
             nodes={nodes}
             edges={edges}
+            highlight={highlight}
+            focus={state.focus}
             onNodeMoved={(id, kind, position) =>
               kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
             }

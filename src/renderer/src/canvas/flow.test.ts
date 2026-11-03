@@ -8,7 +8,8 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   kind: 'note',
   position: { x, y },
   title: 'T',
-  text: 'T'
+  text: 'T',
+  categoryId: null
 })
 
 describe('toFlowNodes', () => {
@@ -120,5 +121,40 @@ describe('findDropTarget', () => {
 
   it('returns null over empty canvas', () => {
     expect(findDropTarget([el('<div class="react-flow__pane" data-hit></div>')])).toBeNull()
+  })
+})
+
+describe('toFlowNodes — search highlight', () => {
+  const nodes: CanvasNode[] = [
+    { id: 'B1', kind: 'block', position: { x: 0, y: 0 }, name: 'Casa', color: '#000' },
+    { id: 'B2', kind: 'block', position: { x: 0, y: 0 }, name: 'Trab', color: '#000' },
+    { id: 'N1', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B1' },
+    { id: 'N2', kind: 'note', position: { x: 0, y: 0 }, title: '', text: '', categoryId: 'B2' }
+  ]
+  const cls = (flow: FlowNode[], id: string) => flow.find((n) => n.id === id)!.className ?? ''
+
+  it('lights matching notes and dims the others', () => {
+    const flow = toFlowNodes(nodes, [], new Set(['N1']))
+    expect(cls(flow, 'N1')).toContain('np-match')
+    expect(cls(flow, 'N2')).toContain('np-dim')
+  })
+
+  it('keeps the block of a matching note lit and dims the rest', () => {
+    const flow = toFlowNodes(nodes, [], new Set(['N1']))
+    expect(cls(flow, 'B1')).not.toContain('np-dim')
+    expect(cls(flow, 'B2')).toContain('np-dim')
+  })
+
+  it('no highlight without a search', () => {
+    const flow = toFlowNodes(nodes, [], null)
+    expect(flow.map((n) => n.className ?? '').join(' ')).not.toMatch(/np-(match|dim)/)
+  })
+
+  it('keeps the animation class alongside the highlight', () => {
+    const prev = toFlowNodes(nodes, [])
+    const moved = nodes.map((n) => (n.id === 'N1' ? { ...n, position: { x: 99, y: 0 } } : n))
+    const flow = toFlowNodes(moved, prev, new Set(['N1']))
+    expect(cls(flow, 'N1')).toContain('np-animate')
+    expect(cls(flow, 'N1')).toContain('np-match')
   })
 })

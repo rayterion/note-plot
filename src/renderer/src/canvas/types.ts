@@ -3,7 +3,7 @@
 import type { Id, Point } from '../../../core/model'
 
 export type CanvasNode =
-  | { id: Id; kind: 'note'; position: Point; title: string; text: string }
+  | { id: Id; kind: 'note'; position: Point; title: string; text: string; categoryId: Id | null }
   | { id: Id; kind: 'block'; position: Point; name: string; color: string }
 
 export type CanvasNodeKind = CanvasNode['kind']
@@ -34,4 +34,8 @@ export interface CanvasActions {
 export interface CanvasProps extends CanvasActions {
   nodes: CanvasNode[]
   edges: CanvasEdge[]
+  /** Notas que casam com a busca; null = sem busca ativa. */
+  highlight: ReadonlySet<Id> | null
+  /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
+  focus: { noteId: Id; seq: number } | null
 }

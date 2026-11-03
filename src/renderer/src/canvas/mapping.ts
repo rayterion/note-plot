@@ -21,7 +21,8 @@ export function toCanvas(
       kind: 'note',
       position: n.position,
       title: n.title,
-      text: n.text
+      text: n.text,
+      categoryId: n.categoryId
     }))
   ]
   const edges: CanvasEdge[] = [

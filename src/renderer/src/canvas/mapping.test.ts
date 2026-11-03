@@ -35,7 +35,8 @@ describe('toCanvas', () => {
       kind: 'note',
       position: { x: 1, y: 2 },
       title: 'N1',
-      text: 'N1\ncorpo'
+      text: 'N1\ncorpo',
+      categoryId: null
     })
   })
 

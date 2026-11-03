@@ -3,6 +3,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { BoardSnapshot, NoteView } from '../../../core/board'
 import type { Block, Id, Link, Point } from '../../../core/model'
+import type { SearchResult } from '../../../core/search'
 import type { NotePlotApi, OpenFolderResult } from '../../../shared/ipc'
 
 export type Screen =
@@ -11,12 +12,22 @@ export type Screen =
   | { kind: 'choose'; reason: 'missing'; missingFolder: string }
   | { kind: 'board'; folder: string }
 
+export interface SearchState {
+  query: string
+  /** null = sem busca ativa (canvas normal). */
+  results: SearchResult[] | null
+  warnings: string[]
+}
+
 export interface BoardState {
   screen: Screen
   notes: Record<Id, NoteView>
   blocks: Record<Id, Block>
   links: Link[]
   error: string | null
+  search: SearchState
+  /** Pedido para o canvas centralizar uma nota; `seq` muda a cada pedido. */
+  focus: { noteId: Id; seq: number } | null
 
   init(): Promise<void>
   chooseFolder(): Promise<void>
@@ -31,12 +42,16 @@ export interface BoardState {
   createLink(fromNoteId: Id, toNoteId: Id): Promise<void>
   removeLink(id: Id): Promise<void>
   applySnapshot(snapshot: BoardSnapshot): void
+  setSearchQuery(query: string): Promise<void>
+  clearSearch(): void
+  focusNote(noteId: Id): void
   dismissError(): void
 }
 
 export type BoardStore = StoreApi<BoardState>
 
 const NEW_BLOCK_NAME = 'Nova categoria'
+const NO_SEARCH: SearchState = { query: '', results: null, warnings: [] }
 
 const byId = <T extends { id: Id }>(items: T[]): Record<Id, T> =>
   Object.fromEntries(items.map((i) => [i.id, i]))
@@ -44,6 +59,9 @@ const byId = <T extends { id: Id }>(items: T[]): Record<Id, T> =>
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 export function createBoardStore(api: NotePlotApi): BoardStore {
+  // Cada busca ganha um número; respostas de buscas antigas são descartadas.
+  let searchSeq = 0
+
   const store = createStore<BoardState>()((set, get) => {
     function applyOpen(result: OpenFolderResult): void {
       if (!result.ok) {
@@ -75,6 +93,8 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       blocks: {},
       links: [],
       error: null,
+      search: NO_SEARCH,
+      focus: null,
 
       init: () =>
         attempt(async () => {
@@ -158,7 +178,36 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         if (get().screen.kind === 'board') setSnapshot(snapshot)
       },
 
+      setSearchQuery(query) {
+        const seq = ++searchSeq
+        if (!query.trim()) {
+          set({ search: { ...NO_SEARCH, query } })
+          return Promise.resolve()
+        }
+        set({ search: { ...get().search, query } })
+        return attempt(async () => {
+          const { results, warnings } = await api.search(query)
+          if (seq === searchSeq) set({ search: { query, results, warnings } })
+        })
+      },
+
+      clearSearch() {
+        searchSeq++
+        set({ search: NO_SEARCH })
+      },
+
+      focusNote: (noteId) => set({ focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
+
       dismissError: () => set({ error: null })
+    }
+  })
+
+  // Com busca ativa, qualquer mudança no board (local ou de fora) refaz a busca.
+  store.subscribe((state, prev) => {
+    const boardChanged =
+      state.notes !== prev.notes || state.blocks !== prev.blocks || state.links !== prev.links
+    if (boardChanged && state.search.results !== null) {
+      void state.setSearchQuery(state.search.query)
     }
   })
 

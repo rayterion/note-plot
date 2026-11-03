@@ -113,3 +113,16 @@ IDs: ULID (ordenável por data, seguro em nome de arquivo).
 8. **Fio nota↔nota:** arrastar do ponto à direita de uma nota até outra nota. Não duplica (A→B e B→A são o mesmo fio). Selecionar o fio e apertar Delete remove; Delete nunca apaga notas nem blocos.
 
 9. **Vigiar a pasta:** chokidar com eventos nativos; no Linux, se a pasta estiver em NTFS/FAT/rede (via `/proc/mounts`), usa polling. Além disso, releitura completa a cada 10 s em qualquer sistema (cobre drives virtuais como o G: do Google Drive). A janela só é avisada se o conteúdo realmente mudou, então as gravações do próprio app não causam recarga.
+
+## Decisões da Fase 3
+
+10. **Busca de texto:** sem acento e sem caixa, por prefixo (resultados já na primeira letra), fuzzy (tolera ~1 erro a cada 5 letras), todas as palavras precisam casar, título pesa o dobro do corpo. Índice MiniSearch em memória no processo principal, um por pasta, sincronizado com o estado atual a cada busca (só reindexa notas cujo texto mudou).
+
+11. **Sintaxe dos filtros** (combináveis entre si e com texto):
+    - `cat:casa` — categoria cujo nome contém o valor; `cat:"minha casa"` com espaço; `cat:nenhuma` = sem categoria. Vários `cat:` = qualquer um deles.
+    - `tag:urgente` — tags do metadado **ou** `#hashtags` no texto da nota (não há tela de tags ainda). Vários `tag:` = todos.
+    - `data:` — pela data de modificação: `2026-11-03`, `2026-11`, `2026`, `>X`, `>=X`, `<X`, `<=X`, `X..Y`, `hoje`, `ontem`, `7d` (últimos 7 dias). Data inválida gera aviso e é ignorada.
+    - `ligada:conta` — notas ligadas (fio nota↔nota) a uma nota cujo título contém "conta"; `ligada:sim` / `ligada:não`.
+    - Só filtros, sem texto: resultados do mais recente para o mais antigo.
+
+12. **Interface:** Ctrl+K (ou Ctrl+F) foca a busca; ↑/↓ navegam, Enter vai até o resultado, Esc limpa. No canvas, notas que casam ganham contorno; as outras, blocos sem nenhuma nota encontrada e os fios esmaecem. Com busca ativa, qualquer mudança (local ou vinda de fora) refaz a busca.

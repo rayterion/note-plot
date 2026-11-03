@@ -34,13 +34,13 @@ Cada fase termina com o app funcionando e testado. Desenvolvimento orientado a t
 
 ## Fase 3 — Busca ao vivo
 
-- [ ] Índice em memória no processo principal, atualizado a cada mudança
-- [ ] Barra fixa no topo, busca a cada tecla (com debounce curto)
-- [ ] Fuzzy no texto completo, ranking por relevância
-- [ ] Parser de filtros: `cat:`, `tag:`, data, `ligada:`
-- [ ] Lista de resultados: título, trecho com destaque, categoria
-- [ ] Realce no canvas (combina acende, resto esmaece)
-- [ ] Clique no resultado centraliza o canvas na nota
+- [x] Índice em memória no processo principal, atualizado a cada mudança
+- [x] Barra fixa no topo, busca a cada tecla (sem debounce: respostas antigas são descartadas)
+- [x] Fuzzy no texto completo, ranking por relevância
+- [x] Parser de filtros: `cat:`, `tag:`, data, `ligada:`
+- [x] Lista de resultados: título, trecho com destaque, categoria
+- [x] Realce no canvas (combina acende, resto esmaece)
+- [x] Clique no resultado centraliza o canvas na nota
 
 ## Fase 4 — Busca semântica local
 

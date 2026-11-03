@@ -45,6 +45,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     moveBlock: fail,
     createLink: fail,
     removeLink: fail,
+    search: fail,
     on: (_event, listener) => {
       emitBoardChanged = listener
       return () => {}
@@ -352,5 +353,119 @@ describe('Phase 2 actions', () => {
     emitBoardChanged({ notes: [note()], blocks: [], links: [] })
 
     expect(store.getState().notes).toEqual({})
+  })
+})
+
+describe('search', () => {
+  const result = (noteId: string) => ({
+    noteId,
+    title: noteId,
+    titleHighlights: [],
+    snippet: '',
+    snippetHighlights: [],
+    categoryName: null,
+    score: 1
+  })
+
+  async function openStore(over: Partial<NotePlotApi>) {
+    const store = createBoardStore(
+      fakeApi({ getStartup: async () => ({ kind: 'open', folder: '/notas' }), ...over })
+    )
+    await store.getState().init()
+    return store
+  }
+
+  it('starts with no active search', async () => {
+    const store = await openStore({})
+    expect(store.getState().search).toEqual({ query: '', results: null, warnings: [] })
+  })
+
+  it('searches on every change of the query', async () => {
+    const search = vi.fn(async (q: string) => ({ results: [result(q)], warnings: [] }))
+    const store = await openStore({ search })
+
+    await store.getState().setSearchQuery('l')
+    await store.getState().setSearchQuery('lu')
+
+    expect(search.mock.calls.map(([q]) => q)).toEqual(['l', 'lu'])
+    expect(store.getState().search.results).toEqual([result('lu')])
+  })
+
+  it('a blank query ends the search without calling the main process', async () => {
+    const search = vi.fn(async () => ({ results: [result('N1')], warnings: [] }))
+    const store = await openStore({ search })
+    await store.getState().setSearchQuery('luz')
+
+    await store.getState().setSearchQuery('   ')
+
+    expect(search).toHaveBeenCalledTimes(1)
+    expect(store.getState().search.results).toBeNull()
+  })
+
+  it('ignores a slow answer to an older query', async () => {
+    const resolvers: Record<string, (r: { results: never[]; warnings: never[] }) => void> = {}
+    const search = vi.fn(
+      (q: string) => new Promise<{ results: never[]; warnings: never[] }>((r) => (resolvers[q] = r))
+    )
+    const store = await openStore({ search: search as unknown as NotePlotApi['search'] })
+
+    const first = store.getState().setSearchQuery('l')
+    const second = store.getState().setSearchQuery('lu')
+    resolvers['lu']!({ results: [result('NEW')] as never[], warnings: [] })
+    await second
+    resolvers['l']!({ results: [result('OLD')] as never[], warnings: [] })
+    await first
+
+    expect(store.getState().search.results).toEqual([result('NEW')])
+  })
+
+  it('exposes parser warnings', async () => {
+    const store = await openStore({
+      search: async () => ({ results: [], warnings: ['Data inválida em data:x'] })
+    })
+
+    await store.getState().setSearchQuery('data:x')
+
+    expect(store.getState().search.warnings).toEqual(['Data inválida em data:x'])
+  })
+
+  it('re-runs the search when the board changes', async () => {
+    const search = vi.fn(async () => ({ results: [result('N1')], warnings: [] }))
+    const store = await openStore({ search })
+    await store.getState().setSearchQuery('luz')
+
+    emitBoardChanged({ notes: [note({ text: 'luz' })], blocks: [], links: [] })
+
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2))
+  })
+
+  it('clearSearch resets everything', async () => {
+    const store = await openStore({
+      search: async () => ({ results: [result('N1')], warnings: ['w'] })
+    })
+    await store.getState().setSearchQuery('luz')
+
+    store.getState().clearSearch()
+
+    expect(store.getState().search).toEqual({ query: '', results: null, warnings: [] })
+  })
+
+  it('focusNote issues a new request each time, even for the same note', async () => {
+    const store = await openStore({})
+
+    store.getState().focusNote('N1')
+    const first = store.getState().focus
+    store.getState().focusNote('N1')
+
+    expect(first?.noteId).toBe('N1')
+    expect(store.getState().focus?.seq).toBe(first!.seq + 1)
+  })
+
+  it('reports a search failure', async () => {
+    const store = await openStore({ search: vi.fn().mockRejectedValue(new Error('índice')) })
+
+    await store.getState().setSearchQuery('luz')
+
+    expect(store.getState().error).toMatch(/índice/)
   })
 })

@@ -47,6 +47,8 @@ button {
 }
 
 .folder-path {
+  flex-shrink: 1;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   overflow: hidden;
@@ -207,4 +209,122 @@ button {
 /* Movimentos decididos pelo app (atração, bloco arrastando notas, outra máquina) deslizam. */
 .react-flow__node.np-animate:not(.dragging) {
   transition: transform 350ms ease-out;
+}
+
+/* Busca */
+.search {
+  position: relative;
+  flex: 1;
+  max-width: 560px;
+}
+
+.search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  background: var(--bg);
+}
+
+.search-input:focus {
+  outline: 2px solid var(--accent);
+  background: #fff;
+}
+
+.search-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 6px 20px rgb(0 0 0 / 15%);
+}
+
+.search-count,
+.search-warning {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-warning {
+  color: var(--danger);
+}
+
+.search-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-result {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.search-result.active {
+  background: #eef3fd;
+}
+
+.search-result-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-result-title {
+  font-weight: 600;
+}
+
+.search-result-snippet {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #555;
+}
+
+.search-chip {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: #f6e7b8;
+}
+
+.search-chip.none {
+  background: #eee;
+  color: var(--muted);
+}
+
+mark {
+  background: #ffe27a;
+  color: inherit;
+  border-radius: 2px;
+}
+
+/* Realce no canvas: o que casa acende, o resto esmaece. */
+.react-flow__node.np-dim {
+  opacity: 0.25;
+}
+
+.react-flow__node.np-match .note-card {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 3px rgb(59 111 216 / 35%),
+    0 4px 12px rgb(0 0 0 / 12%);
+}
+
+.canvas.searching .react-flow__edge {
+  opacity: 0.25;
+}
+
+.react-flow__node {
+  transition: opacity 150ms;
 }

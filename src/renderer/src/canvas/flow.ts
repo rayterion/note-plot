@@ -17,16 +17,35 @@ export const HANDLES = {
 } as const
 
 const ANIMATE = 'np-animate'
+const MATCH = 'np-match'
+const DIM = 'np-dim'
 
-/** Preserva o que só o React Flow conhece (medidas, seleção, arrasto) e anima movimentos feitos pelo app. */
-export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode[] {
+/**
+ * Preserva o que só o React Flow conhece (medidas, seleção, arrasto), anima movimentos feitos
+ * pelo app e marca o resultado da busca (casa acende, o resto esmaece).
+ */
+export function toFlowNodes(
+  nodes: CanvasNode[],
+  previous: FlowNode[],
+  highlight: ReadonlySet<Id> | null = null
+): FlowNode[] {
   const prev = new Map(previous.map((n) => [n.id, n]))
+  const litBlocks = new Set<Id>()
+  if (highlight) {
+    for (const n of nodes) {
+      if (n.kind === 'note' && n.categoryId && highlight.has(n.id)) litBlocks.add(n.categoryId)
+    }
+  }
   return nodes.map((n): FlowNode => {
     const old = prev.get(n.id)
     const movedByApp =
       old !== undefined &&
       !old.dragging &&
       (old.position.x !== n.position.x || old.position.y !== n.position.y)
+    const animate = movedByApp || (old?.className?.includes(ANIMATE) ?? false)
+    const lit = n.kind === 'note' ? highlight?.has(n.id) : litBlocks.has(n.id)
+    const searchClass = highlight === null ? null : lit ? (n.kind === 'note' ? MATCH : null) : DIM
+    const className = [animate && ANIMATE, searchClass].filter(Boolean).join(' ') || undefined
     const common = {
       id: n.id,
       deletable: false,
@@ -34,7 +53,7 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
       selected: old?.selected,
       dragging: old?.dragging,
       position: old?.dragging ? old.position : n.position,
-      className: movedByApp ? ANIMATE : old?.className
+      className
     }
     return n.kind === 'note'
       ? { ...common, type: 'note', data: { title: n.title, text: n.text } }

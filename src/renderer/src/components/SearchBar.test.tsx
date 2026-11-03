@@ -1,0 +1,126 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SearchResult } from '../../../core/search'
+import { Highlighted, SearchBar } from './SearchBar'
+
+afterEach(cleanup)
+
+const result = (over: Partial<SearchResult>): SearchResult => ({
+  noteId: 'N1',
+  title: 'Trocar lâmpada',
+  titleHighlights: [[7, 14]],
+  snippet: 'da cozinha',
+  snippetHighlights: [[3, 10]],
+  categoryName: 'Casa',
+  score: 1,
+  ...over
+})
+
+function setup(props: Partial<Parameters<typeof SearchBar>[0]> = {}) {
+  const handlers = { onQueryChange: vi.fn(), onPick: vi.fn(), onClear: vi.fn() }
+  const utils = render(<SearchBar query="" results={null} warnings={[]} {...handlers} {...props} />)
+  return { ...handlers, ...utils, user: userEvent.setup() }
+}
+
+describe('Highlighted', () => {
+  it('wraps the ranges in <mark>', () => {
+    const { container } = render(<Highlighted text="Trocar lâmpada" ranges={[[7, 14]]} />)
+    expect(container.querySelector('mark')?.textContent).toBe('lâmpada')
+    expect(container.textContent).toBe('Trocar lâmpada')
+  })
+
+  it('renders plain text without ranges', () => {
+    const { container } = render(<Highlighted text="abc" ranges={[]} />)
+    expect(container.querySelector('mark')).toBeNull()
+  })
+})
+
+describe('SearchBar', () => {
+  it('reports every keystroke', async () => {
+    const { user, onQueryChange } = setup()
+
+    await user.type(screen.getByRole('searchbox'), 'luz')
+
+    expect(onQueryChange.mock.calls.map(([q]) => q)).toEqual(['l', 'u', 'z'])
+  })
+
+  it('lists results with title, highlighted snippet and category', () => {
+    setup({ query: 'coz', results: [result({})] })
+
+    const option = screen.getByRole('option')
+    expect(option.textContent).toContain('Trocar lâmpada')
+    expect(option.textContent).toContain('Casa')
+    expect([...option.querySelectorAll('mark')].map((m) => m.textContent)).toEqual([
+      'lâmpada',
+      'cozinha'
+    ])
+  })
+
+  it('labels notes without category', () => {
+    setup({ query: 'x', results: [result({ categoryName: null })] })
+    expect(screen.getByRole('option').textContent).toMatch(/sem categoria/i)
+  })
+
+  it('says when nothing was found', () => {
+    setup({ query: 'xyz', results: [] })
+    expect(screen.getByText(/nada encontrado/i)).toBeTruthy()
+  })
+
+  it('shows warnings', () => {
+    setup({ query: 'data:x', results: [], warnings: ['Data inválida em data:x'] })
+    expect(screen.getByText('Data inválida em data:x')).toBeTruthy()
+  })
+
+  it('clicking a result picks it', async () => {
+    const { user, onPick } = setup({ query: 'x', results: [result({ noteId: 'N7' })] })
+
+    await user.click(screen.getByRole('option'))
+
+    expect(onPick).toHaveBeenCalledWith('N7')
+  })
+
+  it('arrows move the selection and Enter picks it', async () => {
+    const { user, onPick } = setup({
+      query: 'x',
+      results: [result({ noteId: 'A' }), result({ noteId: 'B' }), result({ noteId: 'C' })]
+    })
+    await user.click(screen.getByRole('searchbox'))
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowUp}{Enter}')
+
+    expect(onPick).toHaveBeenCalledWith('B')
+  })
+
+  it('Enter picks the first result by default', async () => {
+    const { user, onPick } = setup({ query: 'x', results: [result({ noteId: 'A' })] })
+    await user.click(screen.getByRole('searchbox'))
+
+    await user.keyboard('{Enter}')
+
+    expect(onPick).toHaveBeenCalledWith('A')
+  })
+
+  it('Escape clears the search', async () => {
+    const { user, onClear } = setup({ query: 'x', results: [] })
+    await user.click(screen.getByRole('searchbox'))
+
+    await user.keyboard('{Escape}')
+
+    expect(onClear).toHaveBeenCalledOnce()
+  })
+
+  it('Ctrl+K focuses the search box from anywhere', async () => {
+    const { user } = setup()
+
+    await user.keyboard('{Control>}k{/Control}')
+
+    expect(document.activeElement).toBe(screen.getByRole('searchbox'))
+  })
+
+  it('shows the result count', () => {
+    setup({ query: 'x', results: [result({ noteId: 'A' }), result({ noteId: 'B' })] })
+    expect(screen.getByText(/2 notas/)).toBeTruthy()
+  })
+})
