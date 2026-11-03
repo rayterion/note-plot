@@ -45,6 +45,8 @@ export type TrashEntry =
 export interface TrashRepository {
   put(entry: TrashEntry, content?: string): Promise<void>
   get(id: Id): Promise<{ entry: TrashEntry; content: string | null } | null>
+  /** Tudo o que está na lixeira, do mais recente para o mais antigo. Ignora entradas quebradas. */
+  list(): Promise<TrashEntry[]>
   remove(id: Id): Promise<void>
 }
 

@@ -198,6 +198,8 @@ export function createSession(deps: SessionDeps): Session {
       return { trashId, notes: notes.map(summary) }
     }),
     restoreFromTrash: onBoard(async (b, trashId) => summarize(await b.restore(trashId))),
+    listTrash: () => exclusive(() => current().listTrash()),
+    emptyTrash: () => exclusive(async () => ({ removed: await current().emptyTrash() })),
     setNoteSpace: onBoard(async (b, id, space) => {
       const note = await b.setNoteSpace(id, space)
       await study?.sync([note])

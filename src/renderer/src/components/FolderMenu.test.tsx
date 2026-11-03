@@ -9,6 +9,7 @@ afterEach(cleanup)
 function setup() {
   const onOpen = vi.fn()
   const onChoose = vi.fn()
+  const onOpenTrash = vi.fn()
   render(
     <FolderMenu
       current="/notas"
@@ -19,9 +20,10 @@ function setup() {
       ]}
       onOpen={onOpen}
       onChoose={onChoose}
+      onOpenTrash={onOpenTrash}
     />
   )
-  return { onOpen, onChoose, user: userEvent.setup() }
+  return { onOpen, onChoose, onOpenTrash, user: userEvent.setup() }
 }
 
 describe('FolderMenu', () => {
@@ -39,7 +41,8 @@ describe('FolderMenu', () => {
     expect(items.map((i) => i.textContent)).toEqual([
       '/outra',
       'G:/sumiu(não encontrada)',
-      'Escolher outra pasta…Ctrl+O'
+      'Escolher outra pasta…Ctrl+O',
+      'Lixeira da pasta…'
     ])
     await user.click(items[0]!)
     expect(onOpen).toHaveBeenCalledWith('/outra')
@@ -67,6 +70,16 @@ describe('FolderMenu', () => {
     const { user } = setup()
     await user.click(screen.getByTestId('folder-path'))
     await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('opens the trash of the current folder and closes the menu', async () => {
+    const { user, onOpenTrash } = setup()
+    await user.click(screen.getByTestId('folder-path'))
+
+    await user.click(screen.getByRole('menuitem', { name: /lixeira/i }))
+
+    expect(onOpenTrash).toHaveBeenCalledOnce()
     expect(screen.queryByRole('menu')).toBeNull()
   })
 })

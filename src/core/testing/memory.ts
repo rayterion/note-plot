@@ -81,6 +81,11 @@ export class MemoryTrash implements TrashRepository {
     const item = this.items.get(id)
     return item ? structuredClone(item) : null
   }
+  async list(): Promise<TrashEntry[]> {
+    return [...this.items.values()]
+      .map((i) => structuredClone(i.entry))
+      .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id))
+  }
   async remove(id: Id): Promise<void> {
     this.items.delete(id)
   }

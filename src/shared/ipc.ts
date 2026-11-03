@@ -8,7 +8,8 @@ import type {
   CreateNoteInput,
   NoteStylePatch,
   NoteSummary,
-  NoteText
+  NoteText,
+  TrashItem
 } from '../core/board'
 import type { Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
 import type { QueueItem, StudyStats } from '../core/study'
@@ -77,6 +78,10 @@ export interface IpcHandlers {
   deleteBlock: (id: Id) => Promise<{ trashId: Id; notes: NoteSummary[] }>
   /** Desfaz uma exclusão; devolve o estado inteiro (notas, blocos e fios restaurados). */
   restoreFromTrash: (trashId: Id) => Promise<BoardSummary>
+  /** Lixeira da pasta aberta, do mais recente para o mais antigo. */
+  listTrash: () => Promise<TrashItem[]>
+  /** Apaga de vez o que está na lixeira (a janela pede confirmação antes). */
+  emptyTrash: () => Promise<{ removed: number }>
   /** Fila do momento; com blockId, só daquele bloco (baralho). */
   getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
   getStudyStats: () => Promise<StudyStats>
@@ -120,6 +125,8 @@ export const IPC_CHANNELS = [
   'deleteNote',
   'deleteBlock',
   'restoreFromTrash',
+  'listTrash',
+  'emptyTrash',
   'getStudyQueue',
   'getStudyStats',
   'getStudyCard',

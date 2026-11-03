@@ -10,6 +10,7 @@ import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
 import { TabBar } from './components/TabBar'
 import { Toast } from './components/Toast'
+import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
 import { ReviewSession } from './study/ReviewSession'
 import { StudyDashboard } from './study/StudyDashboard'
@@ -47,7 +48,13 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           e.preventDefault()
           void store.getState().copyNote(target)
         }
-      } else if (action === 'closePanel' && !helpOpen && !menu && !store.getState().review) {
+      } else if (
+        action === 'closePanel' &&
+        !helpOpen &&
+        !menu &&
+        !store.getState().review &&
+        !store.getState().trash
+      ) {
         if (store.getState().panel) {
           e.preventDefault()
           setMaximized(false)
@@ -122,6 +129,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               recent={state.recentFolders}
               onOpen={state.openFolder}
               onChoose={state.chooseFolder}
+              onOpenTrash={() => void state.openTrash()}
             />
           </>
         )}
@@ -254,6 +262,14 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       )}
       <Toast toast={state.toast} onUndo={(trashId) => void state.undoDelete(trashId)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
+      {state.trash && (
+        <TrashDialog
+          items={state.trash}
+          onRestore={(trashId) => void state.restoreTrashItem(trashId)}
+          onEmpty={() => void state.emptyTrash()}
+          onClose={state.closeTrash}
+        />
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { TrashEntry } from '../../core/ports'
@@ -78,5 +78,45 @@ describe('FsTrash', () => {
   it('refuses unsafe ids', async () => {
     const dir = await tempDir()
     await expect(new FsTrash(dir).put({ ...noteEntry, id: '../x' }, 'x')).rejects.toThrow()
+  })
+
+  it('lists every entry, newest first', async () => {
+    const dir = await tempDir()
+    const trash = new FsTrash(dir)
+    await trash.put({ ...noteEntry, id: 'T1', deletedAt: '2026-11-01T10:00:00.000Z' }, 'a')
+    await trash.put({ ...noteEntry, id: 'T3', deletedAt: '2026-11-03T10:00:00.000Z' }, 'c')
+    await trash.put({ ...noteEntry, id: 'T2', deletedAt: '2026-11-02T10:00:00.000Z' }, 'b')
+
+    expect((await trash.list()).map((e) => e.id)).toEqual(['T3', 'T2', 'T1'])
+  })
+
+  it('an empty or missing trash lists nothing', async () => {
+    const dir = await tempDir()
+    expect(await new FsTrash(dir).list()).toEqual([])
+  })
+
+  it('listing skips broken entries and stray files instead of failing', async () => {
+    const dir = await tempDir()
+    const trash = new FsTrash(dir)
+    await trash.put(noteEntry, 'x')
+    const root = join(dir, '.noteplot', 'trash')
+    await mkdir(join(root, 'QUEBRADO'), { recursive: true })
+    await writeFile(join(root, 'QUEBRADO', 'entry.json'), '{ isto não é json')
+    await mkdir(join(root, 'VAZIO'), { recursive: true })
+    await writeFile(join(root, 'solto.txt'), 'arquivo solto')
+
+    expect((await trash.list()).map((e) => e.id)).toEqual(['T1'])
+  })
+
+  it('an entry whose folder name differs from its id is listed by the folder name', async () => {
+    // A pasta é a chave de restaurar/remover; um entry.json copiado à mão não pode apontar para outra.
+    const dir = await tempDir()
+    const trash = new FsTrash(dir)
+    await trash.put(noteEntry, 'x')
+    const root = join(dir, '.noteplot', 'trash')
+    await mkdir(join(root, 'COPIA'), { recursive: true })
+    await writeFile(join(root, 'COPIA', 'entry.json'), JSON.stringify(noteEntry))
+
+    expect((await trash.list()).map((e) => e.id).sort()).toEqual(['COPIA', 'T1'])
   })
 })

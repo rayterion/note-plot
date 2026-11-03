@@ -745,6 +745,31 @@ describe('createSession (real folder)', () => {
       notesDir
     )
   })
+  it('trash screen on disk: lists, restores days later and empties the trash folder', async () => {
+    const { notesDir, deps } = await realSession()
+    const session = createSession(deps)
+    await session.openFolder(notesDir)
+    const a = await session.createNote({ position: { x: 0, y: 0 }, title: 'Volta', text: 'a' })
+    const b = await session.createNote({ position: { x: 900, y: 0 }, title: 'Vai', text: 'b' })
+    await session.deleteNote(a.id)
+    await session.deleteNote(b.id)
+
+    // Outra sessão (o app reaberto) ainda vê os dois itens.
+    const reopened = createSession(deps)
+    await reopened.openFolder(notesDir)
+    const items = await reopened.listTrash()
+    expect(items.map((i) => i.title).sort()).toEqual(['Vai', 'Volta'])
+
+    const volta = items.find((i) => i.title === 'Volta')!
+    const snapshot = await reopened.restoreFromTrash(volta.id)
+    expect(snapshot.notes.map((n) => n.title)).toEqual(['Volta'])
+    expect((await reopened.search('volta')).total).toBe(1)
+
+    expect(await reopened.emptyTrash()).toEqual({ removed: 1 })
+    expect(await reopened.listTrash()).toEqual([])
+    expect(await readdir(join(notesDir, '.noteplot', 'trash'))).toEqual([])
+    expect(await readdir(notesDir)).toContain(`${a.id}-volta.txt`)
+  })
 })
 
 describe('createSession (study, Fase 7)', () => {

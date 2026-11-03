@@ -9,6 +9,7 @@ import type { UpdateStatus } from '../../../core/update'
 import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
 import { createPanelSlice, type PanelSlice } from './panel'
 import { createStudySlice, type StudySlice } from './study'
+import { createTrashSlice, type TrashSlice } from './trash'
 
 export { AUTOSAVE_MS } from './panel'
 
@@ -28,7 +29,7 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState extends PanelSlice, StudySlice {
+export interface BoardState extends PanelSlice, StudySlice, TrashSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -107,7 +108,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       const result = await api.openFolder(folder)
       applyOpen(result)
       if (result.ok) {
-        set({ tab: 'notes', review: null, awayBanner: null })
+        set({ tab: 'notes', review: null, awayBanner: null, trash: null })
         await get().afterFolderOpened()
       }
     }
@@ -137,10 +138,12 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     })
 
     const study = createStudySlice({ api, set, get, putNote, attempt })
+    const trash = createTrashSlice({ api, set, get, setSnapshot, attempt })
 
     return {
       ...panel,
       ...study,
+      ...trash,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -248,6 +251,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         setSnapshot(snapshot)
         get().syncPanelWithBoard()
         void get().refreshStudy()
+        void get().refreshTrash()
       },
 
       selectNote: (noteId) => set({ selectedNoteId: noteId }),

@@ -151,6 +151,36 @@ export interface NoteBoard {
   deleteBlock(id: Id): Promise<{ trashId: Id; notes: NoteView[] }>
   /** Desfaz uma exclusão. */
   restore(trashId: Id): Promise<BoardSnapshot>
+  /** O que está na lixeira da pasta, do mais recente para o mais antigo. */
+  listTrash(): Promise<TrashItem[]>
+  /** Apaga de vez tudo o que está na lixeira; devolve quantos itens saíram. */
+  emptyTrash(): Promise<number>
+}
+
+/** Item da lixeira como a janela mostra (sem o conteúdo). */
+export interface TrashItem {
+  id: Id
+  kind: 'note' | 'block'
+  title: string
+  space: Space
+  deletedAt: string
+  /** Bloco: quantas notas estavam nele. Nota: 0. */
+  noteCount: number
+}
+
+export function trashItemOf(entry: TrashEntry): TrashItem {
+  const base = { id: entry.id, deletedAt: entry.deletedAt }
+  if (entry.kind === 'note') {
+    const title = entry.note.title?.trim() || entry.note.fileName.replace(/\.txt$/i, '')
+    return { ...base, kind: 'note', title, space: entry.note.space ?? 'notes', noteCount: 0 }
+  }
+  return {
+    ...base,
+    kind: 'block',
+    title: entry.block.name,
+    space: entry.block.space ?? 'notes',
+    noteCount: entry.noteIds.length
+  }
 }
 
 export interface BoardDeps {
@@ -612,6 +642,16 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       }
       await meta.trash.remove(trashId)
       return snapshotOf(s)
+    },
+
+    async listTrash() {
+      return (await meta.trash.list()).map(trashItemOf)
+    },
+
+    async emptyTrash() {
+      const entries = await meta.trash.list()
+      for (const e of entries) await meta.trash.remove(e.id)
+      return entries.length
     }
   }
 }

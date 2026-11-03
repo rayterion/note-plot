@@ -99,3 +99,71 @@ test('excluir uma categoria mantém as notas, sem categoria; "Desfazer" refaz o 
   await expect(win.locator('.block-card')).toHaveCount(1)
   await expect(win.locator('.react-flow__edge.edge-note-block')).toHaveCount(1)
 })
+
+const deleteFromMenu = async (id: string) => {
+  await card(id).click({ button: 'right' })
+  await win.getByRole('menuitem', { name: 'Excluir nota' }).click()
+  await expect(card(id)).toHaveCount(0)
+}
+
+const openTrash = async () => {
+  await win.getByTestId('folder-path').click()
+  await win.getByRole('menuitem', { name: /lixeira/i }).click()
+  return win.getByRole('dialog', { name: 'Lixeira' })
+}
+
+test('lixeira da pasta: restaurar depois que o aviso sumiu, mesmo após reabrir o app', async () => {
+  await deleteFromMenu('NPROMPT')
+  await win.locator('.block-card').hover()
+  await win.getByRole('button', { name: 'Excluir categoria' }).click()
+  await expect(win.locator('.block-card')).toHaveCount(0)
+
+  // Reabre o app: o "Desfazer" do aviso já não existe, mas a lixeira sim.
+  await launched.app.close()
+  launched = await launch(await tempDir('cfg2'))
+  await pickFolder(launched, folder)
+  win = launched.win
+
+  const dialog = await openTrash()
+  const rows = dialog.getByRole('listitem')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.nth(0)).toContainText('Casa')
+  await expect(rows.nth(0)).toContainText('Categoria · 1 nota')
+  await expect(rows.nth(1)).toContainText('Nota · Notas')
+
+  await rows.nth(1).getByRole('button', { name: 'Restaurar' }).click()
+
+  await expect(card('NPROMPT')).toHaveCount(1)
+  await expect(rows).toHaveCount(1)
+  expect(await readFile(join(folder, 'NPROMPT-seed.txt'), 'utf8')).toBe('corpo do prompt')
+
+  await rows.nth(0).getByRole('button', { name: 'Restaurar' }).click()
+  await expect(win.locator('.block-card')).toHaveCount(1)
+  await expect(win.locator('.react-flow__edge.edge-note-block')).toHaveCount(1)
+  await expect(dialog.getByText('A lixeira está vazia.')).toBeVisible()
+  expect(await trashDirs()).toEqual([])
+})
+
+test('esvaziar a lixeira pede confirmação e só então apaga de vez', async () => {
+  await deleteFromMenu('NPROMPT')
+  await deleteFromMenu('NLAMP')
+  expect(await trashDirs()).toHaveLength(2)
+
+  const dialog = await openTrash()
+  await dialog.getByRole('button', { name: 'Esvaziar lixeira' }).click()
+  await expect(dialog.getByRole('alert')).toContainText('2 itens')
+  await dialog.getByRole('button', { name: 'Cancelar' }).click()
+  expect(await trashDirs()).toHaveLength(2)
+
+  await dialog.getByRole('button', { name: 'Esvaziar lixeira' }).click()
+  await dialog.getByRole('button', { name: 'Apagar de vez' }).click()
+
+  await expect(dialog.getByText('A lixeira está vazia.')).toBeVisible()
+  await expect(win.locator('.toast')).toContainText('Lixeira esvaziada · 2 itens')
+  expect(await trashDirs()).toEqual([])
+  // A categoria e o que não foi excluído continuam.
+  await expect(win.locator('.block-card')).toHaveCount(1)
+
+  await win.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+})

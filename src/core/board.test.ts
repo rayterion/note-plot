@@ -1101,3 +1101,95 @@ describe('deleting (to the trash, with undo)', () => {
     await expect(board.restore('nope')).rejects.toThrow(/lixeira/i)
   })
 })
+
+describe('trash screen (list, restore later, empty)', () => {
+  it('lists deleted notes and categories, newest first, with what the window shows', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const inBlock = await board.createNote({ categoryId: block.id, title: 'Lâmpada' })
+    const study = await board.createNote({ position: { x: 900, y: 0 }, title: 'Verbos' })
+    await board.setNoteSpace(study.id, 'study')
+    await board.deleteNote(study.id)
+    clock += 60_000
+    await board.deleteBlock(block.id)
+
+    const items = await board.listTrash()
+
+    expect(items).toEqual([
+      {
+        id: expect.any(String),
+        kind: 'block',
+        title: 'Casa',
+        space: 'notes',
+        deletedAt: '2026-11-03T10:01:00.000Z',
+        noteCount: 1
+      },
+      {
+        id: expect.any(String),
+        kind: 'note',
+        title: 'Verbos',
+        space: 'study',
+        deletedAt: '2026-11-03T10:00:00.000Z',
+        noteCount: 0
+      }
+    ])
+    expect(inBlock.categoryId).toBe(block.id)
+  })
+
+  it('an old entry without a title is listed by its file name, without .txt', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await meta.trash.put(
+      {
+        id: 'T1',
+        deletedAt: '2026-11-01T00:00:00.000Z',
+        kind: 'note',
+        note: existingMeta({ fileName: 'lista de compras.txt' }),
+        links: []
+      },
+      'leite'
+    )
+
+    expect((await board.listTrash())[0]).toMatchObject({ title: 'lista de compras', space: 'notes' })
+  })
+
+  it('restoring from the list days later works like undo', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 }, title: 'Antiga', text: 'texto' })
+    await board.deleteNote(a.id)
+    clock += 10 * 86_400_000
+    await board.createNote({ position: { x: 900, y: 0 }, title: 'Nova' })
+
+    const [item] = await board.listTrash()
+    const snapshot = await board.restore(item!.id)
+
+    expect(snapshot.notes.map((n) => n.title).sort()).toEqual(['Antiga', 'Nova'])
+    expect(await board.listTrash()).toEqual([])
+  })
+
+  it('emptying removes everything in the trash for good and says how many', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+    const b = await board.createNote({ position: { x: 900, y: 0 }, title: 'B' })
+    const keep = await board.createNote({ position: { x: 1800, y: 0 }, title: 'Fica' })
+    await board.deleteNote(a.id)
+    await board.deleteNote(b.id)
+
+    expect(await board.emptyTrash()).toBe(2)
+
+    expect(await board.listTrash()).toEqual([])
+    expect(meta.trash.items.size).toBe(0)
+    // As notas fora da lixeira não são tocadas.
+    expect(board.snapshot().notes.map((n) => n.id)).toEqual([keep.id])
+    expect(files.files.has(keep.fileName)).toBe(true)
+  })
+
+  it('emptying an empty trash does nothing', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    expect(await board.emptyTrash()).toBe(0)
+  })
+})

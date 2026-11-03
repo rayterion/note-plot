@@ -6,13 +6,15 @@ interface FolderMenuProps {
   recent: RecentFolder[]
   onOpen: (folder: string) => void
   onChoose: () => void
+  onOpenTrash: () => void
 }
 
 export function FolderMenu({
   current,
   recent,
   onOpen,
-  onChoose
+  onChoose,
+  onOpenTrash
 }: FolderMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -74,6 +76,14 @@ export function FolderMenu({
             onClick={choose(onChoose)}
           >
             Escolher outra pasta…<kbd>Ctrl+O</kbd>
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            className="folder-trash"
+            onClick={choose(onOpenTrash)}
+          >
+            Lixeira da pasta…
           </button>
         </div>
       )}

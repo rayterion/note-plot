@@ -35,6 +35,8 @@ const handlers: IpcHandlers = {
   deleteNote: unused,
   deleteBlock: unused,
   restoreFromTrash: unused,
+  listTrash: unused,
+  emptyTrash: unused,
   getStudyQueue: unused,
   getStudyStats: unused,
   getStudyCard: unused,
