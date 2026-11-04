@@ -67,6 +67,8 @@ interface SeedNote {
   text: string
   position: { x: number; y: number }
   categoryId: string | null
+  /** Formato novo (nota em vários blocos); categoryId deve ser o primeiro. */
+  categoryIds?: string[]
 }
 
 interface SeedBlock {
@@ -98,6 +100,7 @@ export async function seedFolder(
         title,
         position: n.position,
         categoryId: n.categoryId,
+        ...(n.categoryIds ? { categoryIds: n.categoryIds } : {}),
         tags: [],
         createdAt: stamp,
         updatedAt: stamp
@@ -114,6 +117,23 @@ export async function seedFolder(
 
 export async function readNoteMeta(folder: string, id: string): Promise<Record<string, unknown>> {
   return JSON.parse(await readFile(join(folder, '.noteplot', 'notes', `${id}.json`), 'utf8'))
+}
+
+/** O pouco do SVGPathElement que os testes usam (o tsconfig dos testes não tem a lib DOM). */
+export interface SvgPath {
+  getTotalLength(): number
+  getPointAtLength(length: number): { x: number; y: number }
+  getScreenCTM(): { a: number; b: number; c: number; d: number; e: number; f: number } | null
+}
+
+/** Ponto do meio de um fio, em coordenadas da janela (onde clicar para selecioná-lo). */
+export async function edgeMidpoint(edge: Locator): Promise<{ x: number; y: number }> {
+  return edge.locator('path.react-flow__edge-path').evaluate((path) => {
+    const p = path as unknown as SvgPath
+    const pt = p.getPointAtLength(p.getTotalLength() / 2)
+    const m = p.getScreenCTM()!
+    return { x: pt.x * m.a + pt.y * m.c + m.e, y: pt.x * m.b + pt.y * m.d + m.f }
+  })
 }
 
 export async function linkFiles(folder: string): Promise<string[]> {

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
+  edgeMidpoint,
   launch,
   linkFiles,
   pickFolder,
@@ -131,11 +132,7 @@ test('ligar duas notas pelo ponto lateral e remover o fio com Delete', async () 
   await expect(win.locator('.react-flow__edge.edge-note-note')).toHaveCount(1)
   await expect.poll(() => linkFiles(folder)).toHaveLength(1)
 
-  // Fio sai pela direita de uma nota e entra pela esquerda da outra: a curva é simétrica,
-  // então o meio dela é o ponto médio entre as duas pontas.
-  const a = await center(note(win, 'NLAMP').locator('.link-handle'))
-  const b = await center(note(win, 'NSOLTA').locator('[data-handleid="link-in"]'))
-  const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+  const mid = await edgeMidpoint(win.locator('.react-flow__edge.edge-note-note'))
   await win.mouse.click(mid.x, mid.y)
   await expect(win.locator('.react-flow__edge.edge-note-note.selected')).toHaveCount(1)
   await win.keyboard.press('Delete')

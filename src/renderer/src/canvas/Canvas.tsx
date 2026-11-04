@@ -384,6 +384,9 @@ function CanvasInner({
               // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
               onConnectEnd={(event, state) => {
                 const from = state.fromNode
+                // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
+                const handle = state.fromHandle?.id
+                if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
                 const target = targetUnderPointer(event)
                 if (!from || !target || target.id === from.id) return
                 if (from.type === 'note' && target.kind === 'note') {
