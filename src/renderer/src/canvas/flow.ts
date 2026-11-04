@@ -24,6 +24,27 @@ export const SIDES: readonly Side[] = ['top', 'right', 'bottom', 'left']
 export const sideHandle = (role: 'source' | 'target', side: Side): string =>
   `${role === 'source' ? 's' : 't'}-${side}`
 
+/** Tipo de fio com o botão × no meio (aparece ao passar o mouse ou selecionar). */
+export const REMOVABLE_EDGE = 'removable'
+
+export type Removal =
+  | { kind: 'category'; noteId: Id; blockId: Id; label: string }
+  | { kind: 'link'; linkId: Id; label: string }
+
+/** O que o × de um fio desfaz: tirar a nota do bloco ou remover a ligação entre notas. */
+export function removalOf(edge: Pick<FlowEdge, 'source' | 'target' | 'data'>): Removal | null {
+  if (edge.data?.kind === 'note-block') {
+    return {
+      kind: 'category',
+      noteId: edge.target,
+      blockId: edge.source,
+      label: 'Tirar a nota deste bloco'
+    }
+  }
+  if (edge.data?.linkId) return { kind: 'link', linkId: edge.data.linkId, label: 'Remover ligação' }
+  return null
+}
+
 /** Blocos ficam sob as notas; os fios, sob os dois: nunca cobrem um cartão. */
 export const BLOCK_Z = -1
 export const EDGE_Z = -2
@@ -135,6 +156,7 @@ export function toFlowEdges(
     }
     const common = {
       id: e.id,
+      type: REMOVABLE_EDGE,
       source: e.source,
       target: e.target,
       sourceHandle,
@@ -203,18 +225,25 @@ export function matchStates(
   return states
 }
 
-export interface MatchStore {
-  get(id: Id): MatchState | undefined
+export interface KeyedStore<T> {
+  get(id: Id): T | undefined
   subscribe(id: Id, listener: () => void): () => void
-  set(states: ReadonlyMap<Id, MatchState>): void
+  set(states: ReadonlyMap<Id, T>): void
 }
+
+export type MatchStore = KeyedStore<MatchState>
 
 /**
  * Guarda o realce fora dos nós do React Flow. Cada nó assina só o próprio estado, então a cada
  * tecla re-renderizam apenas as notas que entraram ou saíram do resultado — e não milhares.
  */
 export function createMatchStore(): MatchStore {
-  let current: ReadonlyMap<Id, MatchState> = new Map()
+  return createKeyedStore<MatchState>()
+}
+
+/** Estado por id; cada assinante só é avisado quando o estado do seu id muda. */
+export function createKeyedStore<T>(): KeyedStore<T> {
+  let current: ReadonlyMap<Id, T> = new Map()
   const listeners = new Map<Id, Set<() => void>>()
   return {
     get: (id) => current.get(id),

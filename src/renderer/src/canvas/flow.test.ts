@@ -5,6 +5,8 @@ import {
   findDropTarget,
   matchStates,
   BLOCK_Z,
+  REMOVABLE_EDGE,
+  removalOf,
   toFlowEdges,
   toFlowNodes,
   type EdgeOptions,
@@ -116,6 +118,10 @@ describe('toFlowEdges', () => {
       className: 'edge-note-block',
       data: { kind: 'note-block' }
     })
+  })
+
+  it('every wire is drawn with the edge that has a remove (×) button', () => {
+    for (const edge of flowEdges([cat, link])) expect(edge.type).toBe(REMOVABLE_EDGE)
   })
 
   it('note-to-note wires can be selected and deleted, with their own style', () => {
@@ -380,5 +386,26 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
     const next = toFlowNodes(edited, prev)
     expect(next[0]!.data).toMatchObject({ title: 'A2', preview: 'A2' })
     expect(next[1]).toBe(prev[1])
+  })
+})
+
+describe('removalOf', () => {
+  it('a category wire takes the note out of the block', () => {
+    expect(removalOf({ source: 'B1', target: 'N1', data: { kind: 'note-block' } })).toEqual({
+      kind: 'category',
+      noteId: 'N1',
+      blockId: 'B1',
+      label: 'Tirar a nota deste bloco'
+    })
+  })
+
+  it('a note-to-note wire removes the link', () => {
+    expect(
+      removalOf({ source: 'N1', target: 'N2', data: { kind: 'note-note', linkId: 'L1' } })
+    ).toEqual({ kind: 'link', linkId: 'L1', label: 'Remover ligação' })
+  })
+
+  it('a wire without data cannot be removed', () => {
+    expect(removalOf({ source: 'N1', target: 'N2' })).toBeNull()
   })
 })

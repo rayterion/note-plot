@@ -4,6 +4,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import {
   edgeMidpoint,
   launch,
+  linkFiles,
   pickFolder,
   readNoteMeta,
   seedFolder,
@@ -135,6 +136,107 @@ test.describe('pôr e tirar notas de categorias', () => {
     await expect(win.getByTestId('note-card')).toHaveCount(2)
     await expect(win.getByTestId('block-card')).toHaveCount(2)
   })
+})
+
+test.describe('botão × no fio', () => {
+  test.beforeEach(async () => {
+    folder = await tempDir('notes')
+    await seedFolder(folder, {
+      blocks: [CASA, TRABALHO],
+      notes: [
+        {
+          id: 'NLAMP',
+          text: 'Trocar lâmpada',
+          position: { x: 0, y: 260 },
+          categoryId: CASA.id,
+          categoryIds: [CASA.id, TRABALHO.id]
+        }
+      ]
+    })
+    launched = await launch(await tempDir('cfg'))
+    await pickFolder(launched, folder)
+  })
+
+  const removeButton = (win: Page) => win.getByRole('button', { name: 'Tirar a nota deste bloco' })
+
+  test('passar o mouse no fio mostra o ×; clicar tira a nota só daquele bloco', async () => {
+    const win = launched.win
+    await expect(removeButton(win)).toHaveCount(0)
+    const mid = await edgeMidpoint(edge(win, `cat-NLAMP-${CASA.id}`))
+
+    await win.mouse.move(mid.x, mid.y)
+    await expect(removeButton(win)).toHaveCount(1)
+    await removeButton(win).click()
+
+    await expect.poll(() => categoriesOf('NLAMP')).toEqual([TRABALHO.id])
+    await expect(edge(win, `cat-NLAMP-${CASA.id}`)).toHaveCount(0)
+    await expect(edge(win, `cat-NLAMP-${TRABALHO.id}`)).toHaveCount(1)
+    // A nota fica.
+    await expect(note(win, 'NLAMP')).toHaveCount(1)
+  })
+
+  test('o × some quando o mouse sai do fio', async () => {
+    const win = launched.win
+    const mid = await edgeMidpoint(edge(win, `cat-NLAMP-${CASA.id}`))
+    await win.mouse.move(mid.x, mid.y)
+    await expect(removeButton(win)).toHaveCount(1)
+
+    await win.mouse.move(mid.x + 400, mid.y + 300)
+
+    await expect(removeButton(win)).toHaveCount(0)
+    expect(await categoriesOf('NLAMP')).toEqual([CASA.id, TRABALHO.id])
+  })
+
+  test('clicar no meio do fio só seleciona; não acerta o ×', async () => {
+    const win = launched.win
+    const wire = edge(win, `cat-NLAMP-${CASA.id}`)
+    const mid = await edgeMidpoint(wire)
+
+    await win.mouse.move(mid.x, mid.y)
+    await expect(removeButton(win)).toHaveCount(1)
+    await win.mouse.click(mid.x, mid.y)
+
+    await expect(wire).toHaveClass(/selected/)
+    await win.waitForTimeout(300)
+    expect(await categoriesOf('NLAMP')).toEqual([CASA.id, TRABALHO.id])
+  })
+
+  test('com o fio selecionado (clique), o × continua lá mesmo sem o mouse em cima', async () => {
+    const win = launched.win
+    const wire = edge(win, `cat-NLAMP-${TRABALHO.id}`)
+    const mid = await edgeMidpoint(wire)
+
+    await win.mouse.click(mid.x, mid.y)
+    await expect(wire).toHaveClass(/selected/)
+    await win.mouse.move(mid.x + 400, mid.y + 300)
+    await win.waitForTimeout(500)
+    await removeButton(win).click()
+
+    await expect.poll(() => categoriesOf('NLAMP')).toEqual([CASA.id])
+  })
+})
+
+test('o × também remove a ligação entre duas notas', async () => {
+  folder = await tempDir('notes')
+  await seedFolder(folder, {
+    notes: [
+      { id: 'N1', text: 'Um', position: { x: 0, y: 0 }, categoryId: null },
+      { id: 'N2', text: 'Dois', position: { x: 600, y: 0 }, categoryId: null }
+    ]
+  })
+  launched = await launch(await tempDir('cfg'))
+  await pickFolder(launched, folder)
+  const win = launched.win
+  await note(win, 'N1').hover()
+  await drag(win, await center(note(win, 'N1').locator('.link-handle')), note(win, 'N2'))
+  await expect.poll(() => linkFiles(folder)).toHaveLength(1)
+
+  const mid = await edgeMidpoint(win.locator('.react-flow__edge.edge-note-note'))
+  await win.mouse.move(mid.x, mid.y)
+  await win.getByRole('button', { name: 'Remover ligação' }).click()
+
+  await expect.poll(() => linkFiles(folder)).toHaveLength(0)
+  await expect(win.getByTestId('note-card')).toHaveCount(2)
 })
 
 test.describe('traçado dos fios', () => {
