@@ -43,7 +43,10 @@ describe('deleting a note', () => {
     expect(deleteNote).toHaveBeenCalledWith('N1')
     expect(store.getState().notes.N1).toBeUndefined()
     expect(store.getState().links).toEqual([])
-    expect(store.getState().toast).toMatchObject({ message: 'Nota excluída', undoTrashId: 'T1' })
+    expect(store.getState().toast).toMatchObject({
+      message: 'Nota excluída',
+      undo: { kind: 'trash', trashId: 'T1' }
+    })
   })
 
   it('an open note is saved and its panel closed before deleting', async () => {
@@ -124,7 +127,7 @@ describe('deleting a category', () => {
     expect(store.getState().notes.N1?.categoryIds).toEqual([])
     expect(store.getState().toast).toMatchObject({
       message: 'Categoria excluída (as notas ficaram, sem categoria)',
-      undoTrashId: 'T2'
+      undo: { kind: 'trash', trashId: 'T2' }
     })
   })
 })

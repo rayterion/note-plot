@@ -176,6 +176,7 @@ const BlockNodeView = memo(function BlockNodeView({
         onAddNote={() => actions.onAddNoteToBlock(id)}
         onReview={data.reviewable ? () => actions.onBlockReview(id) : undefined}
         onDelete={() => actions.onBlockDelete(id)}
+        onArrange={() => actions.onBlockArrange(id)}
       />
       <SideHandles />
       <Handle
@@ -235,6 +236,8 @@ function CanvasInner({
       onNoteSelect: (...a) => actionsRef.current.onNoteSelect(...a),
       onBlockReview: (...a) => actionsRef.current.onBlockReview(...a),
       onBlockDelete: (...a) => actionsRef.current.onBlockDelete(...a),
+      onBlockArrange: (...a) => actionsRef.current.onBlockArrange(...a),
+      onArrangeAll: (...a) => actionsRef.current.onArrangeAll(...a),
       onBlockRename: (...a) => actionsRef.current.onBlockRename(...a),
       onCreateNote: (...a) => actionsRef.current.onCreateNote(...a),
       onCreateBlock: (...a) => actionsRef.current.onCreateBlock(...a),
@@ -424,6 +427,13 @@ function CanvasInner({
                 </button>
                 <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
                   Novo bloco
+                </button>
+                <button
+                  type="button"
+                  title="Cada nota em grade embaixo do seu bloco; as sem categoria, à esquerda"
+                  onClick={actions.onArrangeAll}
+                >
+                  Organizar tudo
                 </button>
               </Panel>
             </ReactFlow>

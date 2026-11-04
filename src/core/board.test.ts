@@ -7,17 +7,12 @@ import {
   type BoardDeps
 } from './board'
 import { contentHash } from './hash'
-import {
-  ATTRACTION_RADIUS,
-  BLOCK_FOOTPRINT,
-  NOTE_FOOTPRINT,
-  distance,
-  inboxAnchor,
-  overlaps,
-  rectAt
-} from './layout'
+import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT, distance, inboxAnchor, overlaps, rectAt } from './layout'
 import type { NoteMeta } from './model'
 import { MemoryNoteRepository, memoryMetadata } from './testing/memory'
+
+/** "Perto do bloco" nos testes: dentro desta distância. */
+const NEAR = 800
 
 let files: MemoryNoteRepository
 let meta: ReturnType<typeof memoryMetadata>
@@ -378,15 +373,209 @@ describe('moveNote rules', () => {
     expect(moved.position).toEqual({ x: 400, y: 300 })
   })
 
-  it('a note dropped too far from its block is pulled back to it', async () => {
+  it('a note of a category stays where it is dropped, however far from its block', async () => {
     const board = createBoard(deps)
     await board.load()
     const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
     const note = await board.createNote({ categoryIds: [block.id] })
 
-    const moved = await board.moveNote(note.id, { x: 5000, y: 5000 })
+    for (const spot of [
+      { x: 5000, y: 5000 },
+      { x: -3000, y: -200 },
+      { x: 10, y: -4000 },
+      { x: -2500, y: 2500 }
+    ]) {
+      const moved = await board.moveNote(note.id, spot)
+      expect(moved.position).toEqual(spot)
+      expect(meta.notes.items.get(note.id)?.position).toEqual(spot)
+    }
+  })
+})
 
-    expect(distance(moved.position, block.position)).toBeLessThan(ATTRACTION_RADIUS)
+describe('arrangeBlock', () => {
+  it('lines the notes of the block up in a grid right below it', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const a = await board.createNote({ categoryIds: [casa.id], title: 'A' })
+    const b = await board.createNote({ categoryIds: [casa.id], title: 'B' })
+    await board.moveNote(a.id, { x: 3000, y: -2000 })
+    await board.moveNote(b.id, { x: -1500, y: 4000 })
+
+    const { notes } = await board.arrangeBlock(casa.id)
+
+    const top = BLOCK_FOOTPRINT.h
+    expect(notes.map((n) => n.position).sort((p, q) => p.x - q.x)).toEqual([
+      { x: 0, y: top },
+      { x: NOTE_FOOTPRINT.w, y: top }
+    ])
+    for (const n of notes) expect(meta.notes.items.get(n.id)?.position).toEqual(n.position)
+  })
+
+  it('keeps the reading order the notes had (top to bottom, left to right)', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const ids: string[] = []
+    for (const spot of [
+      { x: 900, y: 2000 },
+      { x: 100, y: 500 },
+      { x: 600, y: 500 }
+    ]) {
+      const n = await board.createNote({ categoryIds: [casa.id] })
+      await board.moveNote(n.id, spot)
+      ids.push(n.id)
+    }
+
+    const { notes } = await board.arrangeBlock(casa.id)
+
+    const byX = [...notes].sort((p, q) => p.position.x - q.position.x).map((n) => n.id)
+    expect(byX).toEqual([ids[1], ids[2], ids[0]])
+  })
+
+  it('leaves other notes alone and does not cover them', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const loose = await board.createNote({ position: { x: 0, y: BLOCK_FOOTPRINT.h } })
+    const member = await board.createNote({ categoryIds: [casa.id] })
+    await board.moveNote(member.id, { x: 2000, y: 2000 })
+
+    const { notes } = await board.arrangeBlock(casa.id)
+
+    expect(notes.map((n) => n.id)).toEqual([member.id])
+    expect(board.snapshot().notes.find((n) => n.id === loose.id)?.position).toEqual(loose.position)
+    expect(
+      overlaps(rectAt(loose.position, NOTE_FOOTPRINT), rectAt(notes[0]!.position, NOTE_FOOTPRINT))
+    ).toBe(false)
+  })
+
+  it('returns where the notes were, to undo', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const note = await board.createNote({ categoryIds: [casa.id] })
+    await board.moveNote(note.id, { x: 2000, y: 2000 })
+
+    const { previous } = await board.arrangeBlock(casa.id)
+
+    expect(previous).toEqual([{ id: note.id, position: { x: 2000, y: 2000 } }])
+  })
+
+  it('rejects an unknown block', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await expect(board.arrangeBlock('nope')).rejects.toThrow(/bloco/i)
+  })
+})
+
+describe('arrangeAll', () => {
+  it('puts every note under its block, and loose notes in a grid left of all blocks', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const trabalho = await board.createBlock({ name: 'Trabalho', position: { x: 1200, y: 0 } })
+    const c = await board.createNote({ categoryIds: [casa.id] })
+    const t = await board.createNote({ categoryIds: [trabalho.id] })
+    const loose1 = await board.createNote({ position: { x: 5000, y: 5000 } })
+    const loose2 = await board.createNote({ position: { x: -5000, y: 300 } })
+    await board.moveNote(c.id, { x: 3000, y: -3000 })
+    await board.moveNote(t.id, { x: -3000, y: 3000 })
+
+    const { notes } = await board.arrangeAll('notes')
+
+    const at = (id: string) => notes.find((n) => n.id === id)!.position
+    expect(at(c.id)).toEqual({ x: 0, y: BLOCK_FOOTPRINT.h })
+    expect(at(t.id)).toEqual({ x: 1200, y: BLOCK_FOOTPRINT.h })
+    for (const id of [loose1.id, loose2.id]) {
+      expect(at(id).x + NOTE_FOOTPRINT.w).toBeLessThanOrEqual(0)
+      expect(at(id).y).toBe(0)
+    }
+  })
+
+  it('a note in two blocks goes under the first block (top-left first), once', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const right = await board.createBlock({ name: 'Direita', position: { x: 1200, y: 0 } })
+    const left = await board.createBlock({ name: 'Esquerda', position: { x: 0, y: 0 } })
+    const shared = await board.createNote({ categoryIds: [right.id, left.id] })
+
+    const { notes } = await board.arrangeAll('notes')
+
+    expect(notes.filter((n) => n.id === shared.id)).toHaveLength(1)
+    expect(notes[0]?.position).toEqual({ x: 0, y: BLOCK_FOOTPRINT.h })
+  })
+
+  it('never stacks notes on each other or on blocks', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const perto = await board.createBlock({ name: 'Perto', position: { x: 0, y: 400 } })
+    for (let i = 0; i < 7; i++) await board.createNote({ categoryIds: [casa.id] })
+    for (let i = 0; i < 3; i++) await board.createNote({ categoryIds: [perto.id] })
+    for (let i = 0; i < 4; i++) await board.createNote({ position: { x: i * 50, y: 3000 } })
+
+    const { notes } = await board.arrangeAll('notes')
+
+    const rects = notes.map((n) => rectAt(n.position, NOTE_FOOTPRINT))
+    const blocks = [casa, perto].map((b) => rectAt(b.position, BLOCK_FOOTPRINT))
+    for (const [i, r] of rects.entries()) {
+      expect(blocks.some((b) => overlaps(b, r))).toBe(false)
+      expect(rects.some((o, j) => j !== i && overlaps(o, r))).toBe(false)
+    }
+  })
+
+  it('only touches the given space', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const study = await board.createNote({ position: { x: 7000, y: 7000 }, space: 'study' })
+
+    await board.arrangeAll('notes')
+
+    expect(board.snapshot().notes.find((n) => n.id === study.id)?.position).toEqual({
+      x: 7000,
+      y: 7000
+    })
+  })
+
+  it('without blocks, loose notes are lined up from the origin', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    await board.createNote({ position: { x: 5000, y: 5000 } })
+
+    const { notes } = await board.arrangeAll('notes')
+
+    expect(notes[0]?.position).toEqual({ x: 0, y: 0 })
+  })
+})
+
+describe('placeNotes (undo of organizing)', () => {
+  it('puts the notes back exactly where they were', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const a = await board.createNote({ categoryIds: [casa.id] })
+    const b = await board.createNote({ categoryIds: [casa.id] })
+    await board.moveNote(a.id, { x: 2000, y: 0 })
+    await board.moveNote(b.id, { x: -2000, y: 900 })
+    const { previous } = await board.arrangeBlock(casa.id)
+
+    const notes = await board.placeNotes(previous)
+
+    expect(notes.map((n) => n.position)).toEqual([
+      { x: 2000, y: 0 },
+      { x: -2000, y: 900 }
+    ])
+    expect(meta.notes.items.get(a.id)?.position).toEqual({ x: 2000, y: 0 })
+  })
+
+  it('skips notes deleted meanwhile', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const a = await board.createNote({ position: { x: 0, y: 0 } })
+    await board.deleteNote(a.id)
+
+    await expect(board.placeNotes([{ id: a.id, position: { x: 1, y: 1 } }])).resolves.toEqual([])
   })
 })
 
@@ -400,7 +589,7 @@ describe('addNoteCategory', () => {
     const added = await board.addNoteCategory(note.id, casa.id)
 
     expect(added.categoryIds).toEqual([casa.id])
-    expect(distance(added.position, casa.position)).toBeLessThan(ATTRACTION_RADIUS)
+    expect(distance(added.position, casa.position)).toBeLessThan(NEAR)
     expect(meta.notes.items.get(note.id)).toMatchObject({
       categoryId: casa.id,
       categoryIds: [casa.id],
@@ -524,7 +713,7 @@ describe('moveNoteCategory', () => {
     const moved = await board.moveNoteCategory(note.id, casa.id, trabalho.id)
 
     expect(moved.categoryIds).toEqual([trabalho.id])
-    expect(distance(moved.position, trabalho.position)).toBeLessThan(ATTRACTION_RADIUS)
+    expect(distance(moved.position, trabalho.position)).toBeLessThan(NEAR)
     expect(meta.notes.items.get(note.id)).toMatchObject({
       categoryId: trabalho.id,
       position: moved.position
@@ -588,7 +777,7 @@ describe('a note in two blocks', () => {
     const note = await board.createNote({ categoryIds: [casa.id, trabalho.id] })
 
     expect(note.categoryIds).toEqual([casa.id, trabalho.id])
-    expect(distance(note.position, casa.position)).toBeLessThan(ATTRACTION_RADIUS)
+    expect(distance(note.position, casa.position)).toBeLessThan(NEAR)
     expect(meta.notes.items.get(note.id)).toMatchObject({
       categoryId: casa.id,
       categoryIds: [casa.id, trabalho.id]
@@ -631,7 +820,7 @@ describe('a note in two blocks', () => {
     expect(moved.position).toEqual({ x: 4000, y: 300 })
   })
 
-  it('dropped far from both, it goes back to the nearest block', async () => {
+  it('dropped far from both, it stays there', async () => {
     const board = createBoard(deps)
     await board.load()
     const casa = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
@@ -640,7 +829,7 @@ describe('a note in two blocks', () => {
 
     const moved = await board.moveNote(note.id, { x: 6000, y: 3000 })
 
-    expect(distance(moved.position, trabalho.position)).toBeLessThan(ATTRACTION_RADIUS)
+    expect(moved.position).toEqual({ x: 6000, y: 3000 })
   })
 
   it('stays put when one of its blocks is dragged; notes only in that block go along', async () => {

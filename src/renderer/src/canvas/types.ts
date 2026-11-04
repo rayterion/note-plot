@@ -42,6 +42,10 @@ export interface CanvasActions {
   /** Botão "Revisar" de um bloco da aba Estudos. */
   onBlockReview: (blockId: Id) => void
   onBlockDelete: (blockId: Id) => void
+  /** Botão "Organizar" do bloco. */
+  onBlockArrange: (blockId: Id) => void
+  /** Botão "Organizar tudo" da barra do canvas. */
+  onArrangeAll: () => void
   onBlockRename: (id: Id, name: string) => void
   onCreateNote: (position: Point) => void
   onCreateBlock: (position: Point) => void

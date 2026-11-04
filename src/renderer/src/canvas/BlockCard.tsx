@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react'
+import { LayoutGrid, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 interface BlockCardProps {
@@ -8,6 +8,8 @@ interface BlockCardProps {
   onAddNote: () => void
   /** Exclui a categoria (as notas ficam, sem categoria). */
   onDelete: () => void
+  /** Põe as notas do bloco em grade logo abaixo dele. */
+  onArrange: () => void
   /** Só na aba Estudos: revisar os cards deste bloco. */
   onReview?: () => void
 }
@@ -18,6 +20,7 @@ export function BlockCard({
   onRename,
   onAddNote,
   onDelete,
+  onArrange,
   onReview
 }: BlockCardProps): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(null)
@@ -65,6 +68,15 @@ export function BlockCard({
       <div className="block-actions">
         <button type="button" className="block-add nodrag" onClick={onAddNote}>
           + nota
+        </button>
+        <button
+          type="button"
+          className="block-arrange nodrag"
+          title="Pôr as notas deste bloco em grade, logo abaixo dele"
+          onClick={onArrange}
+        >
+          <LayoutGrid size={12} aria-hidden />
+          Organizar
         </button>
         {onReview && (
           <button type="button" className="block-review nodrag" onClick={onReview}>

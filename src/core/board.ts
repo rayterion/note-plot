@@ -1,10 +1,10 @@
 // Serviço que junta os .txt (conteúdo) com os metadados (posição, categoria, fios).
 
 import {
-  ATTRACTION_RADIUS,
+  BLOCK_COLUMNS,
   BLOCK_FOOTPRINT,
   NOTE_FOOTPRINT,
-  distance,
+  fillGrid,
   findFreeSpot,
   inboxAnchor,
   rectAt,
@@ -119,6 +119,18 @@ export interface MovedBlock {
   notes: NoteView[]
 }
 
+export interface NotePosition {
+  id: Id
+  position: Point
+}
+
+export interface ArrangeResult {
+  /** Notas que mudaram de lugar, já no lugar novo. */
+  notes: NoteView[]
+  /** Onde elas estavam (para desfazer com placeNotes). */
+  previous: NotePosition[]
+}
+
 export interface ReloadResult {
   changed: boolean
   snapshot: BoardSnapshot
@@ -139,8 +151,14 @@ export interface NoteBoard {
    * `baseHash = null` grava de qualquer jeito (o usuário escolheu "manter a minha").
    */
   saveNoteText(id: Id, text: string, baseHash: string | null): Promise<SaveResult>
-  /** Aplica as regras físicas: não sobrepor e não se afastar demais do bloco. */
+  /** A nota fica onde foi solta; só se cair sobre outro cartão vai para a vaga livre mais perto. */
   moveNote(id: Id, position: Point): Promise<NoteView>
+  /** Botão "Organizar" do bloco: as notas dele em grade logo abaixo, na ordem de leitura. */
+  arrangeBlock(blockId: Id): Promise<ArrangeResult>
+  /** Botão "Organizar tudo": cada nota embaixo do seu bloco; as sem categoria, à esquerda. */
+  arrangeAll(space: Space): Promise<ArrangeResult>
+  /** Põe as notas exatamente nestas posições (desfazer um "Organizar"). */
+  placeNotes(positions: NotePosition[]): Promise<NoteView[]>
   setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
   /** Muda o título (no metadado) e renomeia o .txt se o nome é do app; o conteúdo não muda. */
   setNoteTitle(id: Id, title: string): Promise<NoteView>
@@ -342,6 +360,36 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     return rects
   }
 
+  /** De cima para baixo, da esquerda para a direita: organizar mantém essa ordem. */
+  function readingOrder(notes: NoteView[]): NoteView[] {
+    return [...notes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  }
+
+  const belowBlock = (block: Block): Point => ({
+    x: block.position.x,
+    y: block.position.y + BLOCK_FOOTPRINT.h
+  })
+
+  function blockRects(space: Space): Rect[] {
+    return [...loaded().blocks.values()]
+      .filter((b) => (b.space ?? 'notes') === space)
+      .map((b) => rectAt(b.position, BLOCK_FOOTPRINT))
+  }
+
+  /** Grava as posições novas das notas que mudaram e devolve onde estavam. */
+  async function place(targets: NotePosition[]): Promise<ArrangeResult> {
+    const s = loaded()
+    const notes: NoteView[] = []
+    const previous: NotePosition[] = []
+    for (const { id, position } of targets) {
+      const current = s.notes.get(id)!
+      if (current.position.x === position.x && current.position.y === position.y) continue
+      previous.push({ id, position: current.position })
+      notes.push(await saveMeta({ ...current, position }))
+    }
+    return { notes, previous }
+  }
+
   async function readAll(): Promise<State> {
     const [stats, metas, blocks, links] = await Promise.all([
       files.stats(),
@@ -515,16 +563,73 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     async moveNote(id, position) {
       const s = loaded()
       const current = noteById(id)
-      const others = occupied(s, current.space, { note: id })
-      // Perto de qualquer um dos seus blocos está bom; longe de todos, volta para o mais próximo.
-      const nearest = blocksOf(current)
-        .map((block) => ({ block, d: distance(position, block.position) }))
-        .sort((a, b) => a.d - b.d)[0]
-      const spot =
-        nearest && nearest.d > ATTRACTION_RADIUS
-          ? slotNearBlock(nearest.block, others)
-          : findFreeSpot(position, others)
+      const spot = findFreeSpot(position, occupied(s, current.space, { note: id }))
       return saveMeta({ ...current, position: spot })
+    },
+
+    async arrangeBlock(blockId) {
+      const s = loaded()
+      const block = blockById(blockId)
+      const space = block.space ?? 'notes'
+      const members = readingOrder(
+        [...s.notes.values()].filter((n) => n.space === space && n.categoryIds.includes(blockId))
+      )
+      const memberIds = new Set(members.map((n) => n.id))
+      const others = [...s.notes.values()]
+        .filter((n) => n.space === space && !memberIds.has(n.id))
+        .map((n) => rectAt(n.position, NOTE_FOOTPRINT))
+      const spots = fillGrid(
+        belowBlock(block),
+        members.length,
+        [...blockRects(space), ...others],
+        BLOCK_COLUMNS
+      )
+      return place(members.map((n, i) => ({ id: n.id, position: spots[i]! })))
+    },
+
+    async arrangeAll(space) {
+      const s = loaded()
+      const blocks = [...s.blocks.values()]
+        .filter((b) => (b.space ?? 'notes') === space)
+        .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+      const notes = readingOrder([...s.notes.values()].filter((n) => n.space === space))
+      const taken = blockRects(space)
+      const placed = new Set<Id>()
+      const targets: NotePosition[] = []
+      const put = (group: NoteView[], origin: Point, columns: number) => {
+        const spots = fillGrid(origin, group.length, taken, columns)
+        group.forEach((n, i) => {
+          targets.push({ id: n.id, position: spots[i]! })
+          taken.push(rectAt(spots[i]!, NOTE_FOOTPRINT))
+          placed.add(n.id)
+        })
+      }
+      // Cada nota vai para o primeiro dos seus blocos (de cima para baixo, da esquerda para a direita).
+      for (const block of blocks) {
+        const group = notes.filter((n) => !placed.has(n.id) && n.categoryIds.includes(block.id))
+        put(group, belowBlock(block), BLOCK_COLUMNS)
+      }
+      const loose = notes.filter((n) => !placed.has(n.id))
+      const columns = Math.max(BLOCK_COLUMNS, Math.ceil(Math.sqrt(loose.length)))
+      const origin =
+        blocks.length === 0
+          ? { x: 0, y: 0 }
+          : {
+              x: Math.min(...blocks.map((b) => b.position.x)) - columns * NOTE_FOOTPRINT.w,
+              y: Math.min(...blocks.map((b) => b.position.y))
+            }
+      put(loose, origin, columns)
+      return place(targets)
+    },
+
+    async placeNotes(positions) {
+      const s = loaded()
+      const notes: NoteView[] = []
+      for (const { id, position } of positions) {
+        const current = s.notes.get(id)
+        if (current) notes.push(await saveMeta({ ...current, position }))
+      }
+      return notes
     },
 
     async addNoteCategory(id, blockId) {

@@ -64,6 +64,9 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     setNoteTitle: fail,
     moveNote: fail,
     addNoteCategory: fail,
+    arrangeBlock: fail,
+    arrangeAll: fail,
+    placeNotes: fail,
     removeNoteCategory: fail,
     moveNoteCategory: fail,
     createBlock: fail,
@@ -315,6 +318,56 @@ describe('Phase 2 actions', () => {
 
     expect(store.getState().blocks.B1?.position).toEqual({ x: 0, y: 0 })
     expect(store.getState().error).toMatch(/falhou/)
+  })
+
+  it('organizes a block: notes move, and the notice can undo it', async () => {
+    const arranged = note({ categoryIds: ['B1'], position: { x: 0, y: 100 } })
+    const previous = [{ id: 'N1', position: { x: 0, y: 0 } }]
+    const arrangeBlock = vi.fn().mockResolvedValue({ notes: [arranged], previous })
+    const placeNotes = vi.fn().mockResolvedValue([note({ position: { x: 0, y: 0 } })])
+    const store = await openStore({ arrangeBlock, placeNotes })
+
+    await store.getState().arrangeBlock('B1')
+
+    expect(arrangeBlock).toHaveBeenCalledWith('B1')
+    expect(store.getState().notes.N1?.position).toEqual({ x: 0, y: 100 })
+    const toast = store.getState().toast!
+    expect(toast).toMatchObject({ undo: { kind: 'layout', positions: previous } })
+
+    await store.getState().undo(toast.undo!)
+
+    expect(placeNotes).toHaveBeenCalledWith(previous)
+    expect(store.getState().notes.N1?.position).toEqual({ x: 0, y: 0 })
+  })
+
+  it('organizes the whole tab that is open', async () => {
+    const arrangeAll = vi.fn().mockResolvedValue({ notes: [], previous: [] })
+    const store = await openStore({ arrangeAll })
+
+    await store.getState().arrangeAll()
+
+    expect(arrangeAll).toHaveBeenCalledWith('notes')
+  })
+
+  it('organizing when everything is already in place says so, without "Desfazer"', async () => {
+    const arrangeAll = vi.fn().mockResolvedValue({ notes: [], previous: [] })
+    const store = await openStore({ arrangeAll })
+
+    await store.getState().arrangeAll()
+
+    expect(store.getState().toast?.message).toMatch(/já/i)
+    expect(store.getState().toast?.undo).toBeUndefined()
+  })
+
+  it('undo of a deletion goes through the trash', async () => {
+    const restoreFromTrash = vi
+      .fn()
+      .mockResolvedValue({ notes: [note()], blocks: [block], links: [] })
+    const store = await openStore({ restoreFromTrash })
+
+    await store.getState().undo({ kind: 'trash', trashId: 'T9' })
+
+    expect(restoreFromTrash).toHaveBeenCalledWith('T9')
   })
 
   it('puts a note in a block', async () => {

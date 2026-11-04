@@ -86,27 +86,32 @@ test('soltar o fio no vazio não muda nada', async () => {
   expect((await readNoteMeta(folder, 'NLAMP')).categoryId).toBe(CASA.id)
 })
 
-test('nota de categoria solta longe demais volta para perto do bloco', async () => {
-  const win = launched.win
-  // Zoom out para que o canto da janela fique bem além do raio de atração.
-  for (let i = 0; i < 4; i++) await win.locator('.react-flow__controls-zoomout').click()
-  const viewport = await win.evaluate(() => {
-    const w = globalThis as unknown as { innerWidth: number; innerHeight: number }
-    return { width: w.innerWidth, height: w.innerHeight }
-  })
-
-  await drag(win, await center(note(win, 'NLAMP')), {
-    x: viewport.width - 30,
-    y: viewport.height - 30
-  })
-
-  await expect
-    .poll(async () => {
-      const p = (await readNoteMeta(folder, 'NLAMP')).position as { x: number; y: number }
-      return Math.hypot(p.x - CASA.position.x, p.y - CASA.position.y)
+for (const corner of ['bottom-right', 'top-left'] as const) {
+  test(`nota de categoria solta longe do bloco fica onde foi solta (${corner})`, async () => {
+    const win = launched.win
+    // Zoom out: o canto da janela fica bem longe do bloco.
+    for (let i = 0; i < 4; i++) await win.locator('.react-flow__controls-zoomout').click()
+    const viewport = await win.evaluate(() => {
+      const w = globalThis as unknown as { innerWidth: number; innerHeight: number }
+      return { width: w.innerWidth, height: w.innerHeight }
     })
-    .toBeLessThan(800)
-})
+    const target =
+      corner === 'bottom-right'
+        ? { x: viewport.width - 60, y: viewport.height - 60 }
+        : { x: 120, y: 140 }
+
+    const start = (await readNoteMeta(folder, 'NLAMP')).position
+
+    await drag(win, await center(note(win, 'NLAMP')), target)
+
+    await expect.poll(async () => (await readNoteMeta(folder, 'NLAMP')).position).not.toEqual(start)
+    // E o cartão continua lá na tela, sem voltar.
+    await win.waitForTimeout(500)
+    const box = (await note(win, 'NLAMP').boundingBox())!
+    expect(Math.abs(box.x + box.width / 2 - target.x)).toBeLessThan(150)
+    expect((await readNoteMeta(folder, 'NLAMP')).categoryIds ?? [CASA.id]).toContain(CASA.id)
+  })
+}
 
 test('arrastar um bloco leva junto as notas dele, e só as dele', async () => {
   const win = launched.win

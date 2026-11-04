@@ -2,10 +2,12 @@
 // Cada canal é uma função assíncrona; o preload expõe `createApi` e o main usa `registerHandlers`.
 
 import type {
+  ArrangeResult,
   BlockPatch,
   BoardSummary,
   CreateBlockInput,
   CreateNoteInput,
+  NotePosition,
   NoteStylePatch,
   NoteSummary,
   NoteText,
@@ -53,6 +55,10 @@ export interface MovedBlockSummary {
   notes: NoteSummary[]
 }
 
+export interface ArrangeSummary extends Omit<ArrangeResult, 'notes'> {
+  notes: NoteSummary[]
+}
+
 export interface IpcHandlers {
   getAppInfo: () => Promise<AppInfo>
   getStartup: () => Promise<StartupState>
@@ -72,6 +78,12 @@ export interface IpcHandlers {
   removeNoteCategory: (id: Id, blockId: Id) => Promise<NoteSummary>
   /** Troca um dos blocos da nota por outro. */
   moveNoteCategory: (id: Id, fromBlockId: Id, toBlockId: Id) => Promise<NoteSummary>
+  /** Botão "Organizar" do bloco: as notas dele em grade embaixo dele. */
+  arrangeBlock: (blockId: Id) => Promise<ArrangeSummary>
+  /** Botão "Organizar tudo" da aba. */
+  arrangeAll: (space: Space) => Promise<ArrangeSummary>
+  /** Desfaz um "Organizar": põe as notas de volta nestas posições. */
+  placeNotes: (positions: NotePosition[]) => Promise<NoteSummary[]>
   createBlock: (input: CreateBlockInput) => Promise<Block>
   updateBlock: (id: Id, patch: BlockPatch) => Promise<Block>
   moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
@@ -129,6 +141,9 @@ export const IPC_CHANNELS = [
   'addNoteCategory',
   'removeNoteCategory',
   'moveNoteCategory',
+  'arrangeBlock',
+  'arrangeAll',
+  'placeNotes',
   'createBlock',
   'updateBlock',
   'moveBlock',

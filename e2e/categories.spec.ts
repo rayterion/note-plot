@@ -207,3 +207,75 @@ test.describe('traçado dos fios', () => {
     expect(topmost).toBe('NMEIO')
   })
 })
+
+test.describe('organizar', () => {
+  test.beforeEach(async () => {
+    folder = await tempDir('notes')
+    await seedFolder(folder, {
+      blocks: [CASA, TRABALHO],
+      notes: [
+        { id: 'NA', text: 'A', position: { x: 600, y: 900 }, categoryId: CASA.id },
+        { id: 'NB', text: 'B', position: { x: -500, y: 400 }, categoryId: CASA.id },
+        { id: 'NT', text: 'T', position: { x: 300, y: 1200 }, categoryId: TRABALHO.id },
+        { id: 'NS', text: 'Solta', position: { x: 1500, y: 900 }, categoryId: null }
+      ]
+    })
+    launched = await launch(await tempDir('cfg'))
+    await pickFolder(launched, folder)
+  })
+
+  const position = async (id: string) =>
+    (await readNoteMeta(folder, id)).position as { x: number; y: number }
+
+  test('"Organizar" no bloco põe as notas dele em grade embaixo dele; "Desfazer" volta', async () => {
+    const win = launched.win
+    const before = { NA: await position('NA'), NB: await position('NB'), NT: await position('NT') }
+
+    await block(win, CASA.id).getByRole('button', { name: 'Organizar' }).click()
+
+    // Ordem de leitura: NB (mais acima) primeiro, depois NA.
+    await expect.poll(() => position('NB')).toEqual({ x: 0, y: 100 })
+    expect(await position('NA')).toEqual({ x: 240, y: 100 })
+    expect(await position('NT')).toEqual(before.NT)
+    await expect(win.getByRole('status')).toHaveText('2 notas organizadas')
+
+    await win.getByRole('button', { name: 'Desfazer' }).click()
+
+    await expect.poll(() => position('NA')).toEqual(before.NA)
+    expect(await position('NB')).toEqual(before.NB)
+  })
+
+  test('"Organizar tudo" arruma cada bloco e põe as sem categoria à esquerda', async () => {
+    const win = launched.win
+
+    await win.getByRole('button', { name: 'Organizar tudo' }).click()
+
+    await expect.poll(() => position('NT')).toEqual({ x: TRABALHO.position.x, y: 100 })
+    expect(await position('NB')).toEqual({ x: 0, y: 100 })
+    const solta = await position('NS')
+    expect(solta.x + 240).toBeLessThanOrEqual(0)
+    // Nada se sobrepõe na tela (depois de os cartões deslizarem até o lugar novo).
+    await expect.poll(() => cardsOverlap(win)).toBe(false)
+  })
+})
+
+async function cardsOverlap(win: Page): Promise<boolean> {
+  const boxes = await win.getByTestId('note-card').evaluateAll((els) =>
+    els.map((el) => {
+      const r = (el as unknown as { getBoundingClientRect(): DOMRectLike }).getBoundingClientRect()
+      return { x: r.x, y: r.y, w: r.width, h: r.height }
+    })
+  )
+  return boxes.some((a, i) =>
+    boxes
+      .slice(i + 1)
+      .some((b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h)
+  )
+}
+
+interface DOMRectLike {
+  x: number
+  y: number
+  width: number
+  height: number
+}

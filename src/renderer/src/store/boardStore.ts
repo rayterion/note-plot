@@ -6,8 +6,13 @@ import type { Block, Id, Link, Point } from '../../../core/model'
 import type { SearchMatch, SearchResult } from '../../../core/search'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { UpdateStatus } from '../../../core/update'
-import type { NotePlotApi, OpenFolderResult, RecentFolder } from '../../../shared/ipc'
-import { createPanelSlice, type PanelSlice } from './panel'
+import type {
+  ArrangeSummary,
+  NotePlotApi,
+  OpenFolderResult,
+  RecentFolder
+} from '../../../shared/ipc'
+import { createPanelSlice, type PanelSlice, type UndoAction } from './panel'
 import { createStudySlice, type StudySlice } from './study'
 import { createTrashSlice, type TrashSlice } from './trash'
 
@@ -73,6 +78,12 @@ export interface BoardState extends PanelSlice, StudySlice, TrashSlice {
   /** Remove a categoria; as notas ficam, sem categoria. */
   deleteBlock(blockId: Id): Promise<void>
   undoDelete(trashId: Id): Promise<void>
+  /** Botão "Organizar" do bloco. */
+  arrangeBlock(blockId: Id): Promise<void>
+  /** Botão "Organizar tudo" da aba aberta. */
+  arrangeAll(): Promise<void>
+  /** "Desfazer" do aviso: exclusão ou organização. */
+  undo(action: UndoAction): Promise<void>
   /** Salva a nota aberta e reinicia instalando a atualização baixada. */
   installUpdate(): Promise<void>
   dismissError(): void
@@ -121,6 +132,23 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       set({ notes: byId(notes), blocks: byId(blocks), links })
 
     const putNote = (note: NoteSummary) => set({ notes: { ...get().notes, [note.id]: note } })
+    const putNotes = (notes: NoteSummary[]) => set({ notes: { ...get().notes, ...byId(notes) } })
+
+    function showArranged({ notes, previous }: ArrangeSummary): void {
+      putNotes(notes)
+      const seq = (get().toast?.seq ?? 0) + 1
+      set({
+        toast:
+          notes.length === 0
+            ? { message: 'As notas já estão organizadas', seq }
+            : {
+                message:
+                  notes.length === 1 ? '1 nota organizada' : `${notes.length} notas organizadas`,
+                seq,
+                undo: { kind: 'layout', positions: previous }
+              }
+      })
+    }
     const putBlock = (block: Block) => set({ blocks: { ...get().blocks, [block.id]: block } })
 
     async function attempt(action: () => Promise<void>, onError?: () => void): Promise<void> {
@@ -307,7 +335,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
             toast: {
               message: 'Nota excluída',
               seq: (get().toast?.seq ?? 0) + 1,
-              undoTrashId: trashId
+              undo: { kind: 'trash', trashId }
             }
           })
           void get().refreshStudy()
@@ -324,7 +352,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
             toast: {
               message: 'Categoria excluída (as notas ficaram, sem categoria)',
               seq: (get().toast?.seq ?? 0) + 1,
-              undoTrashId: trashId
+              undo: { kind: 'trash', trashId }
             }
           })
         }),
@@ -335,6 +363,15 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           set({ toast: { message: 'Restaurado', seq: (get().toast?.seq ?? 0) + 1 } })
           void get().refreshStudy()
         }),
+
+      arrangeBlock: (blockId) => attempt(async () => showArranged(await api.arrangeBlock(blockId))),
+
+      arrangeAll: () => attempt(async () => showArranged(await api.arrangeAll(get().tab))),
+
+      undo(action) {
+        if (action.kind === 'trash') return get().undoDelete(action.trashId)
+        return attempt(async () => putNotes(await api.placeNotes(action.positions)))
+      },
 
       installUpdate: () =>
         attempt(async () => {

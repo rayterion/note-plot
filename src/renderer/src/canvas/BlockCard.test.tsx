@@ -10,6 +10,7 @@ function setup() {
   const onRename = vi.fn()
   const onAddNote = vi.fn()
   const onDelete = vi.fn()
+  const onArrange = vi.fn()
   render(
     <BlockCard
       name="Casa"
@@ -17,15 +18,24 @@ function setup() {
       onRename={onRename}
       onAddNote={onAddNote}
       onDelete={onDelete}
+      onArrange={onArrange}
     />
   )
-  return { user: userEvent.setup(), onRename, onAddNote, onDelete }
+  return { user: userEvent.setup(), onRename, onAddNote, onDelete, onArrange }
 }
 
 describe('BlockCard', () => {
   it('shows the category name', () => {
     setup()
     expect(screen.getByText('Casa')).toBeTruthy()
+  })
+
+  it('"Organizar" lines up the notes of the block', async () => {
+    const { user, onArrange } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Organizar' }))
+
+    expect(onArrange).toHaveBeenCalledOnce()
   })
 
   it('renames on double click + Enter', async () => {
@@ -83,6 +93,7 @@ describe('BlockCard', () => {
         onRename={vi.fn()}
         onAddNote={vi.fn()}
         onDelete={vi.fn()}
+        onArrange={vi.fn()}
         onReview={onReview}
       />
     )

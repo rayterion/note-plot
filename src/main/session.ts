@@ -2,6 +2,7 @@
 
 import {
   summarizeNote,
+  type ArrangeResult,
   type BoardSnapshot,
   type BoardSummary,
   type NoteBoard,
@@ -17,7 +18,7 @@ import { decideStartup, rememberFolder } from '../core/startup'
 import { fillTemplate, findTemplateVars } from '../core/template'
 import { normalizeText } from '../core/text'
 import type { UpdateService } from '../core/update'
-import type { AppInfo, IpcHandlers } from '../shared/ipc'
+import type { AppInfo, ArrangeSummary, IpcHandlers } from '../shared/ipc'
 
 export interface SessionDeps {
   config: LocalConfigStore
@@ -89,6 +90,11 @@ export function createSession(deps: SessionDeps): Session {
     notes: s.notes.map(summary),
     blocks: s.blocks,
     links: s.links
+  })
+
+  const arranged = ({ notes, previous }: ArrangeResult): ArrangeSummary => ({
+    notes: notes.map(summary),
+    previous
   })
 
   const noteOf = (b: NoteBoard, id: string): NoteView => {
@@ -202,6 +208,9 @@ export function createSession(deps: SessionDeps): Session {
     moveNoteCategory: onBoard(async (b, id, fromBlockId, toBlockId) =>
       summary(await b.moveNoteCategory(id, fromBlockId, toBlockId))
     ),
+    arrangeBlock: onBoard(async (b, blockId) => arranged(await b.arrangeBlock(blockId))),
+    arrangeAll: onBoard(async (b, space) => arranged(await b.arrangeAll(space))),
+    placeNotes: onBoard(async (b, positions) => (await b.placeNotes(positions)).map(summary)),
     deleteNote: onBoard((b, id) => b.deleteNote(id)),
     deleteBlock: onBoard(async (b, id) => {
       const { trashId, notes } = await b.deleteBlock(id)

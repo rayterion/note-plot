@@ -198,6 +198,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onNoteEditRequest={(id) => void state.requestEdit(id)}
                   onBlockReview={(blockId) => void state.startReview(blockId)}
                   onBlockDelete={(blockId) => void state.deleteBlock(blockId)}
+                  onBlockArrange={(blockId) => void state.arrangeBlock(blockId)}
+                  onArrangeAll={() => void state.arrangeAll()}
                 />
                 {state.tab === 'study' && stats && !state.review && (
                   <StudyDashboard
@@ -284,7 +286,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           onClose={() => setMenu(null)}
         />
       )}
-      <Toast toast={state.toast} onUndo={(trashId) => void state.undoDelete(trashId)} />
+      <Toast toast={state.toast} onUndo={(undo) => void state.undo(undo)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       {state.template && (
         <TemplateDialog

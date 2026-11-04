@@ -1,10 +1,22 @@
 // Painel lateral: o texto completo de uma nota, com gravação automática e conflitos.
 // Regra central: o texto digitado nunca é descartado sem o usuário escolher.
 
-import type { NoteStylePatch, NoteSummary, NoteText } from '../../../core/board'
+import type { NotePosition, NoteStylePatch, NoteSummary, NoteText } from '../../../core/board'
 import type { Id } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import type { BoardState } from './boardStore'
+
+/** O que o "Desfazer" do aviso desfaz. */
+export type UndoAction =
+  | { kind: 'trash'; trashId: Id }
+  /** Organizar: as notas voltam para onde estavam. */
+  | { kind: 'layout'; positions: NotePosition[] }
+
+export interface ToastState {
+  message: string
+  seq: number
+  undo?: UndoAction
+}
 
 export const AUTOSAVE_MS = 1000
 
@@ -29,8 +41,8 @@ export type ConflictChoice = 'disk' | 'mine' | 'copy'
 
 export interface PanelSlice {
   panel: PanelState | null
-  /** Aviso rápido; com `undoTrashId`, mostra "Desfazer" (exclusões). */
-  toast: { message: string; seq: number; undoTrashId?: string } | null
+  /** Aviso rápido; com `undo`, mostra "Desfazer" (exclusões, organizar). */
+  toast: ToastState | null
   openNote(noteId: Id, options?: { focusTitle?: boolean }): Promise<void>
   editPanel(text: string): void
   savePanel(): Promise<void>

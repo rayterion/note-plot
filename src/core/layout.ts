@@ -15,10 +15,10 @@ export interface Rect extends Size {
 /** Área reservada por um cartão de nota (já inclui folga entre cartões). */
 export const NOTE_FOOTPRINT: Size = { w: 240, h: 180 }
 export const BLOCK_FOOTPRINT: Size = { w: 240, h: 100 }
-/** Nota de uma categoria solta além disto volta para perto do bloco. */
-export const ATTRACTION_RADIUS = 800
 
-const COLUMNS = 3
+/** Colunas da grade embaixo de um bloco. */
+export const BLOCK_COLUMNS = 3
+const COLUMNS = BLOCK_COLUMNS
 const SEARCH_STEP = 20
 const SEARCH_MAX = 4000
 
@@ -73,3 +73,27 @@ export function slotNearBlock(block: Block, occupied: Rect[]): Point {
 
 /** Onde entram as notas sem metadados (criadas por fora do app). */
 export const inboxAnchor = (): Point => ({ x: -400, y: 0 })
+
+/**
+ * `count` vagas numa grade a partir de `origin`, linha por linha, pulando células ocupadas.
+ * Usado pelos botões de organizar.
+ */
+export function fillGrid(
+  origin: Point,
+  count: number,
+  occupied: readonly Rect[],
+  columns: number
+): Point[] {
+  const taken = [...occupied]
+  const spots: Point[] = []
+  for (let cell = 0; spots.length < count; cell++) {
+    const p = {
+      x: origin.x + (cell % columns) * NOTE_FOOTPRINT.w,
+      y: origin.y + Math.floor(cell / columns) * NOTE_FOOTPRINT.h
+    }
+    if (!isFree(p, NOTE_FOOTPRINT, taken)) continue
+    spots.push(p)
+    taken.push(rectAt(p, NOTE_FOOTPRINT))
+  }
+  return spots
+}

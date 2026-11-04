@@ -1233,6 +1233,13 @@ body.resizing {
   margin: 0;
 }
 
+.block-arrange {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
 .block-review {
   font-size: 12px;
   border-color: var(--accent);

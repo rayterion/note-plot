@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ATTRACTION_RADIUS,
   BLOCK_FOOTPRINT,
   NOTE_FOOTPRINT,
   distance,
+  fillGrid,
   findFreeSpot,
   inboxAnchor,
   overlaps,
@@ -72,13 +72,47 @@ describe('slotNearBlock', () => {
     }
   })
 
-  it('keeps notes within the attraction radius', () => {
+  it('keeps the notes of a block close to it', () => {
     const occupied = [blockRect]
     for (let i = 0; i < 9; i++) {
       const p = slotNearBlock(block, occupied)
-      expect(distance(p, block.position)).toBeLessThan(ATTRACTION_RADIUS)
+      expect(distance(p, block.position)).toBeLessThan(800)
       occupied.push(rectAt(p, NOTE_FOOTPRINT))
     }
+  })
+})
+
+describe('fillGrid', () => {
+  it('fills rows left to right, top to bottom, one card apart', () => {
+    expect(fillGrid({ x: 0, y: 0 }, 4, [], 3)).toEqual([
+      { x: 0, y: 0 },
+      { x: NOTE_FOOTPRINT.w, y: 0 },
+      { x: 2 * NOTE_FOOTPRINT.w, y: 0 },
+      { x: 0, y: NOTE_FOOTPRINT.h }
+    ])
+  })
+
+  it('skips cells that are taken, and never overlaps them or itself', () => {
+    const taken = [note(NOTE_FOOTPRINT.w, 0)]
+    const spots = fillGrid({ x: 0, y: 0 }, 6, taken, 3)
+
+    expect(spots).toHaveLength(6)
+    expect(spots).not.toContainEqual({ x: NOTE_FOOTPRINT.w, y: 0 })
+    const rects = spots.map((p) => rectAt(p, NOTE_FOOTPRINT))
+    for (const [i, r] of rects.entries()) {
+      expect(taken.some((t) => overlaps(t, r))).toBe(false)
+      expect(rects.some((o, j) => j !== i && overlaps(o, r))).toBe(false)
+    }
+  })
+
+  it('does not change the list of taken cells it was given', () => {
+    const taken = [note(0, 0)]
+    fillGrid({ x: 0, y: 0 }, 3, taken, 3)
+    expect(taken).toHaveLength(1)
+  })
+
+  it('returns nothing for no notes', () => {
+    expect(fillGrid({ x: 0, y: 0 }, 0, [], 3)).toEqual([])
   })
 })
 
