@@ -11,6 +11,7 @@ import type {
 import type { Id } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import type { BoardState } from './boardStore'
+import { errorMessage } from './errors'
 
 /** O que o "Desfazer" do aviso desfaz. */
 export type UndoAction =
@@ -196,7 +197,7 @@ export function createPanelSlice({ api, set, get, putNote, attempt, fail }: Ctx)
           if (stillDirty) scheduleAutosave()
         } catch (error) {
           patch({ status: 'error' })
-          fail(error instanceof Error ? error.message : String(error))
+          fail(errorMessage(error))
         } finally {
           saving = null
         }

@@ -67,6 +67,7 @@ Dois usos, em duas abas (Fase 7):
 - Ler CRLF e LF; escrever sempre LF.
 - Escrever em UTF-8 sem BOM (aceitar BOM na leitura).
 - Escrita atômica: grava em arquivo temporário e renomeia.
+- Pasta somente leitura (o Linux monta o NTFS assim quando o Windows não foi desligado por completo, como na Inicialização Rápida): o app avisa em português, desfaz a mudança na tela e mantém o texto digitado no painel. Ele não força a gravação: isso arriscaria corromper o disco.
 - Vigiar a pasta e recarregar quando algo mudar por fora (usar polling quando eventos nativos não forem confiáveis, como em NTFS montado no Linux).
 
 ### Estrutura proposta da pasta

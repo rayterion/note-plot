@@ -12,6 +12,7 @@ import type {
   OpenFolderResult,
   RecentFolder
 } from '../../../shared/ipc'
+import { errorMessage } from './errors'
 import { createHighlightSlice, type HighlightSlice } from './highlight'
 import { createPanelSlice, type PanelSlice, type UndoAction } from './panel'
 import { createStudySlice, type StudySlice } from './study'
@@ -98,8 +99,6 @@ const NO_SEARCH: SearchState = { query: '', results: null, matches: [], total: 0
 const byId = <T extends { id: Id }>(items: T[]): Record<Id, T> =>
   Object.fromEntries(items.map((i) => [i.id, i]))
 
-const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 export function createBoardStore(api: NotePlotApi): BoardStore {
   // Cada busca ganha um número; respostas de buscas antigas são descartadas.
   let searchSeq = 0
@@ -158,7 +157,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         await action()
       } catch (error) {
         onError?.()
-        set({ error: message(error) })
+        set({ error: errorMessage(error) })
       }
     }
 
