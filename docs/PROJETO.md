@@ -34,6 +34,12 @@ Dois usos, em duas abas (Fase 7):
 - **Mover entre blocos:** arrastar a ponta do fio para outro bloco; a nota muda de categoria e se desloca fisicamente para perto do novo bloco.
 - **Fio nota ↔ nota:** estilo visual diferente, independente de bloco.
 
+### Destaque por data
+
+- Cada nota pode ter uma data de destaque (opcional), definida no menu da nota ou no painel lateral.
+- A partir desse dia a nota fica em destaque, e continua assim até o usuário dispensar: pelo botão da própria nota ou por "Dispensar todas".
+- O destaque aparece no cartão (também visto de longe), no painel e na bandeja "N em destaque", que lista as notas e leva até cada uma, porque no canvas infinito ela pode estar fora da tela.
+
 ### Busca
 
 - Barra fixa no topo, atualiza a cada tecla.
@@ -70,7 +76,7 @@ notas/
 ├── 01JX3K…-lista-de-compras.txt
 ├── 01JX3M…-ideias-projeto.txt
 └── .noteplot/
-    ├── notes/<id>.json              # posição, categoria, tags, datas; + espaço, cor, ícone (Fases 6–7)
+    ├── notes/<id>.json              # posição, categoria, tags, datas; + espaço, cor, ícone (Fases 6–7); + data de destaque (opcional)
     ├── blocks/<id>.json             # bloco de categoria: nome, posição, cor; + espaço (Fase 7)
     ├── links/<id>.json              # fio nota↔nota
     ├── study/<noteId>.json          # (Fase 7) card de estudo: adicionado em, pausado, adiado até
@@ -387,3 +393,12 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Onde roda:** no app instalado pelo NSIS e no AppImage, reconhecido pela variável `APPIMAGE`. O `.deb` não se atualiza sozinho (instalar pacote pede senha de administrador), então nem procura e não mostra aviso; atualiza-se baixando o `.deb` novo. Em dev e no macOS fica desligada. `NOTE_PLOT_UPDATES=off` desliga também no app instalado; `NOTE_PLOT_UPDATE_URL` aponta para um servidor de teste, mas só fora do app instalado.
     - **AppImage:** o arquivo é trocado na mesma pasta. Com a versão no nome (o padrão), o novo ganha o nome da versão nova; sem versão no nome, é substituído no mesmo nome.
     - **Por que electron-updater:** o `update-electron-app` (update.electronjs.org) só funciona com Squirrel.Windows, não com o instalador NSIS.
+
+52. **Destaque por data.** O metadado ganha `highlightDate` (`AAAA-MM-DD`), opcional. A nota está em destaque quando a data é hoje ou já passou.
+    - **Dia sem hora nem fuso:** o mesmo em todas as máquinas que abrem a pasta. Vale o calendário local, e não a virada do dia de estudo: destaque não é revisão.
+    - **Dispensar tira a data do metadado.** Não há estado "dispensado": sem data, o campo nem aparece no arquivo. O "Desfazer" do aviso devolve a data.
+    - **Antes do dia, a nota fica normal;** a data aparece só no menu e no painel. Definir uma data passada destaca na hora.
+    - **"Dispensar todas" vale só para a aba aberta,** como "Organizar tudo": as notas da outra aba podem nem ter sido vistas. A aba com notas em destaque ganha um ponto âmbar.
+    - **Data ilegível conta como sem data.** Rejeitar o metadado por causa dela faria o .txt virar órfão, e a nota perderia lugar e categorias.
+    - **Não conta como edição:** `updatedAt` não muda, como a cor e o ícone.
+    - **O dia vem do processo principal.** A janela o consulta ao abrir a pasta, a cada minuto e ao receber o foco, para o destaque aparecer na virada do dia com o app aberto.
