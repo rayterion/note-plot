@@ -22,6 +22,42 @@ function setup(over: Partial<NoteCardProps> = {}) {
   return { ...props, user: userEvent.setup() }
 }
 
+describe('NoteCard highlight', () => {
+  it('a note without an active highlight looks normal', () => {
+    setup({ highlight: null })
+    expect(screen.queryByTestId('note-highlight')).toBeNull()
+    expect(screen.getByTestId('note-card').className).not.toContain('highlighted')
+  })
+
+  it('stands out and shows the day', () => {
+    setup({ highlight: '2026-11-04', onDismissHighlight: vi.fn() })
+    expect(screen.getByTestId('note-card').className).toContain('highlighted')
+    expect(screen.getByTestId('note-highlight').textContent).toContain('04/11/2026')
+  })
+
+  it('comes before the text: a long preview cannot push it out of the card', () => {
+    setup({ highlight: '2026-11-04', onDismissHighlight: vi.fn() })
+    expect(screen.getByTestId('note-card').firstElementChild).toBe(
+      screen.getByTestId('note-highlight')
+    )
+  })
+
+  it('dismisses that note without opening it', async () => {
+    const onDismissHighlight = vi.fn()
+    const { user, onOpen } = setup({ highlight: '2026-11-04', onDismissHighlight })
+
+    await user.dblClick(screen.getByRole('button', { name: 'Dispensar destaque' }))
+
+    expect(onDismissHighlight).toHaveBeenCalled()
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('also stands out when seen from far away', () => {
+    render(<FarNoteCard title="Longe" color={null} icon={null} highlighted onOpen={vi.fn()} />)
+    expect(screen.getByTestId('note-card').className).toContain('highlighted')
+  })
+})
+
 describe('NoteCard', () => {
   it('shows title and preview of a short note', () => {
     setup()

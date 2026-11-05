@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NoteContextMenu } from './ContextMenu'
@@ -11,7 +11,11 @@ const BLOCKS = [
   { id: 'B2', name: 'Trabalho', color: '#7bc47f' }
 ]
 
-function setup(categoryIds: string[] = ['B1'], blocks = BLOCKS) {
+function setup(
+  categoryIds: string[] = ['B1'],
+  blocks = BLOCKS,
+  highlightDate: string | null = null
+) {
   const handlers = {
     onToggleCategory: vi.fn(),
     onOpen: vi.fn(),
@@ -22,7 +26,8 @@ function setup(categoryIds: string[] = ['B1'], blocks = BLOCKS) {
     onIcon: vi.fn(),
     onMove: vi.fn(),
     onDelete: vi.fn(),
-    onClose: vi.fn()
+    onClose: vi.fn(),
+    onHighlightChange: vi.fn()
   }
   render(
     <NoteContextMenu
@@ -33,11 +38,34 @@ function setup(categoryIds: string[] = ['B1'], blocks = BLOCKS) {
       space="notes"
       blocks={blocks}
       categoryIds={categoryIds}
+      highlightDate={highlightDate}
       {...handlers}
     />
   )
   return { ...handlers, user: userEvent.setup() }
 }
+
+describe('NoteContextMenu highlight', () => {
+  it('sets the date and stays open, so it can still be corrected', () => {
+    const { onHighlightChange, onClose } = setup()
+
+    fireEvent.change(screen.getByLabelText('Data de destaque'), {
+      target: { value: '2026-11-10' }
+    })
+
+    expect(onHighlightChange).toHaveBeenCalledWith('2026-11-10')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('shows the date of the note and removes it', async () => {
+    const { onHighlightChange } = setup(['B1'], BLOCKS, '2026-11-10')
+
+    expect(screen.getByLabelText<HTMLInputElement>('Data de destaque').value).toBe('2026-11-10')
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Remover data' }))
+
+    expect(onHighlightChange).toHaveBeenCalledWith(null)
+  })
+})
 
 describe('NoteContextMenu', () => {
   it.each([
@@ -142,6 +170,8 @@ describe('NoteContextMenu — stays inside the window', () => {
         space="notes"
         blocks={[]}
         categoryIds={[]}
+        highlightDate={null}
+        onHighlightChange={vi.fn()}
         onToggleCategory={vi.fn()}
         onOpen={vi.fn()}
         onCopy={vi.fn()}

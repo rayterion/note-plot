@@ -14,6 +14,8 @@ export type NoteCardData = {
   icon: NoteIcon | null
   /** Selo de estudo (só no espaço Estudos). */
   study: StudyBadge | null
+  /** Dia do destaque, se a nota está em destaque hoje; senão, null. */
+  highlight: string | null
 }
 
 export type CanvasNode =
@@ -39,6 +41,8 @@ export interface CanvasActions {
   /** Botão direito num cartão: posição na tela para o menu. */
   onNoteContextMenu: (id: Id, x: number, y: number) => void
   onNoteSelect: (id: Id) => void
+  /** Botão "Dispensar" do cartão em destaque. */
+  onNoteHighlightDismiss: (id: Id) => void
   /** Botão "Revisar" de um bloco da aba Estudos. */
   onBlockReview: (blockId: Id) => void
   onBlockDelete: (blockId: Id) => void

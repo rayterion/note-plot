@@ -18,6 +18,17 @@ describe('TabBar', () => {
     expect(screen.getByRole('tab', { name: /Estudos/ }).textContent).toBe('Estudos')
   })
 
+  it('marks the tabs that have highlighted notes', () => {
+    render(
+      <TabBar tab="notes" pending={0} highlighted={{ notes: 0, study: 2 }} onChange={vi.fn()} />
+    )
+    expect(screen.getByLabelText('2 em destaque')).toBeTruthy()
+    expect(screen.getByRole('tab', { name: /Notas/ }).querySelector('.tab-highlight')).toBeNull()
+    expect(
+      screen.getByRole('tab', { name: /Estudos/ }).querySelector('.tab-highlight')
+    ).not.toBeNull()
+  })
+
   it('switches tabs', async () => {
     const onChange = vi.fn()
     render(<TabBar tab="notes" pending={0} onChange={onChange} />)

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, NOTE_ICONS, type NoteColor, type NoteIcon } from '../../../core/style'
 import { COLOR_HEX, ICON_LABELS, NoteIconView } from '../style'
+import { HighlightDateField } from './HighlightDateField'
 
 export interface MenuBlock {
   id: Id
@@ -19,6 +20,9 @@ interface NoteContextMenuProps {
   blocks: MenuBlock[]
   /** Blocos em que a nota está. */
   categoryIds: Id[]
+  highlightDate: string | null
+  /** O menu fica aberto: dá para corrigir a data. */
+  onHighlightChange: (date: string | null) => void
   /** Marcar põe a nota no bloco; desmarcar tira. O menu fica aberto para marcar outros. */
   onToggleCategory: (blockId: Id, checked: boolean) => void
   onOpen: () => void
@@ -42,6 +46,8 @@ export function NoteContextMenu({
   space,
   blocks,
   categoryIds,
+  highlightDate,
+  onHighlightChange,
   onToggleCategory,
   onOpen,
   onCopy,
@@ -128,6 +134,10 @@ export function NoteContextMenu({
           )
         })
       )}
+      <div className="context-section">Destacar a partir de</div>
+      <div className="context-highlight">
+        <HighlightDateField date={highlightDate} onChange={onHighlightChange} />
+      </div>
       <div className="context-section">Cor</div>
       <div className="context-swatches">
         <button

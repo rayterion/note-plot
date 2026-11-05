@@ -180,6 +180,7 @@ const NoteNodeView = memo(function NoteNodeView({
           title={data.title}
           color={data.color}
           icon={data.icon}
+          highlighted={data.highlight !== null}
           onOpen={() => actions.onNoteEditRequest(id)}
         />
       ) : (
@@ -187,6 +188,7 @@ const NoteNodeView = memo(function NoteNodeView({
           {...data}
           onOpen={() => actions.onNoteOpen(id)}
           onCopy={() => actions.onNoteCopy(id)}
+          onDismissHighlight={() => actions.onNoteHighlightDismiss(id)}
         />
       )}
       <Handle
@@ -376,6 +378,7 @@ function CanvasInner({
       onNoteCopy: (...a) => actionsRef.current.onNoteCopy(...a),
       onNoteContextMenu: (...a) => actionsRef.current.onNoteContextMenu(...a),
       onNoteSelect: (...a) => actionsRef.current.onNoteSelect(...a),
+      onNoteHighlightDismiss: (...a) => actionsRef.current.onNoteHighlightDismiss(...a),
       onBlockReview: (...a) => actionsRef.current.onBlockReview(...a),
       onBlockDelete: (...a) => actionsRef.current.onBlockDelete(...a),
       onBlockArrange: (...a) => actionsRef.current.onBlockArrange(...a),

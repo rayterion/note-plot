@@ -26,10 +26,20 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   color: null,
   icon: null,
   study: null,
+  highlight: null,
   categoryIds: []
 })
 
 describe('toFlowNodes', () => {
+  it('updates the card when its highlight changes', () => {
+    const before = toFlowNodes([noteNode(0, 0)], [])
+    const highlighted = { ...noteNode(0, 0), highlight: '2026-11-04' } as CanvasNode
+
+    const [after] = toFlowNodes([highlighted], before)
+
+    expect(after!.data).toMatchObject({ highlight: '2026-11-04' })
+  })
+
   it('maps notes and blocks to their node types', () => {
     const flow = toFlowNodes(
       [
@@ -240,6 +250,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
+      highlight: null,
       categoryIds: ['B1']
     },
     {
@@ -253,6 +264,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
+      highlight: null,
       categoryIds: ['B2']
     },
     {
@@ -266,6 +278,7 @@ describe('matchStates', () => {
       color: null,
       icon: null,
       study: null,
+      highlight: null,
       categoryIds: ['B1', 'B2']
     }
   ]
@@ -348,6 +361,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       color: null,
       icon: null,
       study: null,
+      highlight: null,
       categoryIds: []
     },
     {
@@ -361,6 +375,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       color: null,
       icon: null,
       study: null,
+      highlight: null,
       categoryIds: ['B1', 'B2']
     }
   ]

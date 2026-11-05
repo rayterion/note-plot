@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { PanelState } from '../store/panel'
@@ -21,7 +21,9 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
     onResolve: vi.fn(),
     onToggleMaximize: vi.fn(),
     onRename: vi.fn(),
-    onDelete: vi.fn()
+    onDelete: vi.fn(),
+    onHighlightChange: vi.fn(),
+    onHighlightDismiss: vi.fn()
   }
   render(
     <SidePanel
@@ -38,6 +40,8 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
       icon="prompt"
       color={null}
       maximized={false}
+      highlightDate={null}
+      today="2026-11-04"
       Editor={FakeEditor}
       {...handlers}
       {...over}
@@ -45,6 +49,47 @@ function setup(panel: Partial<PanelState> = {}, over: Partial<SidePanelProps> = 
   )
   return { ...handlers, user: userEvent.setup() }
 }
+
+describe('SidePanel highlight', () => {
+  const dateField = () => screen.queryByLabelText<HTMLInputElement>('Data de destaque')
+
+  it('keeps the editor big: no date, no highlight row', () => {
+    setup()
+    expect(screen.queryByTestId('panel-highlight')).toBeNull()
+  })
+
+  it('the calendar button opens the date field', async () => {
+    const { user, onHighlightChange } = setup()
+
+    await user.click(screen.getByRole('button', { name: 'Data de destaque da nota' }))
+    fireEvent.change(dateField()!, { target: { value: '2026-11-10' } })
+
+    expect(onHighlightChange).toHaveBeenCalledWith('2026-11-10')
+  })
+
+  it('a note waiting for its day shows the date, with no dismiss', () => {
+    setup({}, { highlightDate: '2026-11-10' })
+
+    expect(dateField()!.value).toBe('2026-11-10')
+    expect(screen.queryByRole('button', { name: 'Dispensar' })).toBeNull()
+    expect(screen.getByTestId('panel-highlight').dataset.active).toBeUndefined()
+  })
+
+  it('a highlighted note says so and can be dismissed', async () => {
+    const { user, onHighlightDismiss } = setup({}, { highlightDate: '2026-11-01' })
+
+    expect(screen.getByTestId('panel-highlight').textContent).toContain('01/11/2026')
+    expect(screen.getByTestId('panel-highlight').dataset.active).toBe('true')
+    await user.click(screen.getByRole('button', { name: 'Dispensar' }))
+
+    expect(onHighlightDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('a highlighted note offers only "Dispensar", which can be undone', () => {
+    setup({}, { highlightDate: '2026-11-01' })
+    expect(screen.queryByRole('button', { name: 'Remover data' })).toBeNull()
+  })
+})
 
 describe('SidePanel', () => {
   it('shows the title (from the metadata) in an editable field, and the live word count', () => {

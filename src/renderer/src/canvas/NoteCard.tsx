@@ -1,6 +1,7 @@
 // Cartão de nota no canvas. Não edita: abrir leva ao painel lateral (arquivos podem ser enormes).
 
-import { Copy } from 'lucide-react'
+import { Bell, Copy } from 'lucide-react'
+import { formatDay } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
 import { badgeLabel } from '../study/badge'
@@ -16,8 +17,11 @@ export interface NoteCardProps {
   icon: NoteIcon | null
   /** Só no espaço Estudos. */
   study?: StudyBadge | null
+  /** Dia do destaque, se a nota está em destaque hoje. */
+  highlight?: string | null
   onOpen: () => void
   onCopy: () => void
+  onDismissHighlight?: () => void
 }
 
 export function NoteCard({
@@ -28,17 +32,42 @@ export function NoteCard({
   color,
   icon,
   study,
+  highlight,
   onOpen,
-  onCopy
+  onCopy,
+  onDismissHighlight
 }: NoteCardProps): React.JSX.Element {
+  const className = ['note-card', long && 'long', highlight && 'highlighted']
+    .filter(Boolean)
+    .join(' ')
   return (
     <div
-      className={long ? 'note-card long' : 'note-card'}
+      className={className}
       data-testid="note-card"
       data-color={color ?? undefined}
       style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
       onDoubleClick={onOpen}
     >
+      {/* Antes do texto: o cartão corta o que passa da altura máxima. */}
+      {highlight && (
+        <div className="note-highlight" data-testid="note-highlight">
+          <Bell size={12} />
+          <span>Destaque · {formatDay(highlight)}</span>
+          <button
+            type="button"
+            className="nodrag"
+            aria-label="Dispensar destaque"
+            title="Dispensar o destaque desta nota"
+            onClick={(e) => {
+              e.stopPropagation()
+              onDismissHighlight?.()
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            Dispensar
+          </button>
+        </div>
+      )}
       <div className="note-head">
         {icon && <NoteIconView icon={icon} />}
         <span className={title ? 'note-title' : 'note-title untitled'}>
@@ -81,6 +110,7 @@ export interface FarNoteCardProps {
   title: string
   color: NoteColor | null
   icon: NoteIcon | null
+  highlighted?: boolean
   onOpen: () => void
 }
 
@@ -88,10 +118,16 @@ export interface FarNoteCardProps {
  * Cartão visto de longe: só ícone e título, em letra que cresce com o afastamento (--far-title, posto
  * uma vez no canvas) e com a cor ocupando o cartão inteiro, para reconhecer cada caixa sem aproximar.
  */
-export function FarNoteCard({ title, color, icon, onOpen }: FarNoteCardProps): React.JSX.Element {
+export function FarNoteCard({
+  title,
+  color,
+  icon,
+  highlighted = false,
+  onOpen
+}: FarNoteCardProps): React.JSX.Element {
   return (
     <div
-      className="note-card far"
+      className={highlighted ? 'note-card far highlighted' : 'note-card far'}
       data-testid="note-card"
       data-color={color ?? undefined}
       style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
@@ -99,6 +135,7 @@ export function FarNoteCard({ title, color, icon, onOpen }: FarNoteCardProps): R
     >
       {/* Ícone na mesma linha do título: não rouba uma linha das três que cabem. */}
       <span className="far-title">
+        {highlighted && <Bell size={14} />}
         {icon && <NoteIconView icon={icon} size={14} />}
         {title || 'Sem título'}
       </span>

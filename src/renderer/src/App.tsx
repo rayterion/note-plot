@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
+import { highlightedNotes } from '../../core/highlight'
 import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
+import { HighlightTray } from './components/HighlightTray'
 import { ShortcutHelp } from './components/ShortcutHelp'
 import { matchShortcut } from './shortcuts'
 import { NoteContextMenu } from './components/ContextMenu'
@@ -21,6 +23,9 @@ import { TextEditor, TextReader } from './panel/TextEditor'
 import { Workspace } from './panel/Workspace'
 import type { BoardStore } from './store/boardStore'
 
+/** O destaque começa à meia-noite: com o app aberto, é aqui que a janela percebe o dia novo. */
+const CHECK_DAY_MS = 60_000
+
 export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const state = useStore(store)
 
@@ -30,6 +35,17 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
 
   useEffect(() => {
     void store.getState().init()
+  }, [store])
+
+  useEffect(() => {
+    const check = () => void store.getState().refreshToday()
+    const timer = setInterval(check, CHECK_DAY_MS)
+    // Timers param com o computador dormindo: ao voltar, a janela recebe o foco.
+    window.addEventListener('focus', check)
+    return () => {
+      clearInterval(timer)
+      window.removeEventListener('focus', check)
+    }
   }, [store])
 
   useEffect(() => {
@@ -77,9 +93,18 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     return toCanvas(
       notes,
       Object.values(state.blocks).filter((b) => (b.space ?? 'notes') === state.tab),
-      state.links.filter((l) => visible.has(l.fromNoteId) && visible.has(l.toNoteId))
+      state.links.filter((l) => visible.has(l.fromNoteId) && visible.has(l.toNoteId)),
+      state.today
     )
-  }, [state.notes, state.blocks, state.links, state.tab])
+  }, [state.notes, state.blocks, state.links, state.tab, state.today])
+
+  const highlighted = useMemo(() => {
+    const notes = Object.values(state.notes)
+    return {
+      notes: highlightedNotes(notes, 'notes', state.today),
+      study: highlightedNotes(notes, 'study', state.today)
+    }
+  }, [state.notes, state.today])
 
   const highlight = useMemo(
     () =>
@@ -110,7 +135,12 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       <header className="topbar">
         <span className="brand">Note Plot</span>
         {screen.kind === 'board' && (
-          <TabBar tab={state.tab} pending={pending} onChange={state.setTab} />
+          <TabBar
+            tab={state.tab}
+            pending={pending}
+            highlighted={{ notes: highlighted.notes.length, study: highlighted.study.length }}
+            onChange={state.setTab}
+          />
         )}
         <button
           type="button"
@@ -186,6 +216,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onNoteCopy={(id) => void state.copyNote(id)}
                   onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
                   onNoteSelect={state.selectNote}
+                  onNoteHighlightDismiss={(id) => void state.dismissHighlight(id)}
                   onBlockRename={state.renameBlock}
                   onCreateNote={state.createNote}
                   onCreateBlock={state.createBlock}
@@ -201,6 +232,17 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onBlockArrange={(blockId) => void state.arrangeBlock(blockId)}
                   onArrangeAll={() => void state.arrangeAll()}
                 />
+                {!state.review && (
+                  <HighlightTray
+                    notes={highlighted[state.tab]}
+                    onPick={(noteId) => {
+                      state.focusNote(noteId)
+                      void state.openNote(noteId)
+                    }}
+                    onDismiss={(noteId) => void state.dismissHighlight(noteId)}
+                    onDismissAll={() => void state.dismissAllHighlights()}
+                  />
+                )}
                 {state.tab === 'study' && stats && !state.review && (
                   <StudyDashboard
                     stats={stats}
@@ -239,6 +281,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   title={panelNote?.title ?? ''}
                   icon={panelNote?.icon ?? null}
                   color={panelNote?.color ?? null}
+                  highlightDate={panelNote?.highlightDate ?? null}
+                  today={state.today}
                   maximized={maximized}
                   Editor={TextEditor}
                   onChange={state.editPanel}
@@ -255,6 +299,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     setMaximized(false)
                     void state.deleteNote(panel.noteId)
                   }}
+                  onHighlightChange={(date) => void state.setNoteHighlight(panel.noteId, date)}
+                  onHighlightDismiss={() => void state.dismissHighlight(panel.noteId)}
                 />
               )
             }
@@ -270,6 +316,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           space={menuNote.space}
           blocks={menuBlocks}
           categoryIds={menuNote.categoryIds}
+          highlightDate={menuNote.highlightDate}
+          onHighlightChange={(date) => void state.setNoteHighlight(menu.noteId, date)}
           onToggleCategory={(blockId, checked) =>
             void (checked
               ? state.addNoteCategory(menu.noteId, blockId)

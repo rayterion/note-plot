@@ -1,11 +1,13 @@
 import type { NoteSummary } from '../../../core/board'
+import { isHighlighted } from '../../../core/highlight'
 import type { Block, Link } from '../../../core/model'
 import type { CanvasEdge, CanvasNode } from './types'
 
 export function toCanvas(
   notes: NoteSummary[],
   blocks: Block[],
-  links: Link[]
+  links: Link[],
+  today: string
 ): { nodes: CanvasNode[]; edges: CanvasEdge[] } {
   const blockIds = new Set(blocks.map((b) => b.id))
   const nodes: CanvasNode[] = [
@@ -28,6 +30,7 @@ export function toCanvas(
       color: n.color,
       icon: n.icon,
       study: n.study ?? null,
+      highlight: isHighlighted(n, today) ? n.highlightDate : null,
       categoryIds: n.categoryIds
     }))
   ]

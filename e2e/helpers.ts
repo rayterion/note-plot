@@ -69,6 +69,9 @@ interface SeedNote {
   categoryId: string | null
   /** Formato novo (nota em vários blocos); categoryId deve ser o primeiro. */
   categoryIds?: string[]
+  /** Dia do destaque (AAAA-MM-DD). */
+  highlightDate?: string
+  space?: 'notes' | 'study'
 }
 
 interface SeedBlock {
@@ -101,6 +104,8 @@ export async function seedFolder(
         position: n.position,
         categoryId: n.categoryId,
         ...(n.categoryIds ? { categoryIds: n.categoryIds } : {}),
+        ...(n.highlightDate ? { highlightDate: n.highlightDate } : {}),
+        ...(n.space ? { space: n.space } : {}),
         tags: [],
         createdAt: stamp,
         updatedAt: stamp

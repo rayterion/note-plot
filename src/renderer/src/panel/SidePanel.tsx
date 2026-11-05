@@ -1,8 +1,10 @@
 // Painel lateral: cabeçalho, barra de conflito e o editor de texto puro.
 
-import { Copy, Maximize2, Minimize2, Trash2, X } from 'lucide-react'
+import { Bell, CalendarDays, Copy, Maximize2, Minimize2, Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { formatDay, isHighlighted } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
+import { HighlightDateField } from '../components/HighlightDateField'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
@@ -25,6 +27,9 @@ export interface SidePanelProps {
   title: string
   icon: NoteIcon | null
   color: NoteColor | null
+  /** Dia a partir do qual a nota fica em destaque; null = sem data. */
+  highlightDate: string | null
+  today: string
   maximized: boolean
   Editor: EditorComponent
   onChange: (text: string) => void
@@ -36,6 +41,38 @@ export interface SidePanelProps {
   /** Título fica no metadado (não no .txt). */
   onRename: (title: string) => void
   onDelete: () => void
+  onHighlightChange: (date: string | null) => void
+  onHighlightDismiss: () => void
+}
+
+function HighlightRow({
+  date,
+  today,
+  onChange,
+  onDismiss
+}: {
+  date: string | null
+  today: string
+  onChange: (date: string | null) => void
+  onDismiss: () => void
+}): React.JSX.Element {
+  const active = date !== null && isHighlighted({ highlightDate: date }, today)
+  return (
+    <div
+      className="panel-highlight"
+      data-testid="panel-highlight"
+      data-active={active || undefined}
+    >
+      <Bell size={14} />
+      <span>{active ? `Em destaque desde ${formatDay(date)}` : 'Destacar a partir de'}</span>
+      <HighlightDateField date={date} removable={!active} onChange={onChange} />
+      {active && (
+        <button type="button" onClick={onDismiss}>
+          Dispensar
+        </button>
+      )}
+    </div>
+  )
 }
 
 function TitleField({
@@ -107,6 +144,8 @@ export function SidePanel({
   title,
   icon,
   color,
+  highlightDate,
+  today,
   maximized,
   Editor,
   onChange,
@@ -116,8 +155,12 @@ export function SidePanel({
   onResolve,
   onToggleMaximize,
   onRename,
-  onDelete
+  onDelete,
+  onHighlightChange,
+  onHighlightDismiss
 }: SidePanelProps): React.JSX.Element {
+  // A linha da data só ocupa espaço do editor se a nota tem data ou se foi pedida.
+  const [askingDate, setAskingDate] = useState(false)
   return (
     <aside
       className="side-panel"
@@ -133,6 +176,16 @@ export function SidePanel({
         <span className={`panel-status ${panel.status}`} data-testid="panel-status">
           {STATUS_LABEL[panel.status]}
         </span>
+        <button
+          type="button"
+          title="Data de destaque da nota"
+          aria-label="Data de destaque da nota"
+          aria-expanded={askingDate || highlightDate !== null}
+          disabled={highlightDate !== null}
+          onClick={() => setAskingDate(!askingDate)}
+        >
+          <CalendarDays size={15} />
+        </button>
         <button
           type="button"
           title="Copiar tudo (Ctrl+Shift+C)"
@@ -161,6 +214,14 @@ export function SidePanel({
           <X size={15} />
         </button>
       </header>
+      {(askingDate || highlightDate !== null) && (
+        <HighlightRow
+          date={highlightDate}
+          today={today}
+          onChange={onHighlightChange}
+          onDismiss={onHighlightDismiss}
+        />
+      )}
       {panel.status === 'conflict' && (
         <div className="panel-conflict" role="alert">
           {panel.conflict ? (
