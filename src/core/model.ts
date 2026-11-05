@@ -37,6 +37,11 @@ export interface NoteMeta {
   color?: NoteColor | null
   icon?: NoteIcon | null
   space?: Space
+  /**
+   * Dia (AAAA-MM-DD) a partir do qual a nota fica em destaque, até ser dispensada (a data sai daqui).
+   * Opcional: só existe enquanto há destaque. Um valor ilegível conta como sem data (ver board.ts).
+   */
+  highlightDate?: string | null
 }
 
 /** Bloco de categoria (.noteplot/blocks/<id>.json). */

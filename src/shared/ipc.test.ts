@@ -23,6 +23,8 @@ const handlers: IpcHandlers = {
   copyNote: unused,
   getTemplateVars: unused,
   setNoteStyle: unused,
+  setNoteHighlights: unused,
+  getToday: unused,
   setNoteTitle: unused,
   moveNote: unused,
   addNoteCategory: unused,

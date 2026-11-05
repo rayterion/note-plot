@@ -14,6 +14,7 @@ import {
 import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
 import { categoryFields, categoryIdsOf } from './categories'
 import { contentHash } from './hash'
+import { isDay } from './highlight'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { StudyBadge } from './studyService'
 import type { MetadataRepository, NoteRepository, TrashEntry } from './ports'
@@ -36,6 +37,8 @@ export interface NoteView extends Omit<NoteMeta, StoredCategories> {
   text: string
   /** Do metadado; o .txt guarda só o conteúdo. */
   title: string
+  /** Dia em que o destaque começa (ver highlight.ts); null = sem destaque. */
+  highlightDate: string | null
   /** Hash do texto: identifica a versão (conflitos, cache de vetores, revisões). */
   hash: string
   words: number
@@ -48,6 +51,7 @@ export interface NoteSummary extends Omit<NoteMeta, StoredCategories> {
   color: NoteColor | null
   icon: NoteIcon | null
   title: string
+  highlightDate: string | null
   hash: string
   words: number
   /** Começo do corpo, até PREVIEW_CHARS caracteres. */
@@ -124,6 +128,12 @@ export interface NotePosition {
   position: Point
 }
 
+/** Nova data de destaque de uma nota; null = sem destaque (é assim que se dispensa). */
+export interface NoteHighlight {
+  id: Id
+  date: string | null
+}
+
 export interface ArrangeResult {
   /** Notas que mudaram de lugar, já no lugar novo. */
   notes: NoteView[]
@@ -160,6 +170,11 @@ export interface NoteBoard {
   /** Põe as notas exatamente nestas posições (desfazer um "Organizar"). */
   placeNotes(positions: NotePosition[]): Promise<NoteView[]>
   setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
+  /**
+   * Define, troca ou tira (dispensa) a data de destaque; devolve as notas que mudaram.
+   * Não conta como edição (`updatedAt` fica). Nota que sumiu é ignorada; data inválida não grava nada.
+   */
+  setNoteHighlights(changes: NoteHighlight[]): Promise<NoteView[]>
   /** Muda o título (no metadado) e renomeia o .txt se o nome é do app; o conteúdo não muda. */
   setNoteTitle(id: Id, title: string): Promise<NoteView>
   /** Põe a nota também neste bloco. Uma nota sem categoria vai para perto dele. */
@@ -302,6 +317,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       categoryIds: categoryIdsOf({ categoryId, categoryIds }),
       space: m.space ?? 'notes',
       title: m.title ?? '',
+      // Data ilegível não invalida o metadado: a nota perderia lugar e categorias por causa dela.
+      highlightDate: isDay(m.highlightDate) ? m.highlightDate : null,
       text,
       hash: e.hash,
       words: e.words
@@ -309,8 +326,20 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
   }
 
   // O título é do metadado (é gravado); texto, hash e palavras vêm do .txt.
-  function metaOf({ text: _t, hash: _h, words: _w, categoryIds, ...m }: NoteView): NoteMeta {
-    return { ...m, ...categoryFields(categoryIds) }
+  function metaOf({
+    text: _t,
+    hash: _h,
+    words: _w,
+    categoryIds,
+    highlightDate,
+    ...m
+  }: NoteView): NoteMeta {
+    return {
+      ...m,
+      ...categoryFields(categoryIds),
+      // Metadado opcional: sem destaque, o campo nem aparece no arquivo.
+      ...(highlightDate === null ? {} : { highlightDate })
+    }
   }
 
   /** Blocos da nota que existem (um id pode apontar para um bloco apagado por fora). */
@@ -558,6 +587,21 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         throw new Error(`Ícone inválido: ${String(patch.icon)}`)
       }
       return saveMeta({ ...noteById(id), ...patch })
+    },
+
+    async setNoteHighlights(changes) {
+      for (const { date } of changes) {
+        if (date !== null && !isDay(date)) throw new Error(`Data inválida: ${String(date)}`)
+      }
+      const s = loaded()
+      const updated: NoteView[] = []
+      for (const { id, date } of changes) {
+        const current = s.notes.get(id)
+        if (current && current.highlightDate !== date) {
+          updated.push(await saveMeta({ ...current, highlightDate: date }))
+        }
+      }
+      return updated
     },
 
     async moveNote(id, position) {

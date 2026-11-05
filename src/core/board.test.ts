@@ -4,7 +4,8 @@ import {
   createBoard,
   summarizeNote,
   summarizeSnapshot,
-  type BoardDeps
+  type BoardDeps,
+  type NoteBoard
 } from './board'
 import { contentHash } from './hash'
 import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT, distance, inboxAnchor, overlaps, rectAt } from './layout'
@@ -1203,6 +1204,167 @@ describe('saveNoteText', () => {
     const result = await board.saveNoteText(note.id, 'Editado aqui', note.hash)
 
     expect(result).toEqual({ ok: false, reason: 'conflict', disk: null })
+  })
+})
+
+describe('setNoteHighlights', () => {
+  async function withNote() {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Pagar conta' })
+    return { board, note }
+  }
+
+  it('is optional: a new note has no date and none is written', async () => {
+    const { note } = await withNote()
+
+    expect(note.highlightDate).toBeNull()
+    expect(meta.notes.items.get(note.id)).not.toHaveProperty('highlightDate')
+  })
+
+  it('keeps the date in the metadata, never in the .txt', async () => {
+    const { board, note } = await withNote()
+
+    const [updated] = await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    expect(updated).toMatchObject({ id: note.id, highlightDate: '2026-11-10' })
+    expect(meta.notes.items.get(note.id)).toMatchObject({ highlightDate: '2026-11-10' })
+    expect(files.files.get(note.fileName)).toBe('Pagar conta')
+  })
+
+  it('removing the date leaves no trace in the metadata', async () => {
+    const { board, note } = await withNote()
+    await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    const [updated] = await board.setNoteHighlights([{ id: note.id, date: null }])
+
+    expect(updated?.highlightDate).toBeNull()
+    expect(meta.notes.items.get(note.id)).not.toHaveProperty('highlightDate')
+  })
+
+  it('does not count as an edit of the note', async () => {
+    const { board, note } = await withNote()
+    clock += 60_000
+
+    const [updated] = await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    expect(updated?.updatedAt).toBe(note.updatedAt)
+  })
+
+  it('changes several notes at once and returns only the ones that changed', async () => {
+    const { board, note } = await withNote()
+    const other = await board.createNote({ position: { x: 300, y: 0 } })
+    await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    const changed = await board.setNoteHighlights([
+      { id: note.id, date: '2026-11-10' },
+      { id: other.id, date: '2026-11-11' }
+    ])
+
+    expect(changed.map((n) => n.id)).toEqual([other.id])
+  })
+
+  it('rejects an invalid date without writing any of the changes', async () => {
+    const { board, note } = await withNote()
+    const other = await board.createNote({ position: { x: 300, y: 0 } })
+
+    await expect(
+      board.setNoteHighlights([
+        { id: other.id, date: '2026-11-10' },
+        { id: note.id, date: '2026-02-30' }
+      ])
+    ).rejects.toThrow(/data/i)
+
+    expect(meta.notes.items.get(other.id)).not.toHaveProperty('highlightDate')
+  })
+
+  it('ignores a note that no longer exists, so "dismiss all" still finishes', async () => {
+    const { board, note } = await withNote()
+    await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    const changed = await board.setNoteHighlights([
+      { id: 'SUMIU', date: null },
+      { id: note.id, date: null }
+    ])
+
+    expect(changed.map((n) => n.id)).toEqual([note.id])
+  })
+
+  it.each([
+    ['editing the text', (b, id) => b.updateNoteText(id, 'Novo texto')],
+    ['renaming', (b, id) => b.setNoteTitle(id, 'Outro título')],
+    ['moving', (b, id) => b.moveNote(id, { x: 900, y: 900 })],
+    ['changing the style', (b, id) => b.setNoteStyle(id, { color: 'azul' })],
+    ['moving to the other tab', (b, id) => b.setNoteSpace(id, 'study')]
+  ] satisfies [string, (b: NoteBoard, id: string) => Promise<unknown>][])(
+    'keeps the date after %s',
+    async (_label, change) => {
+      const { board, note } = await withNote()
+      await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+      await change(board, note.id)
+
+      expect(board.snapshot().notes[0]?.highlightDate).toBe('2026-11-10')
+      expect(meta.notes.items.get(note.id)).toMatchObject({ highlightDate: '2026-11-10' })
+    }
+  )
+
+  it('comes back from the trash with the note', async () => {
+    const { board, note } = await withNote()
+    await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    const { trashId } = await board.deleteNote(note.id)
+    const snapshot = await board.restore(trashId)
+
+    expect(snapshot.notes[0]?.highlightDate).toBe('2026-11-10')
+  })
+
+  it('survives closing and reopening the folder', async () => {
+    const { board, note } = await withNote()
+    await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes[0]?.highlightDate).toBe('2026-11-10')
+    expect(notes[0]?.id).toBe(note.id)
+  })
+
+  it('old metadata without the field reads as no date', async () => {
+    files.files.set('N1-a.txt', 'A')
+    await meta.notes.write(existingMeta({ fileName: 'N1-a.txt', title: 'A' }))
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes[0]?.highlightDate).toBeNull()
+  })
+
+  it('a garbled date reads as no date and the note keeps its place', async () => {
+    files.files.set('N1-a.txt', 'A')
+    await meta.notes.write(
+      existingMeta({ fileName: 'N1-a.txt', title: 'A', highlightDate: 'amanhã' })
+    )
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes).toHaveLength(1)
+    expect(notes[0]).toMatchObject({ id: 'N1', position: { x: 10, y: 20 }, highlightDate: null })
+  })
+
+  it('a date set on another machine counts as a change on reload', async () => {
+    const { board, note } = await withNote()
+    await meta.notes.write({ ...meta.notes.items.get(note.id)!, highlightDate: '2026-11-10' })
+
+    const { changed, snapshot } = await board.reload()
+
+    expect(changed).toBe(true)
+    expect(snapshot.notes[0]?.highlightDate).toBe('2026-11-10')
+  })
+
+  it('the summary sent to the window carries the date', async () => {
+    const { board, note } = await withNote()
+    const [updated] = await board.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+
+    expect(summarizeNote(updated!).highlightDate).toBe('2026-11-10')
   })
 })
 

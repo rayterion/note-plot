@@ -91,6 +91,7 @@ describe.skipIf(!hasModel)('semantic index with the real model', () => {
     words: text.split(/\s+/).filter(Boolean).length,
     color: null,
     icon: null,
+    highlightDate: null,
     space: 'notes'
   })
   const notes = [

@@ -23,6 +23,7 @@ export function summary(over: Partial<NoteSummary> = {}): NoteSummary {
     color: null,
     icon: null,
     space: 'notes',
+    highlightDate: null,
     study: null,
     ...over
   }
@@ -71,6 +72,8 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     copyNote: fail,
     getTemplateVars: fail,
     setNoteStyle: fail,
+    setNoteHighlights: fail,
+    getToday: async () => '2026-11-04',
     setNoteTitle: fail,
     moveNote: fail,
     addNoteCategory: fail,

@@ -14,6 +14,7 @@ import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports
 import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
+import { localDay } from '../core/highlight'
 import { decideStartup, rememberFolder } from '../core/startup'
 import { fillTemplate, findTemplateVars } from '../core/template'
 import { normalizeText } from '../core/text'
@@ -197,6 +198,10 @@ export function createSession(deps: SessionDeps): Session {
     getTemplateVars: (id, text) =>
       exclusive(async () => findTemplateVars(text ?? (await current().readNote(id)).text)),
     setNoteStyle: onBoard(async (b, id, patch) => summary(await b.setNoteStyle(id, patch))),
+    setNoteHighlights: onBoard(async (b, changes) =>
+      (await b.setNoteHighlights(changes)).map(summary)
+    ),
+    getToday: async () => localDay(deps.now()),
     setNoteTitle: onBoard(async (b, id, title) => summary(await b.setNoteTitle(id, title))),
     moveNote: onBoard(async (b, id, position) => summary(await b.moveNote(id, position))),
     addNoteCategory: onBoard(async (b, id, blockId) =>

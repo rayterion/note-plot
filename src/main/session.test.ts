@@ -686,6 +686,27 @@ describe('createSession (large files: summaries, read, save, copy, style)', () =
     })
   })
 
+  it('sets and removes highlight dates and returns the summaries', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(
+      session.setNoteHighlights([{ id: note.id, date: '2026-11-10' }])
+    ).resolves.toMatchObject([{ id: note.id, highlightDate: '2026-11-10' }])
+    await expect(session.setNoteHighlights([{ id: note.id, date: null }])).resolves.toMatchObject([
+      { id: note.id, highlightDate: null }
+    ])
+  })
+
+  it('tells the window which day it is, by the clock of the main process', async () => {
+    const local = new Date(2026, 10, 4, 23, 30)
+
+    await expect(createSession({ ...deps(), now: () => local }).getToday()).resolves.toBe(
+      '2026-11-04'
+    )
+  })
+
   it('notifies external changes with summaries', async () => {
     const d = deps()
     const session = createSession(d)

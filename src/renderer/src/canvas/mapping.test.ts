@@ -21,6 +21,7 @@ function note(id: string, ...categoryIds: string[]): NoteSummary {
     long: false,
     color: 'azul',
     icon: 'prompt',
+    highlightDate: null,
     space: 'notes'
   }
 }

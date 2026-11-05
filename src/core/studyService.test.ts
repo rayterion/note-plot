@@ -35,6 +35,7 @@ function note(id: string, over: Partial<NoteView> = {}): NoteView {
     updatedAt: '',
     color: null,
     icon: null,
+    highlightDate: null,
     space: 'study',
     ...over
   }

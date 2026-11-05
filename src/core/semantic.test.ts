@@ -64,6 +64,7 @@ function note(id: string, text: string): NoteView {
     words: text.split(/\s+/).filter(Boolean).length,
     color: null,
     icon: null,
+    highlightDate: null,
     space: 'notes'
   }
 }

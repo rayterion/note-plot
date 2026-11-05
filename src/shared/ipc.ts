@@ -7,6 +7,7 @@ import type {
   BoardSummary,
   CreateBlockInput,
   CreateNoteInput,
+  NoteHighlight,
   NotePosition,
   NoteStylePatch,
   NoteSummary,
@@ -71,6 +72,10 @@ export interface IpcHandlers {
   /** Variáveis `{{nome}}` da nota (do texto do editor, se dado), na ordem em que aparecem. */
   getTemplateVars: (id: Id, text?: string) => Promise<string[]>
   setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
+  /** Define, troca ou tira (dispensa) datas de destaque; devolve as notas que mudaram. */
+  setNoteHighlights: (changes: NoteHighlight[]) => Promise<NoteSummary[]>
+  /** Dia de hoje (AAAA-MM-DD) pelo relógio do processo principal. */
+  getToday: () => Promise<string>
   setNoteTitle: (id: Id, title: string) => Promise<NoteSummary>
   moveNote: (id: Id, position: Point) => Promise<NoteSummary>
   /** Põe a nota também neste bloco (uma nota pode estar em vários). */
@@ -136,6 +141,8 @@ export const IPC_CHANNELS = [
   'copyNote',
   'getTemplateVars',
   'setNoteStyle',
+  'setNoteHighlights',
+  'getToday',
   'setNoteTitle',
   'moveNote',
   'addNoteCategory',

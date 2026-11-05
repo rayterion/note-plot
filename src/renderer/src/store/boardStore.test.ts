@@ -25,6 +25,7 @@ function note(over: Partial<NoteSummary> = {}): NoteSummary {
     long: false,
     color: null,
     icon: null,
+    highlightDate: null,
     space: 'notes',
     ...over
   }
@@ -61,6 +62,8 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     copyNote: fail,
     getTemplateVars: fail,
     setNoteStyle: fail,
+    setNoteHighlights: fail,
+    getToday: async () => '2026-11-04',
     setNoteTitle: fail,
     moveNote: fail,
     addNoteCategory: fail,

@@ -17,6 +17,12 @@ describe('isNoteMeta', () => {
     expect(isNoteMeta({ ...meta, categoryId: 'b1' })).toBe(true)
   })
 
+  it('does not reject a note because of its highlight date (it reads as no date instead)', () => {
+    expect(isNoteMeta({ ...meta, highlightDate: '2026-11-10' })).toBe(true)
+    expect(isNoteMeta({ ...meta, highlightDate: null })).toBe(true)
+    expect(isNoteMeta({ ...meta, highlightDate: 42 })).toBe(true)
+  })
+
   it('accepts a note in several categories', () => {
     expect(isNoteMeta({ ...meta, categoryId: 'b1', categoryIds: ['b1', 'b2'] })).toBe(true)
     expect(isNoteMeta({ ...meta, categoryIds: [] })).toBe(true)
