@@ -12,6 +12,7 @@ import type {
   OpenFolderResult,
   RecentFolder
 } from '../../../shared/ipc'
+import { createHighlightSlice, type HighlightSlice } from './highlight'
 import { createPanelSlice, type PanelSlice, type UndoAction } from './panel'
 import { createStudySlice, type StudySlice } from './study'
 import { createTrashSlice, type TrashSlice } from './trash'
@@ -34,7 +35,7 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState extends PanelSlice, StudySlice, TrashSlice {
+export interface BoardState extends PanelSlice, StudySlice, TrashSlice, HighlightSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -120,7 +121,8 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
     /** Abre a pasta e decide a aba inicial (com atraso, Estudos). */
     async function openAndShow(folder: string): Promise<void> {
-      const result = await api.openFolder(folder)
+      const [result, today] = await Promise.all([api.openFolder(folder), api.getToday()])
+      set({ today })
       applyOpen(result)
       if (result.ok) {
         set({ tab: 'notes', review: null, awayBanner: null, trash: null, studySettings: null })
@@ -171,11 +173,13 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
     const study = createStudySlice({ api, set, get, putNote, attempt, setSnapshot })
     const trash = createTrashSlice({ api, set, get, setSnapshot, attempt })
+    const highlight = createHighlightSlice({ api, set, get, putNotes, attempt })
 
     return {
       ...panel,
       ...study,
       ...trash,
+      ...highlight,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -370,6 +374,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
       undo(action) {
         if (action.kind === 'trash') return get().undoDelete(action.trashId)
+        if (action.kind === 'highlight') return get().restoreHighlights(action.changes)
         return attempt(async () => putNotes(await api.placeNotes(action.positions)))
       },
 

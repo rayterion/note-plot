@@ -1,7 +1,13 @@
 // Painel lateral: o texto completo de uma nota, com gravação automática e conflitos.
 // Regra central: o texto digitado nunca é descartado sem o usuário escolher.
 
-import type { NotePosition, NoteStylePatch, NoteSummary, NoteText } from '../../../core/board'
+import type {
+  NoteHighlight,
+  NotePosition,
+  NoteStylePatch,
+  NoteSummary,
+  NoteText
+} from '../../../core/board'
 import type { Id } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import type { BoardState } from './boardStore'
@@ -11,6 +17,8 @@ export type UndoAction =
   | { kind: 'trash'; trashId: Id }
   /** Organizar: as notas voltam para onde estavam. */
   | { kind: 'layout'; positions: NotePosition[] }
+  /** Dispensar destaque: as notas voltam a ter estas datas. */
+  | { kind: 'highlight'; changes: NoteHighlight[] }
 
 export interface ToastState {
   message: string
