@@ -5,7 +5,7 @@ Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fa
 
 ## Usar com uma IA
 
-O botão **Prompt para IA**, no topo, copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA; quando termina, volta ao normal. O botão **Encerrar** interrompe a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
+O botão **Prompt para IA**, no topo, copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA e acompanha o que ela faz, inclusive de uma aba para a outra; quando termina, volta ao normal. O botão de mira no aviso para de acompanhar, e **Encerrar** interrompe a IA a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
 
 ## Desenvolvimento
 

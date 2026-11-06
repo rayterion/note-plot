@@ -44,6 +44,7 @@ Dois usos, em duas abas (Fase 7):
 
 - O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
 - Enquanto uma IA mexe na pasta, a janela fica em modo IA: luz nos cantos com as cores daquela IA, aviso com o nome e a tarefa, e notas que acendem ao serem mudadas. Quando ela termina, a janela volta ao normal sozinha.
+- A câmera acompanha a IA: o canvas desliza até o que ela está fazendo, e a aba muda junto se ela for para a outra.
 
 ### Busca
 
@@ -424,3 +425,7 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Sem laço e sem sync à toa.** O vigia só avisa de `commands.json`, nunca dos arquivos que o próprio app grava. Fora de uma sessão, o app só grava o manual, e só se ele mudou. Em pasta somente leitura, o manual falha em silêncio e o resto do app segue normal.
     - **Fora do alcance da IA, de propósito:** esvaziar a lixeira e responder revisões. A primeira é irreversível, e a segunda é o registro do que o usuário lembra.
     - **Visual:** brilho nos cantos, linha que corre pela borda e aviso de vidro escuro abaixo da barra do topo. Só `transform` e `opacity` são animados, e `prefers-reduced-motion` desliga o movimento. As cores vêm do nome que a IA informa (`aiTheme.ts`); uma IA desconhecida fica com o tema padrão. A camada não recebe cliques: o app segue usável, e o que o usuário editar ao mesmo tempo cai na barra de conflito de sempre.
+    - **A câmera segue a IA.** A cada operação, a janela recebe o board e depois o evento `aiFocus` (nota, bloco ou aba inteira), e o canvas desliza até lá em 600 ms, sem mudar o zoom à toa (mínimo de 60%, para os cartões continuarem legíveis). Se o alvo está na outra aba, ela muda junto. Edições diretas no `.txt` também são seguidas.
+    - **O lote roda no ritmo da câmera.** Sem isso, ele acabaria em milissegundos e só daria para ver o resultado. Cada operação espera 650 ms, com um teto de 6 s por lote, porque a IA está esperando a resposta. Em lotes enormes, a pausa encolhe, e a janela recebe o board no máximo a cada 250 ms, porque cada aviso leva o board inteiro; a última operação sempre aparece.
+    - **Excluir mostra antes.** Depois de excluir não sobra o que mostrar: a câmera vai até o item primeiro e fica 1,5 passo, para dar tempo de chegar e de ver.
+    - **O usuário vem primeiro.** Enquanto ele arrasta o canvas ou uma nota, a câmera não se mexe, e espera mais 4 s depois de ele soltar. Revisão em andamento e caixas abertas nunca são tiradas da frente. O botão de mira no aviso liga e desliga o acompanhamento; desligado, as notas continuam acendendo.
