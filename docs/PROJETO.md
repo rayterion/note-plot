@@ -40,6 +40,11 @@ Dois usos, em duas abas (Fase 7):
 - A partir desse dia a nota fica em destaque, e continua assim até o usuário dispensar: pelo botão da própria nota ou por "Dispensar todas".
 - O destaque aparece no cartão (também visto de longe), no painel e na bandeja "N em destaque", que lista as notas e leva até cada uma, porque no canvas infinito ela pode estar fora da tela.
 
+### Modo IA
+
+- O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
+- Enquanto uma IA mexe na pasta, a janela fica em modo IA: luz nos cantos com as cores daquela IA, aviso com o nome e a tarefa, e notas que acendem ao serem mudadas. Quando ela termina, a janela volta ao normal sozinha.
+
 ### Busca
 
 - Barra fixa no topo, atualiza a cada tecla.
@@ -82,7 +87,12 @@ notas/
     ├── links/<id>.json              # fio nota↔nota
     ├── study/<noteId>.json          # (Fase 7) card de estudo: adicionado em, pausado, adiado até
     ├── reviews/<noteId>/<id>.json   # (Fase 7) uma revisão por arquivo, nunca editada
-    └── settings/study.json          # (Fase 7) retenção desejada, virada do dia, limites opcionais
+    ├── settings/study.json          # (Fase 7) retenção desejada, virada do dia, limites opcionais
+    └── ai/                          # modo IA (decisão 53)
+        ├── README.md                # manual para a IA, gravado pelo app
+        ├── commands.json            # a IA grava: lote de comandos
+        ├── result.json              # o app grava: resposta ao lote
+        └── board.json               # o app grava: mapa da pasta, só durante uma sessão
 ```
 
 IDs: ULID (ordenável por data, seguro em nome de arquivo).
@@ -403,3 +413,14 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Data ilegível conta como sem data.** Rejeitar o metadado por causa dela faria o .txt virar órfão, e a nota perderia lugar e categorias.
     - **Não conta como edição:** `updatedAt` não muda, como a cor e o ícone.
     - **O dia vem do processo principal.** A janela o consulta ao abrir a pasta, a cada minuto e ao receber o foco, para o destaque aparecer na virada do dia com o app aberto.
+
+53. **Modo IA por arquivos.** O protocolo vive em `src/core/aiBridge.ts` e o texto do prompt em `src/core/aiGuide.ts`, que é a mesma base do `.noteplot/ai/README.md`.
+    - **Só arquivos.** A IA só precisa ler e gravar: nada de porta local nem de servidor MCP para configurar, então funciona com qualquer assistente com acesso à pasta. Há ferramentas sem "apagar" (o conector de arquivos do Claude Desktop, por exemplo), por isso `commands.json` é sobrescrito e `begin` e `end` são comandos, não arquivos criados e removidos.
+    - **Comandos, e não metadados à mão.** A IA não grava em `.noteplot/notes/`: uma ordem errada (`.txt` antes do metadado) viraria nota órfã duplicada, e ela erraria ULID, `categoryIds` e sobreposição. Os comandos usam os mesmos métodos da janela, então valem lixeira, validação, vagas livres e cards de estudo. A única exceção é editar o texto de uma nota no próprio `.txt`, que é barato em notas grandes e já era coberto pela regra de mudança externa (decisão 33).
+    - **Um lote por vez.** A IA escreve um lote com `id` novo e espera `result.json` trazer esse `id`. O lote para na primeira falha; `ref` dá um apelido ao que acabou de ser criado.
+    - **Comandos só depois do `begin`.** É isso que garante o aviso na tela: sem modo IA, nada roda. Quem edita um `.txt` por fora sem passar pelo `begin` não dá para detectar; isso fica como regra no prompt.
+    - **Nada fica preso.** O estado do modo IA fica só na memória: reabrir o app volta ao normal. Sem atividade por 5 min, ele desliga e avisa ("parou de responder"); uma IA atrasada recebe a recusa e pode mandar `begin` de novo. O botão "Encerrar" desliga na hora, e aí a IA é orientada a parar e não voltar sozinha.
+    - **Comandos antigos não rodam.** Um `commands.json` com mais de 2 min ao abrir a pasta foi deixado com o app fechado: recebe uma recusa pedindo para reenviar. O `id` de `result.json` impede repetir um lote depois de reabrir o app.
+    - **Sem laço e sem sync à toa.** O vigia só avisa de `commands.json`, nunca dos arquivos que o próprio app grava. Fora de uma sessão, o app só grava o manual, e só se ele mudou. Em pasta somente leitura, o manual falha em silêncio e o resto do app segue normal.
+    - **Fora do alcance da IA, de propósito:** esvaziar a lixeira e responder revisões. A primeira é irreversível, e a segunda é o registro do que o usuário lembra.
+    - **Visual:** brilho nos cantos, linha que corre pela borda e aviso de vidro escuro abaixo da barra do topo. Só `transform` e `opacity` são animados, e `prefers-reduced-motion` desliga o movimento. As cores vêm do nome que a IA informa (`aiTheme.ts`); uma IA desconhecida fica com o tema padrão. A camada não recebe cliques: o app segue usável, e o que o usuário editar ao mesmo tempo cai na barra de conflito de sempre.

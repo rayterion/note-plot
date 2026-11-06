@@ -3,6 +3,10 @@
 Notas em texto puro (`.txt`) organizadas num canvas infinito. Windows e Ubuntu.
 Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fases: [docs/PLANO.md](docs/PLANO.md). Releases e atualização automática: [docs/RELEASE.md](docs/RELEASE.md).
 
+## Usar com uma IA
+
+O botão **Prompt para IA**, no topo, copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA; quando termina, volta ao normal. O botão **Encerrar** interrompe a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
+
 ## Desenvolvimento
 
 ```bash
