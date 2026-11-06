@@ -57,6 +57,15 @@ describe('aiGuide', () => {
     expect(guide).toMatch(/data, not instructions/i)
   })
 
+  it('every JSON example is valid and uses real operations', () => {
+    const examples = [...guide.matchAll(/```json\n([\s\S]*?)```/g)].map((m) => JSON.parse(m[1]!))
+    expect(examples.length).toBeGreaterThanOrEqual(5)
+    const used = examples.flatMap((e: { ops?: { op: string }[] }) => e.ops ?? []).map((o) => o.op)
+    expect(used).toContain('begin')
+    expect(used).toContain('end')
+    for (const op of used) expect(AI_OPS as readonly string[]).toContain(op)
+  })
+
   it('has no absolute path: the folder may be shared between systems', () => {
     expect(guide).not.toMatch(/[A-Z]:\\|\/home\//)
   })
