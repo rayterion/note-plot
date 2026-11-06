@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AI_LEASE_MS, AI_PARTIAL_MS, AI_STALE_MS, createAiBridge } from './aiBridge'
+import {
+  AI_BATCH_BUDGET_MS,
+  AI_LEASE_MS,
+  AI_MIN_NOTIFY_MS,
+  AI_PARTIAL_MS,
+  AI_STALE_MS,
+  createAiBridge
+} from './aiBridge'
 import type { AiBridge, AiOps, AiStatus } from './aiBridge'
 import { MemoryAiChannel } from './testing/memory'
 
@@ -163,7 +170,12 @@ describe('createAiBridge', () => {
         clock
       )
       await quick.poll()
-      expect(seen).toEqual(['active', 'board', 'idle'])
+      expect(seen.filter((x, i) => x !== seen[i - 1])).toEqual([
+        'active',
+        'board',
+        'active',
+        'idle'
+      ])
     })
 
     it('truncates long names and tasks shown in the interface', async () => {
@@ -493,6 +505,180 @@ describe('createAiBridge', () => {
       channel.putCommands(JSON.stringify({ id: '1', ops: [begin] }), clock)
       await bridge.poll()
       expect(bridge.status().state).toBe('idle')
+    })
+  })
+
+  describe('showing the work', () => {
+    let focus: unknown[]
+    let waits: number[]
+    let log: string[]
+
+    function pacedBridge() {
+      focus = []
+      waits = []
+      log = []
+      return createAiBridge({
+        channel,
+        ops,
+        view: async () => ({ notes: [], blocks: [], links: [], trash: [], today: 'x' }),
+        now: () => new Date(clock),
+        onStatus: (s) => {
+          if (s.state === 'active') log.push(`actions:${s.actions}`)
+        },
+        onBoardChanged: () => log.push('board'),
+        onFocus: (target) => {
+          focus.push(target)
+          log.push('focus')
+        },
+        stepMs: 600,
+        wait: async (ms) => {
+          waits.push(ms)
+          clock += ms
+          log.push('wait')
+        }
+      })
+    }
+
+    async function run(list: unknown[]) {
+      bridge = pacedBridge()
+      await send('0', [begin])
+      log.length = 0
+      await send('1', list)
+    }
+
+    it('points at what it just created, with the id the AI could not know', async () => {
+      await run([
+        { op: 'createBlock', ref: 'b', name: 'Receitas' },
+        { op: 'createNote', ref: 'n', title: 'Bolo', blocks: ['b'] }
+      ])
+      expect(focus).toEqual([
+        { kind: 'node', id: 'B1' },
+        { kind: 'node', id: 'N2' }
+      ])
+    })
+
+    it('the window has the new item before being told to look at it', async () => {
+      await run([{ op: 'createNote', title: 'Bolo' }])
+      expect(log.indexOf('board')).toBeLessThan(log.indexOf('focus'))
+    })
+
+    it('shows the count going up during the batch', async () => {
+      await run([
+        { op: 'moveNote', id: 'N1', position: { x: 0, y: 0 } },
+        { op: 'moveNote', id: 'N1', position: { x: 1, y: 0 } }
+      ])
+      expect(log.filter((l) => l.startsWith('actions'))).toEqual(['actions:1', 'actions:2'])
+    })
+
+    it('goes to a note BEFORE deleting it, so the user sees it go', async () => {
+      const deleted: string[] = []
+      ops.deleteNote = async (id) => {
+        deleted.push(id)
+        log.push('delete')
+        return { trashId: 'T1' }
+      }
+      await run([{ op: 'deleteNote', id: 'N1' }])
+
+      expect(focus).toEqual([{ kind: 'node', id: 'N1' }])
+      expect(log.indexOf('focus')).toBeLessThan(log.indexOf('wait'))
+      expect(log.indexOf('wait')).toBeLessThan(log.indexOf('delete'))
+    })
+
+    it('stays on a note being deleted longer than the camera takes to arrive', async () => {
+      await run([{ op: 'deleteNote', id: 'N1' }])
+      expect(waits).toEqual([900])
+    })
+
+    it('a batch of deletions respects the same cap', async () => {
+      await run(Array.from({ length: 100 }, () => ({ op: 'deleteNote', id: 'N1' })))
+      expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(AI_BATCH_BUDGET_MS + 1)
+    })
+
+    it('a block being deleted gets the same', async () => {
+      await run([{ op: 'deleteBlock', id: 'B9' }])
+      expect(focus).toEqual([{ kind: 'node', id: 'B9' }])
+    })
+
+    it('points at the first note of a new wire', async () => {
+      await run([{ op: 'link', from: 'N1', to: 'N2' }])
+      expect(focus).toEqual([{ kind: 'node', id: 'N1' }])
+    })
+
+    it('points at the tab that was arranged', async () => {
+      await run([{ op: 'arrangeAll', space: 'study' }])
+      expect(focus).toEqual([{ kind: 'space', space: 'study' }])
+    })
+
+    it('a note moved to the other tab is followed there', async () => {
+      await run([{ op: 'setSpace', id: 'N1', space: 'study' }])
+      expect(focus).toEqual([{ kind: 'node', id: 'N1' }])
+    })
+
+    it('a search moves nothing and costs no time', async () => {
+      await run([{ op: 'search', query: 'oi' }])
+      expect(focus).toEqual([])
+      expect(waits).toEqual([])
+    })
+
+    it('a small batch runs at the pace of the camera', async () => {
+      await run([
+        { op: 'moveNote', id: 'N1', position: { x: 0, y: 0 } },
+        { op: 'moveNote', id: 'N1', position: { x: 1, y: 0 } }
+      ])
+      expect(waits).toEqual([600, 600])
+    })
+
+    it('a huge batch is capped: the AI is never left waiting', async () => {
+      await run(
+        Array.from({ length: 200 }, (_, x) => ({ op: 'moveNote', id: 'N1', position: { x, y: 0 } }))
+      )
+      expect(waits.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(AI_BATCH_BUDGET_MS)
+    })
+
+    it('a huge batch does not flood the window with the whole board', async () => {
+      await run(
+        Array.from({ length: 200 }, (_, x) => ({ op: 'moveNote', id: 'N1', position: { x, y: 0 } }))
+      )
+      const boards = log.filter((l) => l === 'board').length
+      expect(boards).toBeLessThanOrEqual(AI_BATCH_BUDGET_MS / AI_MIN_NOTIFY_MS + 2)
+      expect(boards).toBeGreaterThan(1)
+    })
+
+    it('the end of a huge batch is always shown', async () => {
+      const list = Array.from({ length: 200 }, (_, i) => ({
+        op: 'moveNote',
+        id: `N${i}`,
+        position: { x: i, y: 0 }
+      }))
+      await run(list)
+      expect(focus.at(-1)).toEqual({ kind: 'node', id: 'N199' })
+    })
+
+    it('an invalid operation does not send the camera anywhere', async () => {
+      await run([{ op: 'deleteNote' }])
+      expect(focus).toEqual([])
+    })
+
+    it('stopping in the middle of a batch refuses the rest', async () => {
+      bridge = pacedBridge()
+      await send('0', [begin])
+      ops.moveNote = async () => {
+        bridge.stop()
+        return {}
+      }
+      const result = await send('1', [
+        { op: 'moveNote', id: 'N1', position: { x: 0, y: 0 } },
+        { op: 'deleteNote', id: 'N1' }
+      ])
+      expect(result).toMatchObject({ ok: false })
+      expect(ops.calls.map((c) => c[0])).not.toContain('deleteNote')
+    })
+
+    it('without a pace set, nothing waits', async () => {
+      await send('0', [begin])
+      const started = Date.now()
+      await send('1', [{ op: 'deleteNote', id: 'N1' }])
+      expect(Date.now() - started).toBeLessThan(200)
     })
   })
 

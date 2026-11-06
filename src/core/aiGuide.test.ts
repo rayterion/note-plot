@@ -66,6 +66,11 @@ describe('aiGuide', () => {
     for (const op of used) expect(AI_OPS as readonly string[]).toContain(op)
   })
 
+  it('warns that the window follows the work, so batches take a few seconds', () => {
+    expect(guide).toMatch(/follows/i)
+    expect(guide).toMatch(/a few\s+seconds/i)
+  })
+
   it('has no absolute path: the folder may be shared between systems', () => {
     expect(guide).not.toMatch(/[A-Z]:\\|\/home\//)
   })

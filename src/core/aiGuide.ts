@@ -78,10 +78,14 @@ Overwrite the whole of \`.noteplot/ai/commands.json\` (UTF-8) with one batch:
 
 - \`id\`: any text, different in every batch. Using "1", "2", "3"… is fine.
 - \`ops\`: operations, run in order. Put many in one batch: it is much faster than many batches.
+  The window follows your work, moving to each thing you touch and to the other tab if needed, so
+  the user watches it happen. Order the operations as a sensible story, and keep related ones
+  together.
 - After writing, read \`.noteplot/ai/result.json\` until its \`id\` equals yours. Only then send the
   next batch: a new batch replaces the file, so an unanswered batch would be lost.
 
-The app usually answers in 1 or 2 seconds, and up to about 12 seconds on synced or network drives.
+The app runs a batch at a pace the user can watch, so a batch with many operations takes a few
+seconds. Besides that, it answers in 1 or 2 seconds, and up to about 12 on synced or network drives.
 Reading the file again is the way to wait; if you can run commands, pause a second between reads.
 If \`id\` still does not match after about 30 seconds, Note Plot is not open on this folder: stop and
 ask the user to open it. Change nothing in the meantime.

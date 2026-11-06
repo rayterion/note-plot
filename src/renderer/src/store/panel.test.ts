@@ -363,7 +363,7 @@ describe('creating notes opens them in the panel', () => {
 
     await store.getState().requestEdit('N1')
 
-    expect(store.getState().focus?.noteId).toBe('N1')
+    expect(store.getState().focus?.nodeId).toBe('N1')
     expect(store.getState().panel?.noteId).toBe('N1')
   })
 })

@@ -1,3 +1,4 @@
+import { Crosshair } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { AiStatus } from '../../../core/aiBridge'
 import { aiTheme } from './aiTheme'
@@ -14,6 +15,9 @@ interface AiOverlayProps {
   /** Notas que a IA acabou de mexer: acendem um instante, onde quer que estejam. */
   touched: string[]
   onStop: () => void
+  /** A câmera está acompanhando a IA. */
+  following: boolean
+  onToggleFollow: () => void
 }
 
 /** Os cartões são desenhados pelo canvas; uma regra por id evita repassar isso por todos os nós. */
@@ -28,7 +32,13 @@ function touchedCss(ids: string[], color: string): string {
 const actionsLabel = (n: number) => (n === 1 ? '1 ação' : `${n} ações`)
 
 /** Brilho nas bordas da janela e o aviso: o usuário sempre sabe que uma IA está mexendo na pasta. */
-export function AiOverlay({ status, touched, onStop }: AiOverlayProps): React.JSX.Element | null {
+export function AiOverlay({
+  status,
+  touched,
+  onStop,
+  following,
+  onToggleFollow
+}: AiOverlayProps): React.JSX.Element | null {
   const active = status.state === 'active' ? status : null
   // Guarda a última sessão para a saída suave: sem ela, o brilho sumiria sem as cores.
   const [shown, setShown] = useState<ActiveStatus | null>(active)
@@ -77,6 +87,16 @@ export function AiOverlay({ status, touched, onStop }: AiOverlayProps): React.JS
               <span className="ai-sign-count">{actionsLabel(active.actions)}</span>
             )}
           </div>
+          <button
+            type="button"
+            className="ai-sign-follow"
+            aria-label="Seguir a IA"
+            aria-pressed={following}
+            title={following ? 'Seguindo a IA. Clique para parar.' : 'Clique para seguir a IA.'}
+            onClick={onToggleFollow}
+          >
+            <Crosshair size={14} aria-hidden="true" />
+          </button>
           <button type="button" title="Tira a IA da pasta e volta ao normal" onClick={onStop}>
             Encerrar
           </button>

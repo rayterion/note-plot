@@ -1,6 +1,6 @@
 // API falsa para testar o store da janela sem o processo principal.
 
-import type { AiStatus } from '../../../core/aiBridge'
+import type { AiFocus, AiStatus } from '../../../core/aiBridge'
 import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { UpdateStatus } from '../../../core/update'
@@ -52,6 +52,7 @@ export interface FakeApi {
   emitSemantic: (s: SemanticStatus) => void
   emitUpdate: (s: UpdateStatus) => void
   emitAi: (s: AiStatus) => void
+  emitAiFocus: (t: AiFocus) => void
 }
 
 export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): FakeApi {
@@ -123,6 +124,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
       else if (event === 'semanticStatus')
         emitters.emitSemantic = listener as FakeApi['emitSemantic']
       else if (event === 'aiStatus') emitters.emitAi = listener as FakeApi['emitAi']
+      else if (event === 'aiFocus') emitters.emitAiFocus = listener as FakeApi['emitAiFocus']
       else emitters.emitUpdate = listener as FakeApi['emitUpdate']
       return () => {}
     },
@@ -133,6 +135,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     emitBoardChanged: (s) => emitters.emitBoardChanged?.(s),
     emitSemantic: (s) => emitters.emitSemantic?.(s),
     emitUpdate: (s) => emitters.emitUpdate?.(s),
-    emitAi: (s) => emitters.emitAi?.(s)
+    emitAi: (s) => emitters.emitAi?.(s),
+    emitAiFocus: (t) => emitters.emitAiFocus?.(t)
   }
 }

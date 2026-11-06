@@ -72,7 +72,9 @@ export interface CanvasProps extends CanvasActions {
   /** Notas que casam com a busca (pelo texto ou só pelo significado); null = sem busca ativa. */
   highlight: ReadonlyMap<Id, 'text' | 'semantic'> | null
   /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
-  focus: { noteId: Id; seq: number } | null
+  focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
+  /** O usuário pegou ou soltou o canvas, ou uma nota. */
+  onUserNavigating?: (active: boolean) => void
   /** Nota aberta no painel lateral (destacada no canvas). */
   openNoteId: Id | null
 }

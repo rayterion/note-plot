@@ -202,3 +202,137 @@ test('works when the AI folder is deleted by hand', async () => {
 
   await expect(overlay(win)).toBeVisible()
 })
+
+// ---- A câmera acompanha a IA ----
+
+/** Distância entre o centro do item e o centro do canvas visível. */
+async function offCenter(win: Page, item: string): Promise<number> {
+  const canvas = (await win.getByTestId('canvas').boundingBox())!
+  const box = await win.locator(item).boundingBox()
+  if (!box) return Infinity
+  return Math.hypot(
+    box.x + box.width / 2 - (canvas.x + canvas.width / 2),
+    box.y + box.height / 2 - (canvas.y + canvas.height / 2)
+  )
+}
+
+const expectCentered = (win: Page, item: string) =>
+  expect.poll(() => offCenter(win, item), { timeout: 5000 }).toBeLessThan(30)
+
+const CARD = (id: string) => `[data-note-id="${id}"] .note-card`
+const BLOCK = '.react-flow__node-block'
+const tab = (win: Page, name: string) => win.getByRole('tab', { name })
+
+async function seededWindow() {
+  await seedFolder(folder, {
+    notes: [
+      { id: 'N1', text: 'Primeira', position: { x: 0, y: 0 }, categoryId: null },
+      { id: 'N2', text: 'Segunda', position: { x: 300, y: 0 }, categoryId: null }
+    ]
+  })
+  return open()
+}
+
+test('a block created far to the right ends up in the center of the screen', async () => {
+  const win = await seededWindow()
+  await send([begin])
+
+  await send([{ op: 'createBlock', name: 'Longe', position: { x: 4000, y: 300 } }])
+
+  await expectCentered(win, BLOCK)
+})
+
+test('a note created far away is centered, and so is the next one', async () => {
+  const win = await seededWindow()
+  await send([begin])
+
+  const result = await send([
+    { op: 'createNote', ref: 'a', title: 'Longe', position: { x: -3000, y: 800 } }
+  ])
+  const { id } = (result['results'] as { id: string }[])[0]!
+  await expectCentered(win, CARD(id))
+
+  await send([{ op: 'moveNote', id: 'N1', position: { x: 2500, y: -900 } }])
+  await expectCentered(win, CARD('N1'))
+})
+
+test('goes to the study tab with the AI, centers its work there and comes back', async () => {
+  const win = await seededWindow()
+  await send([begin])
+
+  const result = await send([
+    { op: 'createNote', title: 'Card', space: 'study', position: { x: 1500, y: 700 } }
+  ])
+  const { id } = (result['results'] as { id: string }[])[0]!
+
+  await expect(tab(win, 'Estudos')).toHaveAttribute('aria-selected', 'true')
+  await expectCentered(win, CARD(id))
+
+  await send([{ op: 'moveNote', id: 'N2', position: { x: 900, y: 900 } }])
+  await expect(tab(win, 'Notas')).toHaveAttribute('aria-selected', 'true')
+  await expectCentered(win, CARD('N2'))
+})
+
+test('visits a note before deleting it', async () => {
+  const win = await seededWindow()
+  await send([begin])
+  await send([{ op: 'moveNote', id: 'N1', position: { x: 3000, y: 0 } }])
+  await send([{ op: 'moveNote', id: 'N2', position: { x: -3000, y: 0 } }])
+  await expectCentered(win, CARD('N2'))
+
+  await writeFile(
+    aiFile('commands.json'),
+    JSON.stringify({ id: 'del', ops: [{ op: 'deleteNote', id: 'N1' }] })
+  )
+
+  await expect
+    .poll(() => offCenter(win, CARD('N1')), { timeout: 3000, intervals: [50] })
+    .toBeLessThan(30)
+  await expect(win.locator(CARD('N1'))).toHaveCount(0)
+})
+
+test('the count on the sign climbs while a batch runs', async () => {
+  const win = await seededWindow()
+  await send([begin])
+
+  await writeFile(
+    aiFile('commands.json'),
+    JSON.stringify({
+      id: 'lote',
+      ops: [1, 2, 3, 4].map((n) => ({ op: 'createNote', title: `Nota ${n}` }))
+    })
+  )
+
+  await expect(sign(win)).toContainText('2 ações')
+  await expect(sign(win)).toContainText('4 ações')
+})
+
+test('with following off, the screen stays where the user left it', async () => {
+  const win = await seededWindow()
+  await send([begin])
+  await win.getByRole('button', { name: 'Seguir a IA' }).click()
+
+  await send([{ op: 'createNote', title: 'Card', space: 'study' }])
+
+  await expect(tab(win, 'Notas')).toHaveAttribute('aria-selected', 'true')
+})
+
+test('dragging the canvas takes the camera back from the AI', async () => {
+  const win = await seededWindow()
+  await send([begin])
+  const canvas = (await win.getByTestId('canvas').boundingBox())!
+
+  await win.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height - 60)
+  await win.mouse.down()
+  await win.mouse.move(canvas.x + canvas.width / 2 + 60, canvas.y + canvas.height - 100, {
+    steps: 5
+  })
+
+  const before = await win.locator(CARD('N1')).boundingBox()
+  await send([{ op: 'moveNote', id: 'N2', position: { x: 2000, y: 2000 } }])
+  await win.waitForTimeout(800)
+  const after = await win.locator(CARD('N1')).boundingBox()
+  await win.mouse.up()
+
+  expect(after).toEqual(before)
+})

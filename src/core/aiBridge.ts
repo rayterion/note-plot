@@ -19,6 +19,13 @@ export const AI_STALE_MS = 2 * 60_000
 /** JSON quebrado mais novo que isto pode ser um arquivo ainda sendo gravado: espera. */
 export const AI_PARTIAL_MS = 5_000
 
+/** Tempo para a janela mostrar uma operação; perto da duração da câmera em Canvas.tsx. */
+export const AI_STEP_MS = 650
+/** Um lote nunca passa disto só por mostrar o trabalho: a IA está esperando a resposta. */
+export const AI_BATCH_BUDGET_MS = 6_000
+/** Cada aviso à janela leva o board inteiro: em lotes enormes, nem toda operação ganha o seu. */
+export const AI_MIN_NOTIFY_MS = 250
+
 const MAX_AGENT = 40
 const MAX_TASK = 120
 const MAX_SUMMARY = 200
@@ -35,6 +42,9 @@ export interface AiSessionEnd {
 export type AiStatus =
   | { state: 'idle'; last?: AiSessionEnd }
   | { state: 'active'; agent: string; task: string; startedAt: string; actions: number }
+
+/** Onde a janela deve olhar: uma nota ou bloco, ou uma aba inteira. */
+export type AiFocus = { kind: 'node'; id: Id } | { kind: 'space'; space: Space }
 
 /** O que a ponte usa do app: são os mesmos métodos que a janela chama. */
 export interface AiOps {
@@ -112,6 +122,11 @@ export interface AiBridgeDeps {
   /** Os métodos gravam sem avisar a janela (quem os chama costuma ser ela). */
   onBoardChanged: () => void
   onError?: (error: unknown) => void
+  /** Pede à janela para mostrar o que a IA está fazendo. Sempre depois do board que o contém. */
+  onFocus?: (target: AiFocus) => void
+  /** Pausa por operação, para dar tempo de ver; sem ela, o lote roda de uma vez. */
+  stepMs?: number
+  wait?: (ms: number) => Promise<void>
 }
 
 export interface AiBridge {
@@ -165,6 +180,28 @@ type Answer = Record<string, unknown>
 const OP_NAMES: readonly string[] = AI_OPS
 /** Só consulta: não conta como ação nem avisa a janela. */
 const READ_ONLY: readonly string[] = ['search']
+
+/** Operações cujo `id` é o que a janela deve mostrar depois de feitas. */
+const SHOWS_ID: readonly string[] = [
+  'setText',
+  'setTitle',
+  'moveNote',
+  'setStyle',
+  'setHighlight',
+  'addToBlock',
+  'removeFromBlock',
+  'moveToBlock',
+  'setSpace',
+  'renameBlock',
+  'moveBlock',
+  'arrangeBlock',
+  'suspendCard',
+  'buryCard'
+]
+/** Depois de excluir não há o que mostrar: a janela vai até lá antes. */
+const SHOWS_BEFORE: readonly string[] = ['deleteNote', 'deleteBlock']
+/** A câmera precisa chegar e ainda sobrar um instante para ver o item antes de ele sumir. */
+const BEFORE_WEIGHT = 1.5
 
 const NOT_ACTIVE = 'AI mode is off: send a begin operation before anything else.'
 const STOPPED =
@@ -276,7 +313,8 @@ function idOfResult(raw: string | null): string | null {
 }
 
 export function createAiBridge(deps: AiBridgeDeps): AiBridge {
-  const { channel, ops, view, now, onStatus, onBoardChanged, onError } = deps
+  const { channel, ops, view, now, onStatus, onBoardChanged, onError, onFocus } = deps
+  const { stepMs = 0, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = deps
 
   let status: AiStatus = { state: 'idle' }
   let stoppedByUser = false
@@ -492,12 +530,43 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
     return handlers[name as keyof typeof handlers](args)
   }
 
+  function node(args: Args, key: string): AiFocus | null {
+    const value = args[key]
+    return typeof value === 'string' && value
+      ? { kind: 'node', id: refs.get(value) ?? value }
+      : null
+  }
+
+  function focusAfter(name: string, args: Args, answer: Answer): AiFocus | null {
+    if (name === 'createNote' || name === 'createBlock') return node(answer, 'id')
+    if (name === 'link') return node(args, 'from')
+    if (name === 'arrangeAll') return { kind: 'space', space: space(args['space'] ?? 'notes') }
+    return SHOWS_ID.includes(name) ? node(args, 'id') : null
+  }
+
   async function runBatch(batchId: string, list: unknown[]): Promise<void> {
     const results: Answer[] = []
     let error: string | null = null
     let skipped = 0
-    let changed = false
+    let unseen = false
+    let focus: AiFocus | null = null
+    let lastShown = 0
     let ending: AiStatus | null = null
+    const weight = (item: unknown) =>
+      SHOWS_BEFORE.includes(String((item as Args | null)?.['op'])) ? BEFORE_WEIGHT : 1
+    const total = list.reduce<number>((sum, item) => sum + weight(item), 0)
+    const pace = total > 0 ? Math.min(stepMs, AI_BATCH_BUDGET_MS / total) : 0
+    const pause = (units = 1) => (pace > 0 ? wait(pace * units) : Promise.resolve())
+
+    /** Janela primeiro: quando o pedido de olhar chega, o item novo já está lá. */
+    const show = () => {
+      lastShown = clock()
+      unseen = false
+      onBoardChanged()
+      onStatus(status)
+      if (focus) onFocus?.(focus)
+      focus = null
+    }
 
     for (const [index, item] of list.entries()) {
       if (disposed) {
@@ -508,6 +577,11 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       const args = (item ?? {}) as Args
       const name = String(args['op'] ?? '')
       try {
+        const before = active() && SHOWS_BEFORE.includes(name) ? node(args, 'id') : null
+        if (before) {
+          onFocus?.(before)
+          await pause(BEFORE_WEIGHT)
+        }
         const answer = await runOne(name, args)
         const ref = name === 'createNote' || name === 'createBlock' ? args['ref'] : undefined
         results.push({ op: name, ok: true, ...(ref ? { ref } : {}), ...answer })
@@ -519,7 +593,10 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
         } else if (name !== 'begin' && !READ_ONLY.includes(name)) {
           const current = active()
           if (current) status = { ...current, actions: current.actions + 1 }
-          changed = true
+          unseen = true
+          focus = focusAfter(name, args, answer) ?? focus
+          if (clock() - lastShown >= AI_MIN_NOTIFY_MS) show()
+          if (!before) await pause()
         }
       } catch (e) {
         error = e instanceof Error ? e.message : String(e)
@@ -531,9 +608,8 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
 
     lastActivity = clock()
     const hadSession = active() !== null
-    if (changed) onBoardChanged()
+    if (unseen) show()
     if (ending) setStatus(ending)
-    else if (changed) onStatus(status)
     if (hadSession && !disposed) await writeBoard()
     await reply({
       id: batchId,

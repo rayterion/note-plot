@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AiStatus } from '../../../core/aiBridge'
-import { AI_TOUCH_MS } from './ai'
+import { AI_FOLLOW_PAUSE_MS, AI_TOUCH_MS } from './ai'
 import { createBoardStore, type BoardStore } from './boardStore'
 import { fakeApi, summary, type FakeApi } from './testing'
 
@@ -151,6 +151,170 @@ describe('AI mode in the window', () => {
       fake.emitAi(idle())
 
       expect(store.getState().aiTouched).toEqual(['A'])
+    })
+  })
+
+  describe('following the AI', () => {
+    const study = summary({ id: 'S', space: 'study' })
+    const block = { id: 'B', name: 'Casa', position: { x: 0, y: 0 }, color: '#000' }
+    const open = summary({ id: 'A' })
+
+    async function following(over: Parameters<typeof fakeApi>[0] = {}) {
+      const fake = fakeApi(over, [open, study])
+      const store = await openStore(fake)
+      fake.emitBoardChanged({ notes: [open, study], blocks: [block], links: [] })
+      fake.emitAi(active)
+      return { fake, store }
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+    })
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('centers what the AI is working on', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      expect(store.getState().focus).toMatchObject({ nodeId: 'A', follow: true })
+    })
+
+    it('blocks count too', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'B' })
+      expect(store.getState().focus).toMatchObject({ nodeId: 'B' })
+    })
+
+    it('goes to the other tab with the AI', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'S' })
+
+      expect(store.getState().tab).toBe('study')
+      expect(store.getState().focus).toMatchObject({ nodeId: 'S', follow: true })
+    })
+
+    it('and comes back', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'S' })
+      vi.advanceTimersByTime(1000)
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      expect(store.getState().tab).toBe('notes')
+    })
+
+    it('a whole tab means showing the whole tab', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'space', space: 'study' })
+
+      expect(store.getState().tab).toBe('study')
+      expect(store.getState().focus).toMatchObject({ nodeId: null, follow: true })
+    })
+
+    it('ignores something the window does not have', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'SUMIU' })
+      expect(store.getState().focus).toBeNull()
+    })
+
+    it('never moves the screen outside AI mode', async () => {
+      const fake = fakeApi({}, [open])
+      const store = await openStore(fake)
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      expect(store.getState().focus).toBeNull()
+    })
+
+    it('an edit made straight in the .txt is followed too', async () => {
+      const { fake, store } = await following()
+      fake.emitBoardChanged({
+        notes: [open, { ...study, hash: 'novo' }],
+        blocks: [block],
+        links: []
+      })
+      expect(store.getState().tab).toBe('study')
+      expect(store.getState().focus).toMatchObject({ nodeId: 'S' })
+    })
+
+    it('does not aim twice at the same note for a single change', async () => {
+      const { fake, store } = await following()
+      fake.emitBoardChanged({
+        notes: [{ ...open, hash: 'novo' }, study],
+        blocks: [block],
+        links: []
+      })
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      expect(store.getState().focus?.seq).toBe(1)
+    })
+
+    it('but goes back to a note the AI changes again later', async () => {
+      const { fake, store } = await following()
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      vi.advanceTimersByTime(1000)
+      fake.emitAiFocus({ kind: 'node', id: 'A' })
+      expect(store.getState().focus?.seq).toBe(2)
+    })
+
+    describe('the user comes first', () => {
+      it('the sign turns following off and on', async () => {
+        const { fake, store } = await following()
+
+        store.getState().toggleAiFollow()
+        fake.emitAiFocus({ kind: 'node', id: 'S' })
+        expect(store.getState().tab).toBe('notes')
+        expect(store.getState().focus).toBeNull()
+
+        store.getState().toggleAiFollow()
+        fake.emitAiFocus({ kind: 'node', id: 'S' })
+        expect(store.getState().tab).toBe('study')
+      })
+
+      it('moving the canvas by hand wins while the hand is on it', async () => {
+        const { fake, store } = await following()
+        store.getState().setUserNavigating(true)
+
+        vi.advanceTimersByTime(AI_FOLLOW_PAUSE_MS * 3)
+        fake.emitAiFocus({ kind: 'node', id: 'A' })
+
+        expect(store.getState().focus).toBeNull()
+      })
+
+      it('after letting go, following waits a moment, then resumes', async () => {
+        const { fake, store } = await following()
+        store.getState().setUserNavigating(true)
+        store.getState().setUserNavigating(false)
+
+        vi.advanceTimersByTime(AI_FOLLOW_PAUSE_MS - 100)
+        fake.emitAiFocus({ kind: 'node', id: 'A' })
+        expect(store.getState().focus).toBeNull()
+
+        vi.advanceTimersByTime(200)
+        fake.emitAiFocus({ kind: 'node', id: 'A' })
+        expect(store.getState().focus).toMatchObject({ nodeId: 'A' })
+      })
+
+      it('a review in progress is never interrupted', async () => {
+        const { fake, store } = await following()
+        store.setState({ review: {} as never })
+        fake.emitAiFocus({ kind: 'node', id: 'S' })
+        expect(store.getState().tab).toBe('notes')
+      })
+
+      it('an open dialog is never pulled away', async () => {
+        const { fake, store } = await following()
+        store.setState({ trash: [] })
+        fake.emitAiFocus({ kind: 'node', id: 'S' })
+        expect(store.getState().tab).toBe('notes')
+      })
+
+      it('the notes the AI changed still light up when not following', async () => {
+        const { fake, store } = await following()
+        store.getState().toggleAiFollow()
+        fake.emitBoardChanged({
+          notes: [{ ...open, hash: 'novo' }, study],
+          blocks: [block],
+          links: []
+        })
+        expect(store.getState().aiTouched).toEqual(['A'])
+      })
     })
   })
 

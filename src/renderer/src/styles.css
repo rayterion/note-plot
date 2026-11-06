@@ -1910,6 +1910,17 @@ body.resizing {
   background: rgb(255 255 255 / 18%);
 }
 
+.ai-sign button.ai-sign-follow {
+  display: inline-flex;
+  padding: 3px 8px;
+  color: rgb(242 242 246 / 55%);
+}
+
+.ai-sign button.ai-sign-follow[aria-pressed='true'] {
+  border-color: var(--ai-1);
+  color: var(--ai-2);
+}
+
 /* Nota que a IA acabou de criar ou mudar */
 @keyframes ai-touch {
   0% {

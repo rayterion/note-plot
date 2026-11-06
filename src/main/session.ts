@@ -1,6 +1,6 @@
 // Liga config local, pasta aberta e NoteBoard aos canais IPC. Sem Electron aqui: tudo vem por deps.
 
-import { createAiBridge, type AiBridge, type AiStatus } from '../core/aiBridge'
+import { createAiBridge, type AiBridge, type AiFocus, type AiStatus } from '../core/aiBridge'
 import { aiPrompt } from '../core/aiGuide'
 import {
   summarizeNote,
@@ -47,6 +47,9 @@ export interface SessionDeps {
   /** Canal de comandos da IA na pasta; ausente = modo IA desligado. */
   createAiChannel?: (folder: string) => AiChannel
   notifyAi?: (status: AiStatus) => void
+  notifyAiFocus?: (target: AiFocus) => void
+  /** Pausa entre as operações da IA, para a janela acompanhar; ausente = sem pausa. */
+  aiStepMs?: number
 }
 
 const NO_STUDY = 'A aba Estudos não está disponível'
@@ -173,7 +176,9 @@ export function createSession(deps: SessionDeps): Session {
       onBoardChanged: () => {
         if (board === target) deps.notify(summarize(target.snapshot()))
       },
-      onError: deps.onError
+      onError: deps.onError,
+      onFocus: (target) => deps.notifyAiFocus?.(target),
+      stepMs: deps.aiStepMs
     })
     ai = bridge
     // Pasta somente leitura: o app segue normal, só a IA é que não vai conseguir gravar aqui.

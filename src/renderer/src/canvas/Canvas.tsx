@@ -342,6 +342,10 @@ function targetUnderPointer(event: MouseEvent | TouchEvent) {
 
 const FOCUS_ZOOM = 1
 const FOCUS_MS = 400
+/** Seguir a IA: devagar, e sem aproximar além do necessário para ler os cartões. */
+const FOLLOW_MS = 600
+const FOLLOW_MIN_ZOOM = 0.6
+const MAX_WAIT_FRAMES = 30
 
 function CanvasInner({
   nodes,
@@ -434,31 +438,50 @@ function CanvasInner({
   const wrapper = useRef<HTMLDivElement>(null)
   const { screenToFlowPosition, setCenter, getNode, getZoom, fitView } = useReactFlow()
 
-  // Clique num resultado da busca: leva o canvas até a nota.
+  // Aberto já seguindo a IA (ela trocou de aba): o enquadramento inicial brigaria com a câmera.
+  const [opensOnNode] = useState(() => focus?.follow === true && focus.nodeId !== null)
+
+  // Clique num resultado da busca ou IA trabalhando: leva o canvas até lá.
   useEffect(() => {
     if (!focus) return
-    const center = (duration: number) => {
-      const node = getNode(focus.noteId)
+    const { nodeId, follow } = focus
+    const duration = follow ? FOLLOW_MS : FOCUS_MS
+    if (nodeId === null) {
+      void fitView({ maxZoom: 1, duration })
+      return
+    }
+    const center = (ms: number) => {
+      const node = getNode(nodeId)
       if (!node) return
       const w = node.measured?.width ?? 0
       const h = node.measured?.height ?? 0
       return setCenter(node.position.x + w / 2, node.position.y + h / 2, {
-        zoom: Math.max(getZoom(), FOCUS_ZOOM),
-        duration
+        zoom: Math.max(getZoom(), follow ? FOLLOW_MIN_ZOOM : FOCUS_ZOOM),
+        duration: ms
       })
     }
     // De longe o cartão tem outro tamanho (só o título); depois de aproximar, centraliza de novo
     // com a medida do cartão completo.
     let cancelled = false
-    void center(FOCUS_MS)?.then(() => {
-      requestAnimationFrame(() => {
-        if (!cancelled) void center(FOCUS_MS / 2)
+    let frames = 0
+    const start = () => {
+      if (cancelled) return
+      // Um nó que acabou de nascer (ou de uma aba recém-aberta) chega alguns quadros depois.
+      if (!getNode(nodeId) && frames++ < MAX_WAIT_FRAMES) {
+        requestAnimationFrame(start)
+        return
+      }
+      void center(duration)?.then(() => {
+        requestAnimationFrame(() => {
+          if (!cancelled) void center(duration / 2)
+        })
       })
-    })
+    }
+    start()
     return () => {
       cancelled = true
     }
-  }, [focus, getNode, getZoom, setCenter])
+  }, [focus, getNode, getZoom, setCenter, fitView])
 
   function viewportCenter() {
     const rect = wrapper.current!.getBoundingClientRect()
@@ -520,7 +543,9 @@ function CanvasInner({
                   event.preventDefault()
                   actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
                 }}
+                onNodeDragStart={() => actions.onUserNavigating?.(true)}
                 onNodeDragStop={(_event, _node, dragged) => {
+                  actions.onUserNavigating?.(false)
                   for (const n of dragged)
                     actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
                 }}
@@ -562,8 +587,11 @@ function CanvasInner({
                 zoomOnDoubleClick={false}
                 minZoom={0.05}
                 maxZoom={4}
-                fitView
+                fitView={!opensOnNode}
                 fitViewOptions={{ maxZoom: 1 }}
+                // Com evento = foi a mão do usuário; sem evento = a própria câmera.
+                onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
+                onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
                 onlyRenderVisibleElements
                 proOptions={{ hideAttribution: true }}
               >

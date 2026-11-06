@@ -44,8 +44,11 @@ export interface BoardState extends PanelSlice, StudySlice, TrashSlice, Highligh
   links: Link[]
   error: string | null
   search: SearchState
-  /** Pedido para o canvas centralizar uma nota; `seq` muda a cada pedido. */
-  focus: { noteId: Id; seq: number } | null
+  /**
+   * Pedido para o canvas centralizar uma nota ou bloco; `seq` muda a cada pedido. Sem nó, mostra a
+   * aba inteira. `follow` é a câmera acompanhando a IA: mais suave, sem mudar o zoom à toa.
+   */
+  focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
   semantic: SemanticStatus
   /** Atualização automática do app (só no app instalado no Windows). */
   update: UpdateStatus
@@ -296,8 +299,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
       applySnapshot(snapshot) {
         if (get().screen.kind !== 'board') return
-        get().markAiTouched(snapshot.notes)
+        const touched = get().markAiTouched(snapshot.notes)
         setSnapshot(snapshot)
+        // Cobre a edição direta no .txt, que não passa pelos comandos da IA.
+        if (touched) get().followAi({ kind: 'node', id: touched })
         get().syncPanelWithBoard()
         void get().refreshStudy()
         void get().refreshTrash()
@@ -323,7 +328,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         set({ search: NO_SEARCH })
       },
 
-      focusNote: (noteId) => set({ focus: { noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
+      focusNote: (noteId) => set({ focus: { nodeId: noteId, seq: (get().focus?.seq ?? 0) + 1 } }),
 
       requestEdit(noteId) {
         get().focusNote(noteId)
@@ -409,6 +414,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
   api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
   api.on('updateStatus', (update) => store.setState({ update }))
   api.on('aiStatus', (status) => store.getState().applyAiStatus(status))
+  api.on('aiFocus', (target) => store.getState().followAi(target))
   api.on('semanticStatus', (semantic) => {
     const wasReady = store.getState().semantic.state === 'ready'
     store.setState({ semantic })

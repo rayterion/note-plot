@@ -242,6 +242,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onBlockDelete={(blockId) => void state.deleteBlock(blockId)}
                   onBlockArrange={(blockId) => void state.arrangeBlock(blockId)}
                   onArrangeAll={() => void state.arrangeAll()}
+                  onUserNavigating={state.setUserNavigating}
                 />
                 {!state.review && (
                   <HighlightTray
@@ -349,6 +350,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         status={state.ai}
         touched={state.aiTouched}
         onStop={() => void state.stopAiMode()}
+        following={state.aiFollow}
+        onToggleFollow={state.toggleAiFollow}
       />
       <Toast toast={state.toast} onUndo={(undo) => void state.undo(undo)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}

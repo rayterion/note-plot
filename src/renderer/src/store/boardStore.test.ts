@@ -579,7 +579,7 @@ describe('search', () => {
     const first = store.getState().focus
     store.getState().focusNote('N1')
 
-    expect(first?.noteId).toBe('N1')
+    expect(first?.nodeId).toBe('N1')
     expect(store.getState().focus?.seq).toBe(first!.seq + 1)
   })
 

@@ -2,6 +2,7 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppImageUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
+import { AI_STEP_MS } from '../core/aiBridge'
 import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
 import { createSemanticIndex } from '../core/semantic'
@@ -146,7 +147,9 @@ const session = createSession({
     }),
   updates,
   createAiChannel: (folder) => new FsAiChannel(folder),
-  notifyAi: (status) => mainWindow?.webContents.send(eventChannel('aiStatus'), status)
+  notifyAi: (status) => mainWindow?.webContents.send(eventChannel('aiStatus'), status),
+  notifyAiFocus: (target) => mainWindow?.webContents.send(eventChannel('aiFocus'), target),
+  aiStepMs: AI_STEP_MS
 })
 
 function createWindow(): void {

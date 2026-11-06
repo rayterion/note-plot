@@ -1,7 +1,7 @@
 // Contrato IPC entre o processo principal e a janela.
 // Cada canal é uma função assíncrona; o preload expõe `createApi` e o main usa `registerHandlers`.
 
-import type { AiStatus } from '../core/aiBridge'
+import type { AiFocus, AiStatus } from '../core/aiBridge'
 import type {
   ArrangeResult,
   BlockPatch,
@@ -202,6 +202,8 @@ export interface IpcEvents {
   updateStatus: UpdateStatus
   /** Uma IA entrou, saiu ou fez mais uma ação na pasta. */
   aiStatus: AiStatus
+  /** A janela deve mostrar o que a IA está fazendo. */
+  aiFocus: AiFocus
 }
 
 export type IpcEvent = keyof IpcEvents

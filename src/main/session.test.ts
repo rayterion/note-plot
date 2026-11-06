@@ -112,6 +112,45 @@ describe('AI mode through the session', () => {
     })
   })
 
+  it('tells the window where to look, after it can already see the item', async () => {
+    const channel = new MemoryAiChannel()
+    const watcher = new FakeWatcher()
+    const events: string[] = []
+    const session = createSession({
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'n', version: '1', platform: 'linux' }),
+      watcher,
+      notify: (snapshot) => events.push(`board:${snapshot.notes.length}`),
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {},
+      createAiChannel: () => channel,
+      notifyAiFocus: (target) => events.push(`focus:${target.kind}`)
+    })
+    await session.openFolder('/notas')
+
+    channel.putCommands(
+      JSON.stringify({
+        id: '1',
+        ops: [begin, { op: 'createNote', title: 'Bolo' }]
+      }),
+      Date.now()
+    )
+    watcher.trigger({ kind: 'ai' })
+    await vi.waitFor(() => expect(channel.result()?.['id']).toBe('1'))
+
+    expect(events).toEqual(['board:1', 'focus:node'])
+  })
+
   it('board.json maps what the AI just did', async () => {
     const { channel, send } = await aiSession()
     await send('1', [begin])
