@@ -97,6 +97,9 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     getRecentFolders: async () => [],
     getUpdateStatus: async () => ({ state: 'disabled' }),
     installUpdate: fail,
+    getAiStatus: async () => ({ state: 'idle' }),
+    stopAiMode: fail,
+    copyAiPrompt: fail,
     on: (event, listener) => {
       if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged
       else if (event === 'semanticStatus') emitSemantic = listener as typeof emitSemantic

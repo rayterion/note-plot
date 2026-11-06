@@ -1,6 +1,7 @@
 // Contrato IPC entre o processo principal e a janela.
 // Cada canal é uma função assíncrona; o preload expõe `createApi` e o main usa `registerHandlers`.
 
+import type { AiStatus } from '../core/aiBridge'
 import type {
   ArrangeResult,
   BlockPatch,
@@ -126,6 +127,12 @@ export interface IpcHandlers {
   getUpdateStatus: () => Promise<UpdateStatus>
   /** Fecha o app e instala a atualização baixada; sem atualização pronta, não faz nada. */
   installUpdate: () => Promise<void>
+  /** Modo IA agora (a janela pode abrir com uma sessão já em andamento). */
+  getAiStatus: () => Promise<AiStatus>
+  /** O usuário encerrou o modo IA: a IA é recusada no próximo comando. */
+  stopAiMode: () => Promise<void>
+  /** Copia o prompt com a pasta aberta e o protocolo inteiro. */
+  copyAiPrompt: () => Promise<{ words: number }>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -175,7 +182,10 @@ export const IPC_CHANNELS = [
   'getSemanticStatus',
   'getRecentFolders',
   'getUpdateStatus',
-  'installUpdate'
+  'installUpdate',
+  'getAiStatus',
+  'stopAiMode',
+  'copyAiPrompt'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.
@@ -190,6 +200,8 @@ export interface IpcEvents {
   semanticStatus: SemanticStatus
   /** Atualização automática: disponível, baixando, pronta, erro. */
   updateStatus: UpdateStatus
+  /** Uma IA entrou, saiu ou fez mais uma ação na pasta. */
+  aiStatus: AiStatus
 }
 
 export type IpcEvent = keyof IpcEvents

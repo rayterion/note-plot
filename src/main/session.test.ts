@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import type { AiStatus } from '../core/aiBridge'
 import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
@@ -9,7 +10,7 @@ import { createUpdates } from '../core/update'
 import { createStudy } from '../core/studyService'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
-import { MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
+import { MemoryAiChannel, MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
 import { createUlid } from '../core/ulid'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { fsMetadata } from './adapters/FsEntityRepository'
@@ -39,6 +40,213 @@ class FakeWatcher implements FolderWatcher {
     this.watching.at(-1)!.onChange(change)
   }
 }
+
+describe('AI mode through the session', () => {
+  async function aiSession() {
+    const channel = new MemoryAiChannel()
+    const watcher = new FakeWatcher()
+    const statuses: AiStatus[] = []
+    const notify = vi.fn<(snapshot: BoardSummary) => void>()
+    const clipboard: string[] = []
+    const repo = new MemoryNoteRepository()
+    const session = createSession({
+      config: new MemoryConfig(),
+      folderExists: async (f) => f !== '/sumiu',
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: repo,
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '9.9.9', platform: 'win32' }),
+      watcher,
+      notify,
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: (text) => clipboard.push(text),
+      createAiChannel: () => channel,
+      notifyAi: (status) => statuses.push(status)
+    })
+    await session.openFolder('C:\\NOTES')
+
+    async function send(id: string, ops: unknown[]) {
+      channel.putCommands(JSON.stringify({ id, ops }), Date.now())
+      watcher.trigger({ kind: 'ai' })
+      await vi.waitFor(() => expect(channel.result()?.['id']).toBe(id))
+      return channel.result()!
+    }
+    return { session, channel, watcher, statuses, notify, clipboard, send, repo }
+  }
+
+  const begin = { op: 'begin', agent: 'Claude', task: 'Teste' }
+
+  it('a whole session: on, creates, wires, deletes, off', async () => {
+    const { session, statuses, notify, send, repo } = await aiSession()
+
+    await send('1', [begin])
+    expect(await session.getAiStatus()).toMatchObject({ state: 'active', agent: 'Claude' })
+
+    const work = await send('2', [
+      { op: 'createBlock', ref: 'b', name: 'Receitas' },
+      { op: 'createNote', ref: 'a', title: 'Bolo', text: 'Farinha', blocks: ['b'], color: 'azul' },
+      { op: 'createNote', ref: 'c', title: 'Sopa', text: 'Agua', blocks: ['b'] },
+      { op: 'link', from: 'a', to: 'c' },
+      { op: 'setHighlight', id: 'a', date: '2030-01-01' },
+      { op: 'deleteNote', id: 'c' }
+    ])
+    expect(work).toMatchObject({ ok: true })
+
+    const shown = notify.mock.lastCall![0]
+    expect(shown.notes.map((n) => n.title)).toEqual(['Bolo'])
+    expect(shown.notes[0]).toMatchObject({ color: 'azul', highlightDate: '2030-01-01' })
+    expect(shown.blocks.map((b) => b.name)).toEqual(['Receitas'])
+    expect(shown.links).toEqual([])
+    expect([...repo.files.values()]).toEqual(['Farinha'])
+
+    await send('3', [{ op: 'end', summary: 'Feito' }])
+    expect(statuses.at(-1)).toMatchObject({
+      state: 'idle',
+      last: { agent: 'Claude', actions: 6, summary: 'Feito', reason: 'finished' }
+    })
+  })
+
+  it('board.json maps what the AI just did', async () => {
+    const { channel, send } = await aiSession()
+    await send('1', [begin])
+    await send('2', [{ op: 'createNote', title: 'Bolo', text: 'x' }])
+
+    const board = channel.board()!
+    expect(board['notes']).toMatchObject([{ title: 'Bolo', words: 1 }])
+    expect(board['today']).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+  })
+
+  it('board.json lists the trash, so a deletion can be undone', async () => {
+    const { channel, send } = await aiSession()
+    await send('1', [begin])
+    await send('2', [
+      { op: 'createNote', ref: 'n', title: 'Bolo', text: 'x' },
+      { op: 'deleteNote', id: 'n' }
+    ])
+    const trash = channel.board()!['trash'] as { id: string; title: string }[]
+    expect(trash).toMatchObject([{ title: 'Bolo' }])
+
+    await send('3', [{ op: 'restore', trashId: trash[0]!.id }])
+    expect(channel.board()!['notes']).toMatchObject([{ title: 'Bolo' }])
+  })
+
+  it('search finds notes for the AI', async () => {
+    const { send } = await aiSession()
+    await send('1', [begin])
+    const result = await send('2', [
+      { op: 'createNote', title: 'Bolo de cenoura', text: 'x' },
+      { op: 'search', query: 'cenoura' }
+    ])
+    expect(result).toMatchObject({
+      results: [{}, { total: 1, results: [{ title: 'Bolo de cenoura' }] }]
+    })
+  })
+
+  it('a failed operation leaves the earlier ones done', async () => {
+    const { notify, send } = await aiSession()
+    await send('1', [begin])
+    const result = await send('2', [
+      { op: 'createNote', title: 'Bolo', text: 'x' },
+      { op: 'deleteNote', id: 'NAO-EXISTE' }
+    ])
+    expect(result).toMatchObject({ ok: false, skipped: 0 })
+    expect(notify.mock.lastCall![0].notes).toHaveLength(1)
+  })
+
+  it('an edit made straight in the .txt refreshes the map during a session', async () => {
+    const { channel, watcher, send, repo } = await aiSession()
+    await send('1', [begin])
+    await send('2', [{ op: 'createNote', title: 'Bolo', text: 'antes' }])
+    const before = (channel.board()!['notes'] as { hash: string }[])[0]!.hash
+    const [fileName] = [...repo.files.keys()]
+
+    repo.files.set(fileName!, 'depois de editar')
+    watcher.trigger({ kind: 'note', fileName: fileName! })
+
+    await vi.waitFor(() =>
+      expect((channel.board()!['notes'] as { hash: string }[])[0]!.hash).not.toBe(before)
+    )
+  })
+
+  it('the user can stop AI mode from the window', async () => {
+    const { session, send } = await aiSession()
+    await send('1', [begin])
+
+    await session.stopAiMode()
+
+    expect(await session.getAiStatus()).toMatchObject({ state: 'idle' })
+    const late = await send('2', [{ op: 'createNote', title: 'x', text: '' }])
+    expect(String(late['error'])).toMatch(/user stopped/i)
+  })
+
+  it('opening another folder turns AI mode off', async () => {
+    const { session, statuses, send } = await aiSession()
+    await send('1', [begin])
+    await session.openFolder('C:\\OUTRA')
+    expect(statuses.at(-1)).toEqual({ state: 'idle' })
+  })
+
+  it('trying a missing folder keeps the AI session of the open one', async () => {
+    const { session, send } = await aiSession()
+    await send('1', [begin])
+    await session.openFolder('/sumiu')
+    expect(await session.getAiStatus()).toMatchObject({ state: 'active' })
+  })
+
+  it('copyAiPrompt puts the open folder in the clipboard', async () => {
+    const { session, clipboard } = await aiSession()
+
+    const { words } = await session.copyAiPrompt()
+
+    expect(clipboard[0]).toContain('C:\\NOTES\\.noteplot\\ai\\commands.json')
+    expect(clipboard[0]).toContain('9.9.9')
+    expect(words).toBeGreaterThan(500)
+  })
+
+  it('copyAiPrompt still copies when the folder cannot be written', async () => {
+    const { session, channel, clipboard } = await aiSession()
+    channel.writeGuide = async () => {
+      throw Object.assign(new Error('somente leitura'), { code: 'EROFS' })
+    }
+    await session.copyAiPrompt()
+    expect(clipboard).toHaveLength(1)
+  })
+
+  it('opening a folder writes the guide there', async () => {
+    const { channel } = await aiSession()
+    await vi.waitFor(() => expect(channel.guide).toContain('Note Plot'))
+  })
+
+  it('without a channel the feature is off, and the rest works', async () => {
+    const session = createSession({
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'n', version: '1', platform: 'linux' }),
+      watcher: new FakeWatcher(),
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {}
+    })
+    await session.openFolder('/notas')
+    expect(await session.getAiStatus()).toEqual({ state: 'idle' })
+    await expect(session.stopAiMode()).resolves.toBeUndefined()
+  })
+})
 
 describe('createSession (fakes)', () => {
   let config: MemoryConfig

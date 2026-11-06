@@ -1,5 +1,7 @@
 // Liga config local, pasta aberta e NoteBoard aos canais IPC. Sem Electron aqui: tudo vem por deps.
 
+import { createAiBridge, type AiBridge, type AiStatus } from '../core/aiBridge'
+import { aiPrompt } from '../core/aiGuide'
 import {
   summarizeNote,
   type ArrangeResult,
@@ -10,7 +12,7 @@ import {
   type NoteView
 } from '../core/board'
 import type { StudyService } from '../core/studyService'
-import type { FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
+import type { AiChannel, FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
 import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
@@ -42,6 +44,9 @@ export interface SessionDeps {
   createStudy?: (folder: string) => StudyService
   /** Atualização automática; ausente = desligada (dev, Linux). */
   updates?: Pick<UpdateService, 'status' | 'install'>
+  /** Canal de comandos da IA na pasta; ausente = modo IA desligado. */
+  createAiChannel?: (folder: string) => AiChannel
+  notifyAi?: (status: AiStatus) => void
 }
 
 const NO_STUDY = 'A aba Estudos não está disponível'
@@ -62,6 +67,8 @@ export function createSession(deps: SessionDeps): Session {
   let semanticStatus: SemanticStatus = { state: 'idle' }
   let stopWatching: Unsubscribe | null = null
   let reloadQueued = false
+  let folder: string | null = null
+  let ai: AiBridge | null = null
 
   // Uma operação por vez: evita que uma releitura troque o estado no meio de uma gravação.
   let chain: Promise<unknown> = Promise.resolve()
@@ -142,38 +149,77 @@ export function createSession(deps: SessionDeps): Session {
       if ((changed || studyChanged) && board === target) {
         deps.notify(summarize(snapshot))
         if (changed) syncSemantic(target)
+        // Sem await: o mapa pede a mesma fila `exclusive` em que estamos.
+        if (changed) void ai?.boardChanged()
       }
     }).catch((error) => deps.onError?.(error))
   }
 
-  return {
+  /** A ponte da IA por pasta. Ela usa os mesmos métodos da janela, fora da fila `exclusive`. */
+  function startAi(opened: string, target: NoteBoard): void {
+    const channel = deps.createAiChannel?.(opened)
+    if (!channel) return
+    const bridge = createAiBridge({
+      channel,
+      ops: session,
+      view: () =>
+        exclusive(async () => ({
+          ...summarize(target.snapshot()),
+          trash: await target.listTrash(),
+          today: localDay(deps.now())
+        })),
+      now: deps.now,
+      onStatus: (status) => deps.notifyAi?.(status),
+      onBoardChanged: () => {
+        if (board === target) deps.notify(summarize(target.snapshot()))
+      },
+      onError: deps.onError
+    })
+    ai = bridge
+    // Pasta somente leitura: o app segue normal, só a IA é que não vai conseguir gravar aqui.
+    bridge.prepare().catch((error) => deps.onError?.(error))
+    void bridge.poll()
+  }
+
+  const session: Session = {
     getAppInfo: async () => deps.appInfo(),
 
     getStartup: async () => decideStartup(await deps.config.load(), deps.folderExists),
 
     pickFolder: () => deps.pickFolder(),
 
-    openFolder: (folder) =>
-      exclusive(async () => {
-        if (!(await deps.folderExists(folder))) return { ok: false, reason: 'missing', folder }
-        const next = deps.openBoard(folder)
+    async openFolder(opened) {
+      if (!(await deps.folderExists(opened))) {
+        return { ok: false, reason: 'missing', folder: opened }
+      }
+      // Antes da fila: um lote em andamento não pode continuar na pasta nova.
+      await ai?.dispose()
+      ai = null
+      return exclusive(async () => {
+        const next = deps.openBoard(opened)
         const snapshot = await next.load()
         stopWatching?.()
         board = next
+        folder = opened
         search = deps.createSearch()
-        study = deps.createStudy?.(folder) ?? null
+        study = deps.createStudy?.(opened) ?? null
         await study?.load(snapshot.notes)
-        const index = deps.createSemantic?.(folder, (status) => {
+        const index = deps.createSemantic?.(opened, (status) => {
           if (semantic !== index) return
           semanticStatus = status
           deps.notifySemantic?.(status)
         })
         semantic = index ?? null
         syncSemantic(next)
-        stopWatching = deps.watcher.watch(folder, () => scheduleReload(next))
-        await deps.config.save(rememberFolder(await deps.config.load(), folder))
-        return { ok: true, folder, snapshot: summarize(snapshot) } as const
-      }),
+        startAi(opened, next)
+        stopWatching = deps.watcher.watch(opened, () => {
+          scheduleReload(next)
+          void ai?.poll()
+        })
+        await deps.config.save(rememberFolder(await deps.config.load(), opened))
+        return { ok: true, folder: opened, snapshot: summarize(snapshot) } as const
+      })
+    },
 
     createNote: onBoard(async (b, input) => {
       const note = await b.createNote(input)
@@ -296,6 +342,18 @@ export function createSession(deps: SessionDeps): Session {
 
     getSemanticStatus: async () => semanticStatus,
 
+    getAiStatus: async () => ai?.status() ?? { state: 'idle' },
+    stopAiMode: async () => ai?.stop(),
+
+    async copyAiPrompt() {
+      if (!folder) throw new Error('Nenhuma pasta de notas aberta')
+      const { platform, version } = deps.appInfo()
+      const text = aiPrompt({ folder, platform, version })
+      await ai?.prepare().catch((error) => deps.onError?.(error))
+      deps.writeClipboard(text)
+      return { words: countWords(text) }
+    },
+
     getUpdateStatus: async () => deps.updates?.status() ?? { state: 'disabled' },
     installUpdate: async () => deps.updates?.install(),
 
@@ -309,6 +367,8 @@ export function createSession(deps: SessionDeps): Session {
     dispose() {
       stopWatching?.()
       stopWatching = null
+      void ai?.dispose()
     }
   }
+  return session
 }

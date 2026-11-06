@@ -17,7 +17,11 @@ const META_DIR = '.noteplot'
 function classify(folder: string, path: string): FolderChange | null {
   const parts = relative(folder, path).split(sep)
   const name = basename(path)
-  if (parts[0] === META_DIR) return name.endsWith('.json') ? { kind: 'meta', fileName: name } : null
+  if (parts[0] === META_DIR) {
+    // O resto de .noteplot/ai/ é gravado pelo próprio app: avisar criaria um laço de respostas.
+    if (parts[1] === 'ai') return name === 'commands.json' ? { kind: 'ai' } : null
+    return name.endsWith('.json') ? { kind: 'meta', fileName: name } : null
+  }
   if (parts.length === 1 && /\.txt$/i.test(name)) return { kind: 'note', fileName: name }
   return null
 }

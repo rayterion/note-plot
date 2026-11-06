@@ -57,7 +57,10 @@ const handlers: IpcHandlers = {
   getSemanticStatus: unused,
   getRecentFolders: unused,
   getUpdateStatus: unused,
-  installUpdate: unused
+  installUpdate: unused,
+  getAiStatus: unused,
+  stopAiMode: unused,
+  copyAiPrompt: unused
 }
 
 describe('createApi', () => {

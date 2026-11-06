@@ -43,6 +43,33 @@ describe('ChokidarFolderWatcher', () => {
     }
   })
 
+  it('reports commands from an AI, so the app answers right away', async () => {
+    const { dir, changes, stop } = await watching()
+    try {
+      await mkdir(join(dir, '.noteplot', 'ai'), { recursive: true })
+      await new Promise((r) => setTimeout(r, 300))
+      await writeFile(join(dir, '.noteplot', 'ai', 'commands.json'), '{}')
+      await vi.waitFor(() => expect(changes).toContainEqual({ kind: 'ai' }), { timeout: 3000 })
+    } finally {
+      stop()
+    }
+  })
+
+  it("ignores the app's own AI files: answering must not wake it up again", async () => {
+    const { dir, changes, stop } = await watching()
+    try {
+      await mkdir(join(dir, '.noteplot', 'ai'), { recursive: true })
+      await new Promise((r) => setTimeout(r, 300))
+      await writeFile(join(dir, '.noteplot', 'ai', 'result.json'), '{}')
+      await writeFile(join(dir, '.noteplot', 'ai', 'board.json'), '{}')
+      await writeFile(join(dir, '.noteplot', 'notes', 'N1.json'), '{}')
+      await vi.waitFor(() => expect(changes.length).toBeGreaterThan(0), { timeout: 3000 })
+      expect(changes).toEqual([{ kind: 'meta', fileName: 'N1.json' }])
+    } finally {
+      stop()
+    }
+  })
+
   it('sees reviews written by the other machine (three levels deep)', async () => {
     const { dir, changes, stop } = await watching()
     try {

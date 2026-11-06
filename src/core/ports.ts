@@ -65,6 +65,8 @@ export interface LocalConfigStore {
 export type FolderChange =
   | { kind: 'note'; fileName: string }
   | { kind: 'meta'; fileName: string }
+  /** Uma IA gravou comandos em .noteplot/ai/commands.json. */
+  | { kind: 'ai' }
   /** Releitura periódica de segurança, para sistemas de arquivos sem eventos confiáveis. */
   | { kind: 'rescan' }
 
@@ -72,6 +74,26 @@ export type Unsubscribe = () => void
 
 export interface FolderWatcher {
   watch(folder: string, onChange: (change: FolderChange) => void): Unsubscribe
+}
+
+export interface AiCommandFile {
+  raw: string
+  mtimeMs: number
+}
+
+/**
+ * Por onde uma IA fala com o app: arquivos em .noteplot/ai/. A IA só precisa ler e gravar arquivos
+ * (há ferramentas sem "apagar"), então o arquivo de comandos é sobrescrito, nunca removido.
+ */
+export interface AiChannel {
+  readCommands(): Promise<AiCommandFile | null>
+  /** Última resposta gravada; é ela que diz, depois de reabrir o app, o que já foi executado. */
+  readResult(): Promise<string | null>
+  writeResult(json: string): Promise<void>
+  /** Mapa da pasta para a IA. Só muda durante uma sessão: a pasta pode estar em sync. */
+  writeBoard(json: string): Promise<void>
+  /** Manual do protocolo. Só grava se o conteúdo mudou. */
+  writeGuide(markdown: string): Promise<void>
 }
 
 /** Documento no índice de texto: título com peso maior que o corpo. */

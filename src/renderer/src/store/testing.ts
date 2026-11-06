@@ -1,5 +1,6 @@
 // API falsa para testar o store da janela sem o processo principal.
 
+import type { AiStatus } from '../../../core/aiBridge'
 import type { BoardSummary, NoteSummary } from '../../../core/board'
 import type { SemanticStatus } from '../../../core/semantic'
 import type { UpdateStatus } from '../../../core/update'
@@ -50,6 +51,7 @@ export interface FakeApi {
   emitBoardChanged: (s: BoardSummary) => void
   emitSemantic: (s: SemanticStatus) => void
   emitUpdate: (s: UpdateStatus) => void
+  emitAi: (s: AiStatus) => void
 }
 
 export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): FakeApi {
@@ -112,11 +114,15 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     getRecentFolders: async () => [],
     getUpdateStatus: async () => ({ state: 'disabled' }),
     installUpdate: fail,
+    getAiStatus: async () => ({ state: 'idle' }),
+    stopAiMode: async () => {},
+    copyAiPrompt: async () => ({ words: 1500 }),
     on: (event, listener) => {
       if (event === 'boardChanged')
         emitters.emitBoardChanged = listener as FakeApi['emitBoardChanged']
       else if (event === 'semanticStatus')
         emitters.emitSemantic = listener as FakeApi['emitSemantic']
+      else if (event === 'aiStatus') emitters.emitAi = listener as FakeApi['emitAi']
       else emitters.emitUpdate = listener as FakeApi['emitUpdate']
       return () => {}
     },
@@ -126,6 +132,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     api,
     emitBoardChanged: (s) => emitters.emitBoardChanged?.(s),
     emitSemantic: (s) => emitters.emitSemantic?.(s),
-    emitUpdate: (s) => emitters.emitUpdate?.(s)
+    emitUpdate: (s) => emitters.emitUpdate?.(s),
+    emitAi: (s) => emitters.emitAi?.(s)
   }
 }

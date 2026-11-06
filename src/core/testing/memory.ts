@@ -12,6 +12,8 @@ import type {
 import { fold } from '../fold'
 import { contentHash } from '../hash'
 import type {
+  AiChannel,
+  AiCommandFile,
   EntityRepository,
   FileStat,
   IndexedDoc,
@@ -244,5 +246,43 @@ export class FakeUpdater implements Updater {
 
   emit(event: UpdateEvent): void {
     for (const listener of this.listeners) listener(event)
+  }
+}
+
+/** Canal de comandos da IA sem disco. Lê e escreve JSON cru, como o arquivo de verdade. */
+export class MemoryAiChannel implements AiChannel {
+  commands: AiCommandFile | null = null
+  resultJson: string | null = null
+  boardJson: string | null = null
+  guide: string | null = null
+
+  putCommands(raw: string, mtimeMs: number): void {
+    this.commands = { raw, mtimeMs }
+  }
+
+  result(): Record<string, unknown> | null {
+    return this.resultJson === null
+      ? null
+      : (JSON.parse(this.resultJson) as Record<string, unknown>)
+  }
+
+  board(): Record<string, unknown> | null {
+    return this.boardJson === null ? null : (JSON.parse(this.boardJson) as Record<string, unknown>)
+  }
+
+  async readCommands() {
+    return this.commands
+  }
+  async readResult() {
+    return this.resultJson
+  }
+  async writeResult(json: string) {
+    this.resultJson = json
+  }
+  async writeBoard(json: string) {
+    this.boardJson = json
+  }
+  async writeGuide(markdown: string) {
+    this.guide = markdown
   }
 }

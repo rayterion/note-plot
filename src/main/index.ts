@@ -11,6 +11,7 @@ import { createUpdates, updateMode, type UpdateMode } from '../core/update'
 import { eventChannel, registerHandlers } from '../shared/ipc'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { ElectronUpdater, updateConfigYml } from './adapters/ElectronUpdater'
+import { FsAiChannel } from './adapters/FsAiChannel'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { JsonLocalConfigStore, ensureInstallId } from './adapters/JsonLocalConfigStore'
@@ -143,7 +144,9 @@ const session = createSession({
       now,
       installId
     }),
-  updates
+  updates,
+  createAiChannel: (folder) => new FsAiChannel(folder),
+  notifyAi: (status) => mainWindow?.webContents.send(eventChannel('aiStatus'), status)
 })
 
 function createWindow(): void {
