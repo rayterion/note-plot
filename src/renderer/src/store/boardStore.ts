@@ -12,6 +12,7 @@ import type {
   OpenFolderResult,
   RecentFolder
 } from '../../../shared/ipc'
+import { createAiSlice, type AiSlice } from './ai'
 import { errorMessage } from './errors'
 import { createHighlightSlice, type HighlightSlice } from './highlight'
 import { createPanelSlice, type PanelSlice, type UndoAction } from './panel'
@@ -36,7 +37,7 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState extends PanelSlice, StudySlice, TrashSlice, HighlightSlice {
+export interface BoardState extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -173,12 +174,14 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     const study = createStudySlice({ api, set, get, putNote, attempt, setSnapshot })
     const trash = createTrashSlice({ api, set, get, setSnapshot, attempt })
     const highlight = createHighlightSlice({ api, set, get, putNotes, attempt })
+    const ai = createAiSlice({ api, set, get, attempt })
 
     return {
       ...panel,
       ...study,
       ...trash,
       ...highlight,
+      ...ai,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -197,6 +200,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           // Sem esperar: a atualização nunca atrasa a abertura da pasta.
           api.getUpdateStatus().then(
             (update) => set({ update }),
+            () => {}
+          )
+          api.getAiStatus().then(
+            (status) => get().applyAiStatus(status),
             () => {}
           )
           await refreshRecent()
@@ -289,6 +296,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
       applySnapshot(snapshot) {
         if (get().screen.kind !== 'board') return
+        get().markAiTouched(snapshot.notes)
         setSnapshot(snapshot)
         get().syncPanelWithBoard()
         void get().refreshStudy()
@@ -400,6 +408,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
 
   api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
   api.on('updateStatus', (update) => store.setState({ update }))
+  api.on('aiStatus', (status) => store.getState().applyAiStatus(status))
   api.on('semanticStatus', (semantic) => {
     const wasReady = store.getState().semantic.state === 'ready'
     store.setState({ semantic })

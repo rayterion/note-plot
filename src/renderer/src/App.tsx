@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
+import { Sparkles } from 'lucide-react'
 import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { highlightedNotes } from '../../core/highlight'
+import { AiOverlay } from './components/AiOverlay'
 import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
 import { HighlightTray } from './components/HighlightTray'
@@ -174,6 +176,15 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               onChoose={state.chooseFolder}
               onOpenTrash={() => void state.openTrash()}
             />
+            <button
+              type="button"
+              className="ai-prompt-button"
+              title="Copia um prompt com tudo o que uma IA precisa saber para mexer nesta pasta. Cole na sua IA e diga o que você quer."
+              onClick={() => void state.copyAiPrompt()}
+            >
+              <Sparkles size={14} aria-hidden="true" />
+              Prompt para IA
+            </button>
           </>
         )}
       </header>
@@ -334,6 +345,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           onClose={() => setMenu(null)}
         />
       )}
+      <AiOverlay
+        status={state.ai}
+        touched={state.aiTouched}
+        onStop={() => void state.stopAiMode()}
+      />
       <Toast toast={state.toast} onUndo={(undo) => void state.undo(undo)} />
       {helpOpen && <ShortcutHelp onClose={() => setHelpOpen(false)} />}
       {state.template && (
