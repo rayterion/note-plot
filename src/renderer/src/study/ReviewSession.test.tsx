@@ -20,7 +20,7 @@ const review = (over: Partial<ReviewState> = {}): ReviewState => ({
       { rating: 3, label: '3 d' },
       { rating: 4, label: '8 d' }
     ],
-    badge: { status: 'due', phase: 'review', due: '', overdueDays: 0, changed: false }
+    badge: { status: 'due', phase: 'review', due: '', overdueDays: 0, changed: false, nextIn: null }
   },
   revealed: false,
   remaining: 12,
@@ -113,7 +113,14 @@ describe('ReviewSession', () => {
       review: review({
         current: {
           ...review().current!,
-          badge: { status: 'due', phase: 'review', due: '', overdueDays: 0, changed: true }
+          badge: {
+            status: 'due',
+            phase: 'review',
+            due: '',
+            overdueDays: 0,
+            changed: true,
+            nextIn: null
+          }
         }
       })
     })

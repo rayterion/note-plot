@@ -305,6 +305,7 @@ describe('spaces and study filters', () => {
     due: now.toISOString(),
     overdueDays: 0,
     changed: false,
+    nextIn: null,
     ...over
   })
 

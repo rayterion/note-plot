@@ -4,7 +4,7 @@ import { Bell, Copy } from 'lucide-react'
 import { formatDay } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
-import { badgeLabel } from '../study/badge'
+import { badgeLabel, badgeTitle } from '../study/badge'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
 export interface NoteCardProps {
@@ -98,7 +98,12 @@ export function NoteCard({
         </div>
       )}
       {study && (
-        <div className="study-badge" data-testid="study-badge" data-status={study.status}>
+        <div
+          className="study-badge"
+          data-testid="study-badge"
+          data-status={study.status}
+          title={badgeTitle(study)}
+        >
           {badgeLabel(study)}
         </div>
       )}

@@ -209,6 +209,57 @@ describe('badges', () => {
     expect(study.badge(a)).toMatchObject({ status: 'overdue', overdueDays: 3 })
   })
 
+  describe('when the next review is (nextIn)', () => {
+    it('a new card is reviewed today: it is already in the queue', async () => {
+      const study = createStudy(deps())
+      const a = note('A')
+      await study.load([a])
+      expect(study.badge(a)).toMatchObject({ status: 'new', nextIn: 'hoje' })
+    })
+
+    it('with a limit of new cards per day, the day is unknown: no promise', async () => {
+      const study = createStudy(deps())
+      const a = note('A')
+      await study.load([a])
+      await study.updateSettings({ newPerDay: 5 })
+      expect(study.badge(a)).toMatchObject({ status: 'new', nextIn: null })
+    })
+
+    it('a scheduled card says how long until it is due', async () => {
+      const study = createStudy(deps())
+      const a = note('A')
+      await study.load([a])
+      await study.review(a, 4, 1000) // FakeScheduler: Fácil no primeiro = 4 d
+      expect(study.badge(a)).toMatchObject({ status: 'scheduled', nextIn: '4 d' })
+
+      clock += DAY
+      expect(study.badge(a)?.nextIn).toBe('3 d')
+    })
+
+    it('far away it counts in months', async () => {
+      const study = createStudy(deps())
+      const a = note('A')
+      await study.load([a])
+      await study.review(a, 4, 1000) // 4 d
+      clock += 4 * DAY
+      await study.review(a, 4, 1000) // 16 d
+      clock += 16 * DAY
+      await study.review(a, 4, 1000) // 64 d
+      expect(study.badge(a)?.nextIn).toBe('2,1 m')
+    })
+
+    it('due, overdue and paused cards have no countdown', async () => {
+      const study = createStudy(deps())
+      const a = note('A')
+      await study.load([a])
+      await study.review(a, 3, 1000)
+      clock += 4 * DAY
+      expect(study.badge(a)).toMatchObject({ status: 'overdue', nextIn: null })
+      await study.suspend('A', true)
+      expect(study.badge(a)).toMatchObject({ status: 'suspended', nextIn: null })
+    })
+  })
+
   it('no badge for notes of the Notas space', async () => {
     const study = createStudy(deps())
     await study.load([])

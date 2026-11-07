@@ -94,7 +94,14 @@ describe('moving notes between tabs', () => {
     const setNoteSpace = vi.fn(async () =>
       summary({
         space: 'study',
-        study: { status: 'new', phase: 'new', due: '', overdueDays: 0, changed: false }
+        study: {
+          status: 'new',
+          phase: 'new',
+          due: '',
+          overdueDays: 0,
+          changed: false,
+          nextIn: null
+        }
       })
     )
     const { store } = await openStore({ setNoteSpace })
@@ -287,7 +294,8 @@ describe('study settings screen (store)', () => {
               phase: 'review',
               due: '2026-11-03T12:00:00.000Z',
               overdueDays: 0,
-              changed: false
+              changed: false,
+              nextIn: null
             }
           })
         ],

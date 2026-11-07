@@ -110,7 +110,14 @@ describe('NoteCard', () => {
 
   it('a study card shows its badge', () => {
     setup({
-      study: { status: 'overdue', phase: 'review', due: '', overdueDays: 2, changed: false }
+      study: {
+        status: 'overdue',
+        phase: 'review',
+        due: '',
+        overdueDays: 2,
+        changed: false,
+        nextIn: null
+      }
     })
     expect(screen.getByTestId('study-badge').textContent).toBe('Atrasada · 2 d')
     expect(screen.getByTestId('study-badge').dataset.status).toBe('overdue')

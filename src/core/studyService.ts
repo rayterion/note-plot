@@ -37,6 +37,12 @@ export interface StudyBadge {
   overdueDays: number
   /** O conteúdo mudou desde a última revisão. */
   changed: boolean
+  /**
+   * Quando é a próxima revisão: "hoje" para card novo (já está na fila) e o tempo até vencer para
+   * card agendado ("4 d", "2,1 m"). null quando não se sabe (novo com limite diário de novos) ou
+   * não se aplica (vencido, atrasado, pausado, adiado).
+   */
+  nextIn: string | null
 }
 
 export interface PreviewOption {
@@ -238,7 +244,15 @@ export function createStudy({
         phase: card.state.phase,
         due: card.state.due,
         overdueDays,
-        changed: card.lastReview !== null && card.lastReview.contentHash !== note.hash
+        changed: card.lastReview !== null && card.lastReview.contentHash !== note.hash,
+        nextIn:
+          status === 'new'
+            ? settings.newPerDay === null
+              ? 'hoje'
+              : null
+            : status === 'scheduled'
+              ? formatInterval(now(), new Date(card.state.due))
+              : null
       }
     },
 

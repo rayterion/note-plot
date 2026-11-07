@@ -83,7 +83,7 @@ test('duas abas: Notas e Estudos, cada uma com suas notas', async () => {
   await win.getByRole('tab', { name: /Estudos/ }).click()
   await expect(card(win, 'NMIT')).toHaveCount(1)
   await expect(card(win, 'NLEMB')).toHaveCount(0)
-  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText('Nova')
+  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText('Nova · revisar hoje')
   await expect(win.getByRole('tab', { name: /Estudos/ })).toContainText('1')
 })
 
@@ -200,7 +200,9 @@ test('duas instâncias na mesma pasta: a revisão feita numa aparece na outra', 
   await moveToStudy(pc1, 'NMIT')
   const pc2 = await start(0, await tempDir('cfg2'))
   await pc2.getByRole('tab', { name: /Estudos/ }).click()
-  await expect(card(pc2, 'NMIT').getByTestId('study-badge')).toHaveText('Nova', { timeout: 5000 })
+  await expect(card(pc2, 'NMIT').getByTestId('study-badge')).toHaveText('Nova · revisar hoje', {
+    timeout: 5000
+  })
 
   await pc1.getByRole('tab', { name: /Estudos/ }).click()
   await reviewAll(pc1, 'Fácil')
@@ -269,4 +271,18 @@ test('configurações de estudo pela tela: o limite de novos vale na fila e fica
   await win.getByRole('button', { name: /configurações de estudo/i }).click()
   await expect(dialog.getByLabel(/retenção/i)).toHaveValue('85')
   await expect(dialog.getByLabel(/novos por dia/i)).toHaveValue('1')
+})
+
+test('o selo diz quando é a próxima revisão: hoje para card novo, em dias para agendado', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  const badge = card(win, 'NMIT').getByTestId('study-badge')
+  await expect(badge).toHaveText('Nova · revisar hoje')
+
+  await reviewAll(win, 'Bom')
+
+  // Primeiro "Bom" = 3 dias (decisão 49); a data exata fica na dica.
+  await expect(badge).toHaveText('Próxima · em 3 d')
+  await expect(badge).toHaveAttribute('title', /^Próxima revisão: \d{2}\/\d{2}\/\d{4}$/)
 })
