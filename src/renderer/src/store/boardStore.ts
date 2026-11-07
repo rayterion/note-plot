@@ -129,6 +129,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       applyOpen(result)
       if (result.ok) {
         set({ tab: 'notes', review: null, awayBanner: null, trash: null, studySettings: null })
+        get().clearMemory()
         await get().afterFolderOpened()
       }
     }
@@ -411,7 +412,11 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     }
   })
 
-  api.on('boardChanged', (snapshot) => store.getState().applySnapshot(snapshot))
+  api.on('boardChanged', (snapshot) => {
+    store.getState().applySnapshot(snapshot)
+    // Revisão feita na outra máquina, nota movida de aba: a tinta acompanha.
+    void store.getState().refreshMemory()
+  })
   api.on('updateStatus', (update) => store.setState({ update }))
   api.on('aiStatus', (status) => store.getState().applyAiStatus(status))
   api.on('aiFocus', (target) => store.getState().followAi(target))

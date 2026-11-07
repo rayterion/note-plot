@@ -1,5 +1,6 @@
 // Interface do canvas independente da biblioteca (React Flow hoje).
 
+import type { InkLevel } from '../../../core/ink'
 import type { Id, Point } from '../../../core/model'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
@@ -71,6 +72,8 @@ export interface CanvasProps extends CanvasActions {
   edges: CanvasEdge[]
   /** Notas que casam com a busca (pelo texto ou só pelo significado); null = sem busca ativa. */
   highlight: ReadonlyMap<Id, 'text' | 'semantic'> | null
+  /** Tinta da memória dos cards que não estão inteiros; null = sem tinta (aba Notas ou desligada). */
+  ink: ReadonlyMap<Id, InkLevel> | null
   /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
   focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
   /** O usuário pegou ou soltou o canvas, ou uma nota. */

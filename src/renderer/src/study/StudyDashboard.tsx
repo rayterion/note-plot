@@ -9,6 +9,9 @@ interface StudyDashboardProps {
   onReview: () => void
   onDismissBanner: () => void
   onSettings: () => void
+  /** Tinta da memória nos cartões (preferência desta máquina). */
+  inkEnabled: boolean
+  onToggleInk: (enabled: boolean) => void
 }
 
 const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -18,7 +21,9 @@ export function StudyDashboard({
   banner,
   onReview,
   onDismissBanner,
-  onSettings
+  onSettings,
+  inkEnabled,
+  onToggleInk
 }: StudyDashboardProps): React.JSX.Element {
   const pending = stats.overdue + stats.dueToday + stats.new
   const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
@@ -74,6 +79,17 @@ export function StudyDashboard({
           ))}
         </div>
       )}
+      <label
+        className="study-ink-toggle"
+        title="Os cartões desbotam conforme a chance de lembrar cai"
+      >
+        <input
+          type="checkbox"
+          checked={inkEnabled}
+          onChange={(e) => onToggleInk(e.target.checked)}
+        />
+        Tinta da memória
+      </label>
       <div className="study-footer">
         <span>
           {stats.streak > 0 ? `${stats.streak} dias seguidos` : 'Comece hoje uma sequência'}

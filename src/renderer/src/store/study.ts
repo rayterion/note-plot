@@ -1,6 +1,8 @@
 // Aba Estudos: abas, painel de estudos, aviso de atraso e a sessão de revisão.
 
 import type { NoteSummary } from '../../../core/board'
+import type { InkLevel } from '../../../core/ink'
+import { loadInkEnabled, saveInkEnabled } from '../study/inkPrefs'
 import type { BoardSummary } from '../../../core/board'
 import type { Id, Rating, Space, StudySettings } from '../../../core/model'
 import type { StudyStats } from '../../../core/study'
@@ -36,6 +38,18 @@ export interface AwayBanner {
 
 export interface StudySlice {
   tab: Space
+  /** Tinta da memória dos cards que não estão inteiros (id ausente = inteira). */
+  memory: Record<Id, InkLevel>
+  /** Preferência desta máquina; vem ligada. */
+  inkEnabled: boolean
+  /**
+   * Pede o mapa de novo: a tinta muda com o tempo, sem nada mudar na pasta. Só na aba Estudos com
+   * a tinta ligada. Nunca mostra erro: o relógio de 60 s repetiria o aviso a cada minuto.
+   */
+  refreshMemory(): Promise<void>
+  /** Ao abrir uma pasta: o mapa da anterior não vale mais. */
+  clearMemory(): void
+  setInkEnabled(enabled: boolean): void
   studyStats: StudyStats | null
   awayBanner: AwayBanner | null
   review: ReviewState | null
@@ -76,6 +90,9 @@ export function createStudySlice({
   attempt,
   setSnapshot
 }: Ctx): StudySlice {
+  // Cada pedido de mapa ganha um número; respostas antigas são descartadas.
+  let memorySeq = 0
+
   async function loadCard(noteId: Id): Promise<ReviewCardState> {
     const [{ badge, preview }, { text }] = await Promise.all([
       api.getStudyCard(noteId),
@@ -110,6 +127,34 @@ export function createStudySlice({
 
   return {
     tab: 'notes',
+    memory: {},
+    inkEnabled: loadInkEnabled(),
+
+    async refreshMemory() {
+      const { tab, inkEnabled, screen } = get()
+      if (tab !== 'study' || !inkEnabled || screen.kind !== 'board') return
+      const seq = ++memorySeq
+      try {
+        const memory = await api.getMemoryMap()
+        const now = get().screen
+        if (seq === memorySeq && now.kind === 'board' && now.folder === screen.folder) {
+          set({ memory })
+        }
+      } catch {
+        // Fica a última tinta conhecida; o próximo pedido tenta de novo.
+      }
+    },
+
+    clearMemory() {
+      memorySeq++
+      set({ memory: {} })
+    },
+
+    setInkEnabled(enabled) {
+      saveInkEnabled(enabled)
+      set({ inkEnabled: enabled })
+      if (enabled) void get().refreshMemory()
+    },
     studyStats: null,
     awayBanner: null,
     review: null,
@@ -117,6 +162,7 @@ export function createStudySlice({
     setTab(tab) {
       if (get().tab === tab) return
       set({ tab, focus: null })
+      if (tab === 'study') void get().refreshMemory()
       const { search } = get()
       if (search.results !== null) void get().setSearchQuery(search.query)
     },
@@ -124,6 +170,7 @@ export function createStudySlice({
     refreshStudy: () =>
       attempt(async () => {
         set({ studyStats: await api.getStudyStats() })
+        await get().refreshMemory()
       }),
 
     async afterFolderOpened() {
@@ -139,6 +186,7 @@ export function createStudySlice({
           new: stats.new
         }
       })
+      await get().refreshMemory()
     },
 
     dismissBanner: () => set({ awayBanner: null }),
@@ -187,6 +235,7 @@ export function createStudySlice({
         const durationMs = Date.now() - review.shownAt
         putNote(await api.reviewCard(review.current.noteId, rating, durationMs))
         patchReview({ done: review.done + 1 })
+        void get().refreshMemory()
         await showNext()
       }),
 
@@ -196,6 +245,7 @@ export function createStudySlice({
         if (!review) return
         const noteId = await api.undoReview()
         if (!noteId) return
+        void get().refreshMemory()
         const [card, queue] = await Promise.all([
           loadCard(noteId),
           api.getStudyQueue(review.blockId)
@@ -214,6 +264,7 @@ export function createStudySlice({
         const current = get().review?.current
         if (!current) return
         putNote(await api.buryCard(current.noteId))
+        void get().refreshMemory()
         await showNext()
       }),
 
@@ -222,6 +273,7 @@ export function createStudySlice({
         const current = get().review?.current
         if (!current) return
         putNote(await api.suspendCard(current.noteId, true))
+        void get().refreshMemory()
         await showNext()
       }),
 

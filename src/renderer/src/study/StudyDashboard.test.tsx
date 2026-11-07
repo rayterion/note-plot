@@ -32,6 +32,8 @@ function setup(over: Partial<Parameters<typeof StudyDashboard>[0]> = {}) {
     onReview: vi.fn(),
     onDismissBanner: vi.fn(),
     onSettings: vi.fn(),
+    inkEnabled: true,
+    onToggleInk: vi.fn(),
     ...over
   }
   render(<StudyDashboard {...props} />)
@@ -80,5 +82,25 @@ describe('StudyDashboard', () => {
     const { user, onSettings } = setup()
     await user.click(screen.getByRole('button', { name: /configurações de estudo/i }))
     expect(onSettings).toHaveBeenCalledOnce()
+  })
+})
+
+describe('ink toggle', () => {
+  it('shows whether the ink is on and switches it', async () => {
+    const { user, onToggleInk } = setup({ inkEnabled: true })
+    const toggle = screen.getByRole('checkbox', { name: /tinta da memória/i })
+    expect((toggle as HTMLInputElement).checked).toBe(true)
+
+    await user.click(toggle)
+
+    expect(onToggleInk).toHaveBeenCalledWith(false)
+  })
+
+  it('off, it turns on', async () => {
+    const { user, onToggleInk } = setup({ inkEnabled: false })
+    const toggle = screen.getByRole('checkbox', { name: /tinta da memória/i })
+    expect((toggle as HTMLInputElement).checked).toBe(false)
+    await user.click(toggle)
+    expect(onToggleInk).toHaveBeenCalledWith(true)
   })
 })

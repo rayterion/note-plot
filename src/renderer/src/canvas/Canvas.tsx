@@ -34,6 +34,7 @@ import {
 import { BlockCard } from './BlockCard'
 import {
   findDropTarget,
+  inkAttributes,
   HANDLES,
   REMOVABLE_EDGE,
   SIDES,
@@ -49,6 +50,7 @@ import {
   type BlockNode,
   type FlowEdge,
   type FlowNode,
+  type InkStore,
   type KeyedStore,
   type MatchState,
   type MatchStore,
@@ -59,13 +61,17 @@ import { farTitlePx, isFarZoom } from './farScale'
 import { matchShortcut } from '../shortcuts'
 import { curveMiddle, removeButtonSpot, type CurveMiddle } from './curve'
 import type { Box, Side } from './sides'
+import type { InkLevel } from '../../../core/ink'
 import type { CanvasActions, CanvasNodeKind, CanvasProps } from './types'
 
 // Contextos com valor estável: mudar as props do canvas não re-renderiza milhares de nós.
 const ActionsContext = createContext<CanvasActions | null>(null)
 const OpenNoteContext = createContext<string | null>(null)
 const MatchContext = createContext<MatchStore | null>(null)
+const InkContext = createContext<InkStore | null>(null)
 const HoverContext = createContext<EdgeHover | null>(null)
+
+const NO_INK: ReadonlyMap<string, InkLevel> = new Map()
 
 /** Tempo para o mouse ir do fio até o botão × sem ele sumir. */
 const HOVER_GRACE_MS = 300
@@ -122,6 +128,14 @@ function useMatch(id: string): MatchState | undefined {
   )
 }
 
+function useInk(id: string): InkLevel | undefined {
+  const store = useContext(InkContext)!
+  return useSyncExternalStore(
+    (listener) => store.subscribe(id, listener),
+    () => store.get(id)
+  )
+}
+
 function useActions(): CanvasActions {
   const actions = useContext(ActionsContext)
   if (!actions) throw new Error('Canvas actions ausentes')
@@ -171,9 +185,15 @@ const NoteNodeView = memo(function NoteNodeView({
   const actions = useActions()
   const isOpen = useContext(OpenNoteContext) === id
   const match = useMatch(id)
+  const ink = useInk(id)
   const far = useFlowStore(isFar)
   return (
-    <div data-note-id={id} className={isOpen ? 'np-node open' : 'np-node'} data-match={match}>
+    <div
+      data-note-id={id}
+      className={isOpen ? 'np-node open' : 'np-node'}
+      data-match={match}
+      {...inkAttributes(ink)}
+    >
       <SideHandles />
       {far ? (
         <FarNoteCard
@@ -351,6 +371,7 @@ function CanvasInner({
   nodes,
   edges,
   highlight,
+  ink,
   focus,
   openNoteId,
   ...actions
@@ -363,10 +384,14 @@ function CanvasInner({
     setFlowNodes((prev) => toFlowNodes(nodes, prev))
   }
   const [matchStore] = useState(createMatchStore)
+  const [inkStore] = useState(() => createKeyedStore<InkLevel>())
   const [edgeHover] = useState(createEdgeHover)
   useLayoutEffect(() => {
     matchStore.set(matchStates(nodes, highlight))
   }, [matchStore, nodes, highlight])
+  useLayoutEffect(() => {
+    inkStore.set(ink ?? NO_INK)
+  }, [inkStore, ink])
 
   // Fios vêm das props; só a seleção (para apagar com Delete) é estado local.
   const [selectedEdges, setSelectedEdges] = useState<ReadonlySet<string>>(new Set())
@@ -513,110 +538,112 @@ function CanvasInner({
   return (
     <ActionsContext.Provider value={stableActions}>
       <MatchContext.Provider value={matchStore}>
-        <OpenNoteContext.Provider value={openNoteId}>
-          <HoverContext.Provider value={edgeHover}>
-            <div
-              className={highlight ? 'canvas searching' : 'canvas'}
-              data-testid="canvas"
-              ref={wrapper}
-              onDoubleClick={(e) => {
-                if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
-                  actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
-                }
-              }}
-            >
-              <ReactFlow<FlowNode, FlowEdge>
-                nodes={flowNodes}
-                edges={flowEdges}
-                nodeTypes={nodeTypes}
-                edgeTypes={edgeTypes}
-                onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
-                onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
-                onNodesChange={(changes: NodeChange<FlowNode>[]) =>
-                  setFlowNodes((ns) => applyNodeChanges(changes, ns))
-                }
-                onNodeClick={(_event, node) => {
-                  if (node.type === 'note') actions.onNoteSelect(node.id)
-                }}
-                onNodeContextMenu={(event, node) => {
-                  if (node.type !== 'note') return
-                  event.preventDefault()
-                  actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
-                }}
-                onNodeDragStart={() => actions.onUserNavigating?.(true)}
-                onNodeDragStop={(_event, _node, dragged) => {
-                  actions.onUserNavigating?.(false)
-                  for (const n of dragged)
-                    actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
-                }}
-                // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
-                onReconnect={() => {}}
-                onReconnectEnd={(event, edge) => {
-                  const target = targetUnderPointer(event)
-                  if (target?.kind === 'block' && target.id !== edge.source) {
-                    actions.onNoteCategoryMove(edge.target, edge.source, target.id)
+        <InkContext.Provider value={inkStore}>
+          <OpenNoteContext.Provider value={openNoteId}>
+            <HoverContext.Provider value={edgeHover}>
+              <div
+                className={highlight ? 'canvas searching' : 'canvas'}
+                data-testid="canvas"
+                ref={wrapper}
+                onDoubleClick={(e) => {
+                  if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
+                    actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
                   }
                 }}
-                // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
-                // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
-                onConnectEnd={(event, state) => {
-                  const from = state.fromNode
-                  // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
-                  const handle = state.fromHandle?.id
-                  if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
-                  const target = targetUnderPointer(event)
-                  if (!from || !target || target.id === from.id) return
-                  if (from.type === 'note' && target.kind === 'note') {
-                    actions.onLinkCreate(from.id, target.id)
-                  } else if (from.type === 'note' && target.kind === 'block') {
-                    actions.onNoteCategoryAdd(from.id, target.id)
-                  } else if (from.type === 'block' && target.kind === 'note') {
-                    actions.onNoteCategoryAdd(target.id, from.id)
-                  }
-                }}
-                onEdgesChange={onEdgesChange}
-                // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
-                onEdgesDelete={(deleted) => {
-                  for (const e of deleted) {
-                    if (e.data?.kind === 'note-block')
-                      actions.onNoteCategoryRemove(e.target, e.source)
-                    else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
-                  }
-                }}
-                deleteKeyCode={['Delete', 'Backspace']}
-                zoomOnDoubleClick={false}
-                minZoom={0.05}
-                maxZoom={4}
-                fitView={!opensOnNode}
-                fitViewOptions={{ maxZoom: 1 }}
-                // Com evento = foi a mão do usuário; sem evento = a própria câmera.
-                onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
-                onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
-                onlyRenderVisibleElements
-                proOptions={{ hideAttribution: true }}
               >
-                <FarTitleScale target={wrapper} />
-                <Background />
-                <Controls showInteractive={false} />
-                <Panel position="top-left" className="canvas-toolbar">
-                  <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
-                    Nova nota
-                  </button>
-                  <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
-                    Novo bloco
-                  </button>
-                  <button
-                    type="button"
-                    title="Cada nota em grade embaixo do seu bloco; as sem categoria, à esquerda"
-                    onClick={actions.onArrangeAll}
-                  >
-                    Organizar tudo
-                  </button>
-                </Panel>
-              </ReactFlow>
-            </div>
-          </HoverContext.Provider>
-        </OpenNoteContext.Provider>
+                <ReactFlow<FlowNode, FlowEdge>
+                  nodes={flowNodes}
+                  edges={flowEdges}
+                  nodeTypes={nodeTypes}
+                  edgeTypes={edgeTypes}
+                  onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
+                  onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
+                  onNodesChange={(changes: NodeChange<FlowNode>[]) =>
+                    setFlowNodes((ns) => applyNodeChanges(changes, ns))
+                  }
+                  onNodeClick={(_event, node) => {
+                    if (node.type === 'note') actions.onNoteSelect(node.id)
+                  }}
+                  onNodeContextMenu={(event, node) => {
+                    if (node.type !== 'note') return
+                    event.preventDefault()
+                    actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
+                  }}
+                  onNodeDragStart={() => actions.onUserNavigating?.(true)}
+                  onNodeDragStop={(_event, _node, dragged) => {
+                    actions.onUserNavigating?.(false)
+                    for (const n of dragged)
+                      actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
+                  }}
+                  // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
+                  onReconnect={() => {}}
+                  onReconnectEnd={(event, edge) => {
+                    const target = targetUnderPointer(event)
+                    if (target?.kind === 'block' && target.id !== edge.source) {
+                      actions.onNoteCategoryMove(edge.target, edge.source, target.id)
+                    }
+                  }}
+                  // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
+                  // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
+                  onConnectEnd={(event, state) => {
+                    const from = state.fromNode
+                    // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
+                    const handle = state.fromHandle?.id
+                    if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
+                    const target = targetUnderPointer(event)
+                    if (!from || !target || target.id === from.id) return
+                    if (from.type === 'note' && target.kind === 'note') {
+                      actions.onLinkCreate(from.id, target.id)
+                    } else if (from.type === 'note' && target.kind === 'block') {
+                      actions.onNoteCategoryAdd(from.id, target.id)
+                    } else if (from.type === 'block' && target.kind === 'note') {
+                      actions.onNoteCategoryAdd(target.id, from.id)
+                    }
+                  }}
+                  onEdgesChange={onEdgesChange}
+                  // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
+                  onEdgesDelete={(deleted) => {
+                    for (const e of deleted) {
+                      if (e.data?.kind === 'note-block')
+                        actions.onNoteCategoryRemove(e.target, e.source)
+                      else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+                    }
+                  }}
+                  deleteKeyCode={['Delete', 'Backspace']}
+                  zoomOnDoubleClick={false}
+                  minZoom={0.05}
+                  maxZoom={4}
+                  fitView={!opensOnNode}
+                  fitViewOptions={{ maxZoom: 1 }}
+                  // Com evento = foi a mão do usuário; sem evento = a própria câmera.
+                  onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
+                  onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
+                  onlyRenderVisibleElements
+                  proOptions={{ hideAttribution: true }}
+                >
+                  <FarTitleScale target={wrapper} />
+                  <Background />
+                  <Controls showInteractive={false} />
+                  <Panel position="top-left" className="canvas-toolbar">
+                    <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
+                      Nova nota
+                    </button>
+                    <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
+                      Novo bloco
+                    </button>
+                    <button
+                      type="button"
+                      title="Cada nota em grade embaixo do seu bloco; as sem categoria, à esquerda"
+                      onClick={actions.onArrangeAll}
+                    >
+                      Organizar tudo
+                    </button>
+                  </Panel>
+                </ReactFlow>
+              </div>
+            </HoverContext.Provider>
+          </OpenNoteContext.Provider>
+        </InkContext.Provider>
       </MatchContext.Provider>
     </ActionsContext.Provider>
   )

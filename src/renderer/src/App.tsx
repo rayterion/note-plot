@@ -40,7 +40,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   }, [store])
 
   useEffect(() => {
-    const check = () => void store.getState().refreshToday()
+    const check = () => {
+      void store.getState().refreshToday()
+      // A tinta muda com o tempo sem nada mudar na pasta; fora da aba Estudos não pede nada.
+      void store.getState().refreshMemory()
+    }
     const timer = setInterval(check, CHECK_DAY_MS)
     // Timers param com o computador dormindo: ao voltar, a janela recebe o foco.
     window.addEventListener('focus', check)
@@ -107,6 +111,15 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       study: highlightedNotes(notes, 'study', state.today)
     }
   }, [state.notes, state.today])
+
+  // Tinta só na aba Estudos e ligada; o mapa vira Map uma vez por resposta do processo principal.
+  const ink = useMemo(
+    () =>
+      state.tab === 'study' && state.inkEnabled
+        ? new Map(Object.entries(state.memory).map(([id, level]) => [id, level] as const))
+        : null,
+    [state.tab, state.inkEnabled, state.memory]
+  )
 
   const highlight = useMemo(
     () =>
@@ -218,6 +231,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   nodes={nodes}
                   edges={edges}
                   highlight={highlight}
+                  ink={ink}
                   focus={state.focus}
                   openNoteId={panel?.noteId ?? null}
                   onNodeMoved={(id, kind, position) =>
@@ -262,6 +276,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onReview={() => void state.startReview()}
                     onDismissBanner={state.dismissBanner}
                     onSettings={() => void state.openStudySettings()}
+                    inkEnabled={state.inkEnabled}
+                    onToggleInk={state.setInkEnabled}
                   />
                 )}
                 {state.review && (

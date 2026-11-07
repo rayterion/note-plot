@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
+  createKeyedStore,
   createMatchStore,
+  inkAttributes,
   findDropTarget,
   matchStates,
   BLOCK_Z,
@@ -422,5 +424,56 @@ describe('removalOf', () => {
 
   it('a wire without data cannot be removed', () => {
     expect(removalOf({ source: 'N1', target: 'N2' })).toBeNull()
+  })
+})
+
+describe('inkAttributes', () => {
+  it('a card with full ink carries nothing', () => {
+    expect(inkAttributes(undefined)).toEqual({})
+  })
+
+  it.each([
+    [0, 'apagada'],
+    [1, 'fraca'],
+    [2, 'desbotando'],
+    [3, 'boa']
+  ] as const)('level %i marks the node and names it in words', (level, name) => {
+    expect(inkAttributes(level)).toEqual({ 'data-ink': level, title: `Memória: ${name}` })
+  })
+})
+
+describe('the ink store notifies only who changed', () => {
+  it('the same levels again wake nobody; a new level wakes that note alone', () => {
+    const store = createKeyedStore<number>()
+    const a = vi.fn()
+    const b = vi.fn()
+    store.subscribe('A', a)
+    store.subscribe('B', b)
+    store.set(
+      new Map([
+        ['A', 1],
+        ['B', 2]
+      ])
+    )
+    a.mockClear()
+    b.mockClear()
+
+    store.set(
+      new Map([
+        ['A', 1],
+        ['B', 2]
+      ])
+    )
+    expect(a).not.toHaveBeenCalled()
+    expect(b).not.toHaveBeenCalled()
+
+    store.set(
+      new Map([
+        ['A', 0],
+        ['B', 2]
+      ])
+    )
+    expect(a).toHaveBeenCalledTimes(1)
+    expect(b).not.toHaveBeenCalled()
   })
 })

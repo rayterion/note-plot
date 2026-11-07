@@ -1,5 +1,6 @@
 // Conversão entre o modelo do canvas e os tipos do React Flow, e detecção do alvo ao soltar um fio.
 
+import { INK_NAMES, type InkLevel } from '../../../core/ink'
 import type { Edge, Node } from '@xyflow/react'
 import type { Id } from '../../../core/model'
 import { facingSides, type Box, type Side, type Sides } from './sides'
@@ -233,6 +234,16 @@ export interface KeyedStore<T> {
 }
 
 export type MatchStore = KeyedStore<MatchState>
+export type InkStore = KeyedStore<InkLevel>
+
+/** Marca o nó desbotado. A dica diz o nível em palavras: a informação não depende só da cor. */
+export function inkAttributes(level: InkLevel | undefined): {
+  'data-ink'?: InkLevel
+  title?: string
+} {
+  if (level === undefined) return {}
+  return { 'data-ink': level, title: `Memória: ${INK_NAMES[level]}` }
+}
 
 /**
  * Guarda o realce fora dos nós do React Flow. Cada nó assina só o próprio estado, então a cada
