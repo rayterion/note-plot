@@ -15,6 +15,7 @@ import type {
   NoteText,
   TrashItem
 } from '../core/board'
+import type { InkLevel } from '../core/ink'
 import type { Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
 import type { QueueItem, StudyStats } from '../core/study'
 import type { PreviewOption, StudyBadge } from '../core/studyService'
@@ -112,6 +113,8 @@ export interface IpcHandlers {
   getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
   getStudyStats: () => Promise<StudyStats>
   getStudyCard: (noteId: Id) => Promise<{ badge: StudyBadge | null; preview: PreviewOption[] }>
+  /** Tinta dos cards que não estão inteiros. Muda com o tempo, por isso não vem no board. */
+  getMemoryMap: () => Promise<Record<Id, InkLevel>>
   reviewCard: (noteId: Id, rating: Rating, durationMs: number) => Promise<NoteSummary>
   /** Desfaz a última revisão desta sessão; devolve a nota (ou null). */
   undoReview: () => Promise<Id | null>
@@ -173,6 +176,7 @@ export const IPC_CHANNELS = [
   'getStudyQueue',
   'getStudyStats',
   'getStudyCard',
+  'getMemoryMap',
   'reviewCard',
   'undoReview',
   'suspendCard',

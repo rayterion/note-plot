@@ -48,6 +48,7 @@ const handlers: IpcHandlers = {
   getStudyQueue: unused,
   getStudyStats: unused,
   getStudyCard: unused,
+  getMemoryMap: unused,
   reviewCard: unused,
   undoReview: unused,
   suspendCard: unused,

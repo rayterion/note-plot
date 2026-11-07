@@ -311,6 +311,9 @@ export function createSession(deps: SessionDeps): Session {
 
     getStudyStats: () => exclusive(async () => currentStudy().stats(current().snapshot().notes)),
 
+    getMemoryMap: () =>
+      exclusive(async () => (study && board ? study.memory(board.snapshot().notes) : {})),
+
     getStudyCard: (noteId) =>
       exclusive(async () => {
         const s = currentStudy()

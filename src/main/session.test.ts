@@ -17,6 +17,7 @@ import { fsMetadata } from './adapters/FsEntityRepository'
 import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
 import { folderExists } from './adapters/folderExists'
 import { useTempDir } from './adapters/testing'
+import { FsrsScheduler } from './adapters/FsrsScheduler'
 import { createSession, type SessionDeps } from './session'
 
 class MemoryConfig implements LocalConfigStore {
@@ -1146,6 +1147,87 @@ describe('createSession (study, Fase 7)', () => {
     })
     return { session, note }
   }
+
+  describe('memory map, with the real FSRS', () => {
+    const DAY = 86_400_000
+    let reviews = 0
+    const realStudy = () => ({
+      ...deps(),
+      createStudy: () =>
+        createStudy({
+          repo: study,
+          scheduler: (settings) => new FsrsScheduler(settings.retention),
+          newId: () => `F${String(++reviews).padStart(4, '0')}`,
+          now: () => new Date(clock),
+          installId: 'pc1'
+        })
+    })
+
+    async function cards() {
+      const session = createSession(realStudy())
+      await session.openFolder('/notas')
+      const note = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Mitose',
+        text: 'fases',
+        space: 'study'
+      })
+      return { session, note }
+    }
+
+    it('without a folder the map is empty', async () => {
+      await expect(createSession(realStudy()).getMemoryMap()).resolves.toEqual({})
+    })
+
+    it('a new card and a Notas note stay out; a card just reviewed has full ink', async () => {
+      const { session, note } = await cards()
+      await session.createNote({ position: { x: 0, y: 300 }, title: 'Lembrete' })
+      await expect(session.getMemoryMap()).resolves.toEqual({})
+
+      await session.reviewCard(note.id, 3, 1000)
+      await expect(session.getMemoryMap()).resolves.toEqual({})
+    })
+
+    it('fades through the bands as days pass after a "Bom"', async () => {
+      const { session, note } = await cards()
+      await session.reviewCard(note.id, 3, 1000)
+      const levelAfter = async (days: number) => {
+        clock += days * DAY
+        const level = (await session.getMemoryMap())[note.id]
+        clock -= days * DAY
+        return level
+      }
+
+      await expect(levelAfter(0.5)).resolves.toBeUndefined() // r ≥ 0,95
+      await expect(levelAfter(2)).resolves.toBe(3)
+      await expect(levelAfter(4)).resolves.toBe(2)
+      await expect(levelAfter(8)).resolves.toBe(1)
+      await expect(levelAfter(20)).resolves.toBe(0)
+    })
+
+    it('a wrong answer looks weak right away, though r is back at 1', async () => {
+      const { session, note } = await cards()
+      await session.reviewCard(note.id, 1, 1000)
+      await expect(session.getMemoryMap()).resolves.toEqual({ [note.id]: 1 })
+    })
+
+    it('the next good answer restores the ink', async () => {
+      const { session, note } = await cards()
+      await session.reviewCard(note.id, 1, 1000)
+      clock += DAY
+      await session.reviewCard(note.id, 3, 1000)
+      await expect(session.getMemoryMap()).resolves.toEqual({})
+    })
+
+    it('changing the retention moves the bands at once', async () => {
+      const { session, note } = await cards()
+      await session.reviewCard(note.id, 3, 1000)
+      clock += 2 * DAY
+      const before = (await session.getMemoryMap())[note.id]
+      await session.setStudySettings({ retention: 0.97 })
+      expect((await session.getMemoryMap())[note.id]).toBeLessThan(before!)
+    })
+  })
 
   it('study notes carry their card badge; Notas notes do not', async () => {
     const { session, note } = await withCard()

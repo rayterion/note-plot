@@ -1,10 +1,19 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { NoteView } from './board'
 import { contentHash } from './hash'
+import type { CardState } from './model'
 import { createStudy, type StudyDeps } from './studyService'
 import { FakeScheduler, memoryStudy } from './testing/memory'
 
 const DAY = 86_400_000
+
+/** r cai 4% por dia desde a última revisão: dá para acertar cada faixa da tinta. */
+class CurveScheduler extends FakeScheduler {
+  override retrievability(state: CardState, now: Date): number {
+    if (!state.lastReview) return 0
+    return Math.max(0, 1 - ((now.getTime() - Date.parse(state.lastReview)) / DAY) * 0.04)
+  }
+}
 let clock: number
 let repo: ReturnType<typeof memoryStudy>
 let n = 0
@@ -293,5 +302,150 @@ describe('settings', () => {
     await study.load([])
     await expect(study.updateSettings({ retention: 1.5 })).rejects.toThrow(/retenção/i)
     await expect(study.updateSettings({ dayStartHour: 30 })).rejects.toThrow(/hora/i)
+  })
+})
+
+describe('memory ink', () => {
+  // FakeScheduler: r cai 10% ao dia desde a última revisão.
+  const notes = [note('A'), note('B'), note('C')]
+
+  async function reviewed() {
+    const study = createStudy(deps())
+    await study.load(notes)
+    await study.review(notes[0]!, 3, 1000)
+    return study
+  }
+
+  it('a card just reviewed has full ink, so it is left out of the map', async () => {
+    const study = await reviewed()
+    expect(study.memory(notes)).toEqual({})
+  })
+
+  it('new cards have no ink at all', async () => {
+    const study = await reviewed()
+    clock += 30 * DAY
+    expect(Object.keys(study.memory(notes))).toEqual(['A'])
+    expect(study.inkOf(notes[1]!)).toBeNull()
+  })
+
+  it('the map follows the clock', async () => {
+    const study = await reviewed()
+    clock += 30 * DAY
+    expect(study.memory(notes)).toEqual({ A: study.inkOf(notes[0]!) })
+    expect(study.inkOf(notes[0]!)).toBeLessThan(4)
+  })
+
+  it('reviewing again removes the card from the map; undoing puts it back', async () => {
+    const study = await reviewed()
+    clock += 30 * DAY
+    const faded = study.memory(notes)
+    await study.review(notes[0]!, 3, 1000)
+    expect(study.memory(notes)).toEqual({})
+    await study.undo()
+    expect(study.memory(notes)).toEqual(faded)
+  })
+
+  it('notes of the Notas space are not in the map', async () => {
+    const study = await reviewed()
+    clock += 30 * DAY
+    const moved = note('A', { space: 'notes' })
+    expect(study.memory([moved])).toEqual({})
+    expect(study.inkOf(moved)).toBeNull()
+  })
+
+  it('a review made on the other machine shows up after reload', async () => {
+    const windows = createStudy(deps({ installId: 'windows' }))
+    const ubuntu = createStudy(deps({ installId: 'ubuntu' }))
+    await windows.load(notes)
+    await ubuntu.load(notes)
+    await windows.review(notes[0]!, 3, 1000)
+    clock += 30 * DAY
+
+    expect(ubuntu.memory(notes)).toEqual({})
+    await ubuntu.reload(notes)
+
+    expect(ubuntu.memory(notes)).toEqual(windows.memory(notes))
+    expect(Object.keys(ubuntu.memory(notes))).toEqual(['A'])
+  })
+
+  it('changing the retention changes the bands', async () => {
+    const study = await reviewed()
+    clock += DAY / 2
+    const before = study.inkOf(notes[0]!)
+    await study.updateSettings({ retention: 0.7 })
+    expect(study.inkOf(notes[0]!)).toBeGreaterThanOrEqual(before!)
+  })
+})
+
+describe('memory (tinta)', () => {
+  async function reviewed() {
+    const study = createStudy(deps({ scheduler: () => new CurveScheduler() }))
+    const notes = [note('A'), note('B'), note('C', { space: 'notes' })]
+    await study.load(notes)
+    await study.review(notes[0]!, 3, 1000)
+    return { study, notes }
+  }
+
+  it('is sparse: full ink and cards without ink stay out', async () => {
+    const { study, notes } = await reviewed()
+    expect(study.memory(notes)).toEqual({})
+  })
+
+  it('fades as time passes', async () => {
+    const { study, notes } = await reviewed()
+    clock += 30 * DAY
+    expect(study.memory(notes)).toEqual({ A: 0 })
+    expect(study.inkOf(notes[0]!)).toBe(0)
+  })
+
+  it('a new card and a Notas note have no ink', async () => {
+    const { study, notes } = await reviewed()
+    expect(study.inkOf(notes[1]!)).toBeNull()
+    expect(study.inkOf(notes[2]!)).toBeNull()
+  })
+
+  it('a suspended card leaves the map', async () => {
+    const { study, notes } = await reviewed()
+    await study.suspend('A', true)
+    clock += 30 * DAY
+    expect(study.memory(notes)).toEqual({})
+  })
+
+  it('a wrong answer does not look fresh', async () => {
+    const study = createStudy(deps({ scheduler: () => new CurveScheduler() }))
+    const a = note('A')
+    await study.load([a])
+    await study.review(a, 1, 1000)
+    expect(study.memory([a])).toEqual({ A: 1 })
+  })
+
+  it('undoing the review brings the previous ink back', async () => {
+    const { study, notes } = await reviewed()
+    clock += 30 * DAY
+    await study.review(notes[0]!, 3, 1000)
+    expect(study.memory(notes)).toEqual({})
+    await study.undo()
+    expect(study.memory(notes)).toEqual({ A: 0 })
+  })
+
+  it('the retention setting moves the bands', async () => {
+    const { study, notes } = await reviewed()
+    clock += 2 * DAY // r = 0,92 no CurveScheduler: "boa" a 90%, "fraca" a 99%.
+    expect(study.memory(notes)).toEqual({ A: 3 })
+    await study.updateSettings({ retention: 0.99 })
+    expect(study.memory(notes)).toEqual({ A: 1 })
+  })
+
+  it('two machines with the same history see the same ink', async () => {
+    const windows = createStudy(deps({ installId: 'w', scheduler: () => new CurveScheduler() }))
+    const ubuntu = createStudy(deps({ installId: 'u', scheduler: () => new CurveScheduler() }))
+    const a = note('A')
+    await windows.load([a])
+    await ubuntu.load([a])
+    await windows.review(a, 3, 1000)
+    await ubuntu.reload([a])
+    clock += 3 * DAY
+    expect(ubuntu.memory([a])).toEqual(windows.memory([a]))
+    expect(ubuntu.memory([a]).A).toBeDefined()
   })
 })

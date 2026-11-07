@@ -2,6 +2,7 @@
 // O estado de cada card é recalculado do histórico; nada de estado "salvo" que possa divergir.
 
 import type { NoteView } from './board'
+import { cardInk, type InkLevel } from './ink'
 import type {
   CardPhase,
   CardState,
@@ -52,6 +53,10 @@ export interface StudyService {
   queue(notes: NoteView[], blockId?: Id): QueueItem[]
   stats(notes: NoteView[]): StudyStats
   badge(note: NoteView): StudyBadge | null
+  /** Tinta dos cards que não estão inteiros; id ausente = tinta inteira. */
+  memory(notes: NoteView[]): Record<Id, InkLevel>
+  /** Tinta de uma nota; null se ela não tem (nota comum, card novo ou pausado). */
+  inkOf(note: NoteView): InkLevel | null
   preview(noteId: Id): PreviewOption[]
   review(note: NoteView, rating: Rating, durationMs: number): Promise<void>
   /** Desfaz a última revisão feita nesta sessão, nesta máquina. Devolve a nota. */
@@ -135,6 +140,11 @@ export function createStudy({
   }
 
   const cardsOf = (notes: NoteView[]) => notes.flatMap((n) => cardOf(n) ?? [])
+
+  function inkOf(note: NoteView): InkLevel | null {
+    const card = cardOf(note)
+    return card ? cardInk(card, now(), settings, scheduler) : null
+  }
 
   /** Impressão do estado em memória: a releitura só avisa se algo mudou por fora. */
   const currentFingerprint = () =>
@@ -231,6 +241,17 @@ export function createStudy({
         changed: card.lastReview !== null && card.lastReview.contentHash !== note.hash
       }
     },
+
+    memory(notes) {
+      const levels: Record<Id, InkLevel> = {}
+      for (const note of notes) {
+        const level = inkOf(note)
+        if (level !== null && level < 4) levels[note.id] = level
+      }
+      return levels
+    },
+
+    inkOf,
 
     preview(noteId) {
       const meta = metas.get(noteId)

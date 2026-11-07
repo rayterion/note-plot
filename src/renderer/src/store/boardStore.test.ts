@@ -87,6 +87,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     getStudyQueue: async () => [],
     getStudyStats: async () => emptyStats(),
     getStudyCard: fail,
+    getMemoryMap: async () => ({}),
     reviewCard: fail,
     undoReview: async () => null,
     suspendCard: fail,
