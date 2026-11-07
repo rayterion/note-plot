@@ -1,6 +1,6 @@
 # Tinta da memória — Plano de implementação
 
-Na aba Estudos, o cartão desbota conforme a chance estimada de lembrar a nota cai. Dá para ver no canvas, de uma vez, quais assuntos estão se apagando, e revisar só aquela região.
+Na aba Estudos, o cartão desbota conforme a chance estimada de lembrar a nota cai. Dá para ver no canvas, de uma vez, quais assuntos estão se apagando, e revisar os cards vencidos daquela região.
 
 Estado: **planejado, nada implementado**. Branch: `feat/tinta-da-memoria`. Cada etapa termina com o app funcionando e `npm run check` passando. Ao concluir, o resumo vira a decisão 54 do [PROJETO.md](PROJETO.md).
 
@@ -146,22 +146,25 @@ Testes:
 
 Corrige a avaliação inicial: **o canvas já tem seleção múltipla.** O React Flow usa Shift+arrastar por padrão, e `onNodeDragStop` já trata várias notas. Notas têm `deletable: false`, então Delete segue sem apagá-las. Falta aproveitar a seleção e documentar o atalho.
 
+**Só cards vencidos entram.** A seleção é um recorte da fila normal, como a revisão por bloco, mais uma regra: cards novos ficam de fora, porque ainda não venceram e não têm tinta. Sobram os atrasados e os de hoje, na ordem de sempre. Pausados e adiados já não entram na fila, e os limites diários valem como na revisão por bloco.
+
 - `Canvas.tsx`: `onSelectionChange` avisa as notas selecionadas.
-- Barra flutuante na aba Estudos: "Revisar seleção (12 · 5 antes da hora)". Só aparece com 2 ou mais cards.
-- Núcleo: `selectionQueue(cards, ids, …)`, com os de menor `r` primeiro e os novos no fim. Pausados e adiados ficam de fora, e um aviso diz quantos. Limites diários não valem: o usuário escolheu cada card.
-- `QueueStatus` ganha `early`. Hoje a janela não lê esse campo.
-- Novo canal `getStudySelection(noteIds)`.
-- `ReviewState` ganha a lista `pending`, consumida na janela.
+- `buildQueue`: nova opção `noteIds`, que recorta a fila e tira os novos.
+- Novo canal `getStudySelection(noteIds)`, que devolve a fila recortada.
+- `ReviewState` ganha `noteIds`, ao lado de `blockId`. As três chamadas de fila do store (`startReview`, `showNext`, `undoAnswer`) passam por um único `queueOf(review)`.
+- Barra flutuante na aba Estudos: "Revisar seleção (5 de 12)". Aparece com 2 ou mais cards selecionados; sem nenhum vencido, fica desativada e diz "Nada vencido na seleção". A contagem vem do processo principal, porque o selo da janela pode estar desatualizado. Resposta antiga é descartada por número de sequência.
 - `ShortcutHelp`: documentar Shift+arrastar.
 
-**Cuidado com laço infinito:** `showNext` hoje repede a fila ao processo principal, e um card sai dela porque deixou de vencer. Um card selecionado antes da hora nunca venceu, então voltaria para sempre. No modo seleção, `showNext` usa `pending`, e `undoAnswer` devolve o card ao começo da lista.
+Como só entram cards vencidos, responder tira o card da fila, igual às outras sessões. Por isso `showNext` não precisa de lista própria e não há risco de o mesmo card voltar sem parar.
+
+Efeito esperado: um card em "fraca" pelo teto depois de errar só vence no dia seguinte, então pode estar desbotado e ainda não entrar na seleção.
 
 Testes:
 
-- Unidade: ordem da fila, exclusões, limites ignorados, card adiantado incluído.
-- Store: cada card aparece uma vez; "Errei" não repete no mesmo dia (decisão 49); desfazer devolve o card; nota apagada por fora durante a sessão é pulada; a seleção some ao trocar de aba.
-- Integração: revisão adiantada grava o histórico normalmente e o estado recalculado bate.
-- e2e: Shift+arrastar sobre cartões apagados, revisar, ver a tinta voltar; Delete com seleção não apaga nada; a sessão por bloco e a geral continuam iguais.
+- Unidade: o recorte mantém a ordem da fila; agendados, novos, pausados e adiados ficam de fora; limites diários valem; id desconhecido é ignorado.
+- Store: cada card aparece uma vez; desfazer devolve o card à sessão; nota apagada por fora some da fila; a seleção some ao trocar de aba.
+- Componente: contagem "N de M", barra desativada sem vencidos, resposta atrasada descartada.
+- e2e: Shift+arrastar sobre cartões apagados, revisar, ver a tinta voltar; agendados selecionados não aparecem na sessão; Delete com seleção não apaga nada; a sessão por bloco e a geral continuam iguais.
 
 ### Etapa 6 — Fechamento
 
@@ -178,7 +181,7 @@ Testes:
 | Cards muito estáveis quase não mudam                    | A tinta parece parada                 | É o correto, e fica registrado: `r` real, não animação                                     |
 | Teto de 1 ano (decisão 49)                              | Card vence com `r` alto e tinta firme | Aceito: o selo "Para hoje" continua avisando                                               |
 | Duas máquinas com relógios diferentes                   | Níveis diferentes por minutos         | Sem efeito: nada é gravado                                                                 |
-| Revisar seleção adiantada em excesso                    | Revisões rendem pouco                 | A barra mostra quantas são "antes da hora"                                                 |
+| Seleção com muitos cards ainda não vencidos             | Sessão menor do que o esperado        | A barra mostra "N de M" antes de começar                                                   |
 
 ## Fora do escopo
 
@@ -187,11 +190,9 @@ Testes:
 - Mudar agendamento, fila geral ou FSRS.
 - Animação de "desbotar ao vivo" e linha do tempo da memória.
 
-## Decisões a confirmar
+## Decisões fechadas
 
-Cada uma já tem um padrão, usado neste plano:
-
-1. **Etapa 5 entra agora?** Padrão: sim, mas as Etapas 1 a 4 já entregam a ideia e podem sair antes.
-2. **Vem ligada?** Padrão: sim.
-3. **Teto depois de errar:** padrão: nível 1 até acertar. Alternativa: mostrar o `r` puro.
-4. **Revisão adiantada na seleção:** padrão: permitir, com o aviso na barra. Alternativa: só cards vencidos, mais fiel ao FSRS e menos útil.
+1. **A Etapa 5 entra agora,** junto com as demais.
+2. **A tinta vem ligada.** O botão no painel de estudos desliga.
+3. **Depois de errar, o card fica em no máximo "fraca"** até uma resposta que não seja Errei.
+4. **A seleção revisa só cards vencidos.** Nada de revisão adiantada, o que é mais fiel ao FSRS.
