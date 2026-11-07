@@ -40,6 +40,12 @@ Dois usos, em duas abas (Fase 7):
 - A partir desse dia a nota fica em destaque, e continua assim até o usuário dispensar: pelo botão da própria nota ou por "Dispensar todas".
 - O destaque aparece no cartão (também visto de longe), no painel e na bandeja "N em destaque", que lista as notas e leva até cada uma, porque no canvas infinito ela pode estar fora da tela.
 
+### Tinta da memória
+
+- Na aba Estudos, o cartão desbota conforme cai a chance estimada de lembrar a nota. Dá para ver no canvas quais assuntos estão se apagando.
+- O selo diz quando é a próxima revisão: "Nova · revisar hoje" para card novo e "Próxima · em 12 d" para card agendado.
+- "N apagando", no painel de estudos, acende esses cards pela busca. Shift+arrastar seleciona uma região, e "Revisar seleção" revisa só os vencidos dela.
+
 ### Modo IA
 
 - O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
@@ -429,3 +435,21 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **O lote roda no ritmo da câmera.** Sem isso, ele acabaria em milissegundos e só daria para ver o resultado. Cada operação espera 650 ms, com um teto de 6 s por lote, porque a IA está esperando a resposta. Em lotes enormes, a pausa encolhe, e a janela recebe o board no máximo a cada 250 ms, porque cada aviso leva o board inteiro; a última operação sempre aparece.
     - **Excluir mostra antes.** Depois de excluir não sobra o que mostrar: a câmera vai até o item primeiro e fica 1,5 passo, para dar tempo de chegar e de ver.
     - **O usuário vem primeiro.** Enquanto ele arrasta o canvas ou uma nota, a câmera não se mexe, e espera mais 4 s depois de ele soltar. Revisão em andamento e caixas abertas nunca são tiradas da frente. O botão de mira no aviso liga e desliga o acompanhamento; desligado, as notas continuam acendendo.
+
+## Tinta da memória
+
+54. **O cartão da aba Estudos desbota com a memória.** Plano, medições e testes em [PLANO-TINTA.md](PLANO-TINTA.md).
+    - **Só exibição, nada em disco.** O nível é calculado do histórico a cada pedido (`src/core/ink.ts`), então o mesmo histórico dá a mesma tinta nas duas máquinas. Não muda o agendamento nem a fila geral.
+    - **Cinco níveis, relativos à retenção ρ:** firme (r ≥ (1 + ρ)/2), boa (≥ ρ), desbotando (≥ ρ − 0,05), fraca (≥ ρ − 0,15) e apagada. As faixas são estreitas porque a curva do FSRS tem cauda longa: com faixas largas, um card "Bom ×3" levaria anos para chegar ao fim.
+    - **Errar não parece recente.** Logo depois de qualquer revisão, r volta a 1. Por isso, depois de "Errei", o card fica em no máximo "fraca" até a próxima resposta que não seja Errei. A regra olha a nota da revisão, e não a fase: sem passos de aprendizado (decisão 49), errar não muda a fase.
+    - **Sem tinta:** cards novos (ainda sem memória) e pausados. Card adiado segue a curva normal.
+    - **Canal próprio.** A tinta muda com o tempo sem nada mudar na pasta. Por isso não vai no board: a janela pede `getMemoryMap()`, um mapa esparso só com os níveis abaixo de "firme". Ela pede ao entrar na aba Estudos, depois de cada resposta, quando a pasta muda por fora, ao mudar as configurações, a cada 60 s e no foco. Falha não vira aviso, porque o relógio a repetiria. Medido com 3 000 cards: ~60 ms no primeiro cálculo e ~7 ms depois.
+    - **Como aparece:** `data-ink` no nó, com um store por id como o realce da busca, para não re-renderizar o canvas. Texto, ícone, faixa de cor e sombra desbotam com `color-mix` em `--fade` (título) e `--fade-soft` (texto secundário). Não há `opacity` nem `filter`: o papel continua opaco e os fios não aparecem através dele. O piso é 3:1 sobre o papel, conferido por teste que lê o CSS. Passar o mouse, abrir, selecionar ou casar com a busca devolve a tinta inteira. O selo não desbota. A dica diz o nível em palavras.
+    - **Liga e desliga** no painel de estudos, por máquina (`localStorage`). Vem ligada.
+    - **Busca:** `memoria:apagada|fraca|desbotando|boa|firme`, com ou sem acento. Vários valores valem qualquer um deles. "N apagando" preenche `memoria:apagada memoria:fraca`.
+    - **Revisar a seleção.** Shift+arrastar já selecionava (padrão do React Flow). Na aba Estudos, com 2 ou mais cards selecionados, a barra oferece "Revisar seleção (N de M)". Entram só os vencidos (atrasados e de hoje), na ordem da fila e com os limites diários. Novos e agendados ficam de fora: não houve revisão adiantada. Como só entram vencidos, responder tira o card da fila, igual às outras sessões. Delete continua sem apagar notas.
+
+55. **O selo diz quando é a próxima revisão.** O `StudyBadge` ganhou `nextIn`.
+    - **Card novo:** "Nova · revisar hoje", porque ele já está na fila. Com limite diário de novos, o dia não é garantido, então o selo fica só "Nova".
+    - **Card agendado:** o tempo até vencer, no formato dos botões da revisão ("Próxima · em 4 d", "em 2,1 m"). A data exata fica na dica.
+    - **Vencidos, atrasados, pausados e adiados** continuam como antes.

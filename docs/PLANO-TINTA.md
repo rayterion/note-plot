@@ -2,7 +2,14 @@
 
 Na aba Estudos, o cartão desbota conforme a chance estimada de lembrar a nota cai. Dá para ver no canvas, de uma vez, quais assuntos estão se apagando, e revisar os cards vencidos daquela região.
 
-Estado: **planejado, nada implementado**. Branch: `feat/tinta-da-memoria`. Cada etapa termina com o app funcionando e `npm run check` passando. Ao concluir, o resumo vira a decisão 54 do [PROJETO.md](PROJETO.md).
+Estado: **implementado** na branch `feat/tinta-da-memoria`; resumo na decisão 54 do [PROJETO.md](PROJETO.md).
+
+### O que mudou durante a implementação
+
+- **Duas variáveis em vez de uma.** O corpo do cartão (`#555`) é mais claro que o título, e um `--fade` único o deixaria abaixo de 3:1. Por isso existe `--fade-soft` para texto secundário e ícone. O teste também confere que o texto secundário nunca fica mais escuro que o título no mesmo nível.
+- **Desempenho medido:** ~60 ms no primeiro cálculo e ~7 ms depois, com orçamento de 25 ms (não 10 ms) para não falhar em máquinas mais lentas.
+- **Pedido do usuário no meio do trabalho (decisão 55):** o selo do card novo diz "Nova · revisar hoje", e o do agendado diz "Próxima · em N d".
+- **Observado, fora do escopo:** pela leitura do código, os selos ("Para hoje" → "Atrasada", "em 3 d") só são recalculados quando o board é reenviado à janela, então ficam parados com o app aberto até alguma mudança. O filtro `estado:aprendendo` provavelmente nunca casa: sem passos de aprendizado, todo card fica em `review` depois da primeira resposta.
 
 ## Por que cabe bem no app
 
