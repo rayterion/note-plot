@@ -286,3 +286,46 @@ test('o selo diz quando é a próxima revisão: hoje para card novo, em dias par
   await expect(badge).toHaveText('Próxima · em 3 d')
   await expect(badge).toHaveAttribute('title', /^Próxima revisão: \d{2}\/\d{2}\/\d{4}$/)
 })
+
+test('com o app aberto, o selo e a tinta acompanham o tempo sem nada mudar na pasta', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await reviewAll(win, 'Bom')
+  const node = win.locator('[data-note-id="NMIT"]')
+  const badge = card(win, 'NMIT').getByTestId('study-badge')
+  await expect(badge).toHaveText('Próxima · em 3 d')
+
+  // Adianta o relógio do processo principal e devolve o foco à janela (como ao voltar do sono).
+  const passDays = async (days: number) => {
+    const app = open.at(-1)!.app
+    await app.evaluate((_electron, ms) => {
+      // O relógio original fica guardado uma vez só: cada chamada soma ao deslocamento.
+      const g = globalThis as unknown as { __realNow?: () => number; __offset?: number }
+      g.__realNow ??= Date.now.bind(Date)
+      g.__offset = (g.__offset ?? 0) + ms
+      Date.now = () => g.__realNow!() + (g.__offset ?? 0)
+    }, days * 86_400_000)
+    await win.evaluate(() =>
+      (globalThis as unknown as { dispatchEvent(e: Event): void }).dispatchEvent(new Event('focus'))
+    )
+  }
+
+  await passDays(1)
+  await expect(badge).toHaveText('Próxima · em 2 d')
+
+  await passDays(4)
+  await expect(badge).toHaveText('Atrasada · 2 d')
+  await expect(node).toHaveAttribute('data-ink')
+})
+
+test('estado:aprendendo acha o card que você errou, até acertar', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await reviewAll(win, 'Errei')
+  await win.getByRole('searchbox').fill('estado:aprendendo')
+  await expect(win.locator('[data-note-id="NMIT"]')).toHaveAttribute('data-match', 'text')
+  await win.getByRole('searchbox').fill('estado:revisao')
+  await expect(win.locator('[data-note-id="NMIT"]')).not.toHaveAttribute('data-match')
+})

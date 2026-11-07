@@ -102,6 +102,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     getStudyStats: async () => emptyStats(),
     getStudyCard: fail,
     getMemoryMap: async () => ({}),
+    getStudyBadges: async () => ({}),
     reviewCard: fail,
     undoReview: async () => null,
     suspendCard: fail,

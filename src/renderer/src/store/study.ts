@@ -49,6 +49,12 @@ export interface StudySlice {
    * a tinta ligada. Nunca mostra erro: o relógio de 60 s repetiria o aviso a cada minuto.
    */
   refreshMemory(): Promise<void>
+  /**
+   * Pede os selos recalculados para agora: o board só chega quando a pasta muda, e sem isso
+   * "Próxima · em 3 d" e "Para hoje" ficariam parados com o app aberto. Só na aba Estudos, sem aviso
+   * de erro (roda no relógio de 60 s). Troca só as notas cujo selo mudou.
+   */
+  refreshBadges(): Promise<void>
   /** Ao abrir uma pasta: o mapa da anterior não vale mais. */
   clearMemory(): void
   setInkEnabled(enabled: boolean): void
@@ -101,6 +107,7 @@ export function createStudySlice({
   // Cada pedido de mapa ganha um número; respostas antigas são descartadas.
   let memorySeq = 0
   let selectionSeq = 0
+  let badgeSeq = 0
 
   /** A fila de uma sessão: da seleção, do bloco ou geral. */
   const queueOf = (review: Pick<ReviewState, 'blockId' | 'noteIds'>) =>
@@ -194,6 +201,29 @@ export function createStudySlice({
         await showNext()
       }),
 
+    async refreshBadges() {
+      const { tab, screen } = get()
+      if (tab !== 'study' || screen.kind !== 'board') return
+      const seq = ++badgeSeq
+      try {
+        const badges = await api.getStudyBadges()
+        const now = get().screen
+        if (seq !== badgeSeq || now.kind !== 'board' || now.folder !== screen.folder) return
+        const notes = get().notes
+        const changed: Record<Id, NoteSummary> = {}
+        for (const [id, badge] of Object.entries(badges)) {
+          const note = notes[id]
+          if (!note || note.space !== 'study') continue
+          if (JSON.stringify(note.study) !== JSON.stringify(badge)) {
+            changed[id] = { ...note, study: badge }
+          }
+        }
+        if (Object.keys(changed).length > 0) set({ notes: { ...notes, ...changed } })
+      } catch {
+        // Ficam os selos que já estão na tela; o próximo pedido tenta de novo.
+      }
+    },
+
     async refreshMemory() {
       const { tab, inkEnabled, screen } = get()
       if (tab !== 'study' || !inkEnabled || screen.kind !== 'board') return
@@ -211,6 +241,7 @@ export function createStudySlice({
 
     clearMemory() {
       memorySeq++
+      badgeSeq++
       set({ memory: {} })
     },
 
@@ -227,7 +258,10 @@ export function createStudySlice({
       if (get().tab === tab) return
       set({ tab, focus: null, selection: [], selectionDue: null })
       selectionSeq++
-      if (tab === 'study') void get().refreshMemory()
+      if (tab === 'study') {
+        void get().refreshMemory()
+        void get().refreshBadges()
+      }
       const { search } = get()
       if (search.results !== null) void get().setSearchQuery(search.query)
     },

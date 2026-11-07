@@ -1205,6 +1205,68 @@ describe('createSession (study, Fase 7)', () => {
       return { session, note }
     }
 
+    describe('estado:aprendendo (bug: never matched with the real FSRS)', () => {
+      const found = async (session: Awaited<ReturnType<typeof cards>>['session'], q: string) =>
+        (await session.search(q, 'study')).results.map((r) => r.noteId)
+
+      it('a card whose first answer was "Errei" is learning', async () => {
+        const { session, note } = await cards()
+        await session.reviewCard(note.id, 1, 1000)
+        await expect(found(session, 'estado:aprendendo')).resolves.toEqual([note.id])
+        await expect(found(session, 'estado:revisao')).resolves.toEqual([])
+      })
+
+      it('a card forgotten after being learned is learning again', async () => {
+        const { session, note } = await cards()
+        await session.reviewCard(note.id, 3, 1000)
+        clock += 3 * DAY
+        await session.reviewCard(note.id, 1, 1000)
+        await expect(found(session, 'estado:aprendendo')).resolves.toEqual([note.id])
+      })
+
+      it('the next good answer turns it into a review card', async () => {
+        const { session, note } = await cards()
+        await session.reviewCard(note.id, 1, 1000)
+        clock += DAY
+        await session.reviewCard(note.id, 3, 1000)
+        await expect(found(session, 'estado:aprendendo')).resolves.toEqual([])
+        await expect(found(session, 'estado:revisao')).resolves.toEqual([note.id])
+      })
+
+      it('a new card is neither', async () => {
+        const { session, note } = await cards()
+        await expect(found(session, 'estado:novo')).resolves.toEqual([note.id])
+        await expect(found(session, 'estado:aprendendo')).resolves.toEqual([])
+      })
+    })
+
+    describe('badges while the app stays open (bug: stuck until the folder changed)', () => {
+      it('getStudyBadges recomputes them for the current time, with no change in the folder', async () => {
+        const { session, note } = await cards()
+        const reviewed = await session.reviewCard(note.id, 3, 1000) // Bom = 3 d
+        expect(reviewed.study).toMatchObject({ status: 'scheduled', nextIn: '3 d' })
+
+        clock += DAY
+        expect((await session.getStudyBadges())[note.id]).toMatchObject({ nextIn: '2 d' })
+
+        clock += 5 * DAY
+        expect((await session.getStudyBadges())[note.id]).toMatchObject({
+          status: 'overdue',
+          overdueDays: 3,
+          nextIn: null
+        })
+      })
+
+      it('only notes of the Estudos space; without a folder, nothing', async () => {
+        await expect(createSession(realStudy()).getStudyBadges()).resolves.toEqual({})
+        const { session, note } = await cards()
+        const plain = await session.createNote({ position: { x: 0, y: 300 }, title: 'Lembrete' })
+        const badges = await session.getStudyBadges()
+        expect(Object.keys(badges)).toEqual([note.id])
+        expect(badges[plain.id]).toBeUndefined()
+      })
+    })
+
     it('without a folder the map is empty', async () => {
       await expect(createSession(realStudy()).getMemoryMap()).resolves.toEqual({})
     })

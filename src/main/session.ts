@@ -322,6 +322,9 @@ export function createSession(deps: SessionDeps): Session {
         return study.selectionQueue(board.snapshot().notes, noteIds)
       }),
 
+    getStudyBadges: () =>
+      exclusive(async () => (study && board ? study.badges(board.snapshot().notes) : {})),
+
     getMemoryMap: () =>
       exclusive(async () => (study && board ? study.memory(board.snapshot().notes) : {})),
 

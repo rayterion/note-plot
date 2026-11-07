@@ -117,6 +117,8 @@ export interface IpcHandlers {
   getStudyCard: (noteId: Id) => Promise<{ badge: StudyBadge | null; preview: PreviewOption[] }>
   /** Tinta dos cards que não estão inteiros. Muda com o tempo, por isso não vem no board. */
   getMemoryMap: () => Promise<Record<Id, InkLevel>>
+  /** Selos das notas de Estudos recalculados para agora: "Para hoje" vira "Atrasada" sem a pasta mudar. */
+  getStudyBadges: () => Promise<Record<Id, StudyBadge>>
   reviewCard: (noteId: Id, rating: Rating, durationMs: number) => Promise<NoteSummary>
   /** Desfaz a última revisão desta sessão; devolve a nota (ou null). */
   undoReview: () => Promise<Id | null>
@@ -180,6 +182,7 @@ export const IPC_CHANNELS = [
   'getStudyStats',
   'getStudyCard',
   'getMemoryMap',
+  'getStudyBadges',
   'reviewCard',
   'undoReview',
   'suspendCard',

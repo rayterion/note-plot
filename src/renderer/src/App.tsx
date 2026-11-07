@@ -44,8 +44,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   useEffect(() => {
     const check = () => {
       void store.getState().refreshToday()
-      // A tinta muda com o tempo sem nada mudar na pasta; fora da aba Estudos não pede nada.
+      // Tinta e selos mudam com o tempo sem nada mudar na pasta; fora da aba Estudos não pedem nada.
       void store.getState().refreshMemory()
+      void store.getState().refreshBadges()
     }
     const timer = setInterval(check, CHECK_DAY_MS)
     // Timers param com o computador dormindo: ao voltar, a janela recebe o foco.

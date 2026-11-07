@@ -61,6 +61,8 @@ export interface StudyService {
   selectionQueue(notes: NoteView[], noteIds: readonly Id[]): QueueItem[]
   stats(notes: NoteView[]): StudyStats
   badge(note: NoteView): StudyBadge | null
+  /** Selos de todas as notas de Estudos, recalculados para agora (mudam com o tempo). */
+  badges(notes: NoteView[]): Record<Id, StudyBadge>
   /** Tinta dos cards que não estão inteiros; id ausente = tinta inteira. */
   memory(notes: NoteView[]): Record<Id, InkLevel>
   /** Tinta de uma nota; null se ela não tem (nota comum, card novo ou pausado). */
@@ -85,6 +87,18 @@ export interface StudyDeps {
 }
 
 const DAY_MS = 86_400_000
+
+/**
+ * Fase mostrada no selo e usada por estado:. Sem passos de aprendizado (decisão 49), o FSRS põe todo
+ * card em `review` desde a primeira resposta, até depois de "Errei". Então quem decide é a nota da
+ * última revisão: depois de "Errei", o card está aprendendo (de novo, se já tinha errado antes de
+ * aprendido) até a próxima resposta que não seja Errei. É a mesma regra do teto da tinta.
+ */
+function phaseOf(card: StudyCard): CardPhase {
+  if (card.lastReview?.rating !== 1 || card.state.phase !== 'review') return card.state.phase
+  return card.state.lapses > 0 ? 'relearning' : 'learning'
+}
+
 const RATINGS: Rating[] = [1, 2, 3, 4]
 
 function validate(s: StudySettings): StudySettings {
@@ -246,7 +260,7 @@ export function createStudy({
           : 0
       return {
         status,
-        phase: card.state.phase,
+        phase: phaseOf(card),
         due: card.state.due,
         overdueDays,
         changed: card.lastReview !== null && card.lastReview.contentHash !== note.hash,
@@ -271,6 +285,15 @@ export function createStudy({
     },
 
     inkOf,
+
+    badges(notes) {
+      const all: Record<Id, StudyBadge> = {}
+      for (const note of notes) {
+        const badge = this.badge(note)
+        if (badge) all[note.id] = badge
+      }
+      return all
+    },
 
     preview(noteId) {
       const meta = metas.get(noteId)
