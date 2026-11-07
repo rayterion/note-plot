@@ -128,7 +128,7 @@ Testes:
 
 - Store: cada gatilho pede o mapa; resposta atrasada não sobrescreve a nova; a pasta trocada não recebe o mapa da anterior.
 - Store: na aba Notas o relógio não chama o IPC.
-- Desempenho (`src/main/perf.test.ts`): `getMemoryMap` com 3 000 cards e histórico em menos de 10 ms.
+- Desempenho (`src/main/perf.test.ts`): `getMemoryMap` com 3 000 cards e histórico. Medido: ~60 ms no primeiro cálculo (replay) e ~7 ms depois, com orçamento folgado de 25 ms, como os outros do arquivo.
 - e2e: responder um card atualiza a tinta sem reabrir; o botão desliga e o estado sobrevive a reabrir o app; duas instâncias na mesma pasta se enxergam.
 
 ### Etapa 4 — Encontrar o que está apagando

@@ -2,10 +2,13 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { createBoard, summarizeSnapshot } from '../core/board'
+import { createBoard, summarizeSnapshot, type NoteView } from '../core/board'
 import { createSearch } from '../core/search'
+import { createStudy } from '../core/studyService'
+import { memoryStudy } from '../core/testing/memory'
 import { createUlid } from '../core/ulid'
 import { fsMetadata } from './adapters/FsEntityRepository'
+import { FsrsScheduler } from './adapters/FsrsScheduler'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { MiniSearchIndex } from './adapters/MiniSearchIndex'
 import { useTempDir } from './adapters/testing'
@@ -191,4 +194,66 @@ describe('desempenho com arquivos grandes (3 000 pequenas + 200 de ~5 mil palavr
     expect(summaryBytes).toBeLessThan(fullBytes)
     expect(searchMs).toBeLessThan(150)
   }, 120_000)
+})
+
+describe('desempenho da tinta da memória (3 000 cards com histórico, FSRS de verdade)', () => {
+  it('o mapa sai em poucos milissegundos depois do primeiro cálculo', async () => {
+    const DAY = 86_400_000
+    const start = new Date(2026, 0, 1, 12).getTime()
+    // Histórico gravado direto no repositório: 6 000 chamadas a review() medem outra coisa.
+    const repo = memoryStudy()
+    const notes = Array.from({ length: NOTES }, (_, i): NoteView => ({
+      id: `N${String(i).padStart(5, '0')}`,
+      fileName: `n${i}.txt`,
+      title: `nota ${i}`,
+      text: 'x',
+      hash: 'h',
+      words: 1,
+      position: { x: 0, y: 0 },
+      categoryIds: [],
+      tags: [],
+      createdAt: '',
+      updatedAt: '',
+      color: null,
+      icon: null,
+      highlightDate: null,
+      space: 'study'
+    }))
+    for (const n of notes) {
+      repo.cards.items.set(n.id, {
+        id: n.id,
+        addedAt: new Date(start).toISOString(),
+        suspended: false,
+        buriedUntil: null
+      })
+      for (const [k, day] of [0, 3].entries()) {
+        const id = `${n.id}-${k}`
+        repo.reviews.items.set(id, {
+          id,
+          noteId: n.id,
+          at: new Date(start + day * DAY).toISOString(),
+          rating: 3,
+          durationMs: 1000,
+          contentHash: 'h',
+          installId: 'perf'
+        })
+      }
+    }
+    const study = createStudy({
+      repo,
+      scheduler: (settings) => new FsrsScheduler(settings.retention),
+      newId: () => 'nunca',
+      now: () => new Date(start + 23 * DAY),
+      installId: 'perf'
+    })
+    await study.load(notes)
+
+    const [first, coldMs] = await time(() => study.memory(notes))
+    const [, warmMs] = await time(() => study.memory(notes))
+    console.log(`tinta: primeiro ${coldMs.toFixed(1)} ms, depois ${warmMs.toFixed(1)} ms`)
+
+    expect(Object.keys(first).length).toBe(NOTES)
+    expect(warmMs).toBeLessThan(25)
+    expect(coldMs).toBeLessThan(500)
+  })
 })

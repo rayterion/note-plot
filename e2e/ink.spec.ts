@@ -35,8 +35,8 @@ test.afterEach(async () => {
   await Promise.all(open.splice(0).map((l) => l.app.close()))
 })
 
-async function start(offsetDays = 0): Promise<Page> {
-  const l = await launch(userData, {
+async function start(offsetDays = 0, dir = userData): Promise<Page> {
+  const l = await launch(dir, {
     NOTE_PLOT_SEMANTIC: 'off',
     NOTE_PLOT_CLOCK_OFFSET_DAYS: String(offsetDays)
   })
@@ -191,4 +191,17 @@ test('a aba Notas nunca desbota', async () => {
   await expect(node(win, 'NMIT')).toHaveAttribute('data-ink', '0')
   await win.getByRole('tab', { name: /notas/i }).click()
   await expect(win.locator('[data-ink]')).toHaveCount(0)
+})
+
+test('duas instâncias na mesma pasta: a revisão feita numa devolve a tinta na outra', async () => {
+  let pc1 = await start()
+  await studyTab(pc1)
+  await reviewAll(pc1, 'Bom')
+  pc1 = await reopen(30)
+  const pc2 = await start(30, await tempDir('cfg2'))
+  await expect(node(pc2, 'NMIT')).toHaveAttribute('data-ink', '0')
+
+  await reviewAll(pc1, 'Bom')
+
+  await expect(node(pc2, 'NMIT')).not.toHaveAttribute('data-ink', { timeout: 15000 })
 })
