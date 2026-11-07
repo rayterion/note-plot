@@ -1,3 +1,4 @@
+import { countFading, FADING_QUERY } from '../../core/ink'
 import { useEffect, useMemo, useState } from 'react'
 import { Sparkles } from 'lucide-react'
 import { useStore } from 'zustand'
@@ -278,6 +279,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onSettings={() => void state.openStudySettings()}
                     inkEnabled={state.inkEnabled}
                     onToggleInk={state.setInkEnabled}
+                    fading={countFading(state.memory)}
+                    onShowFading={() => void state.setSearchQuery(FADING_QUERY)}
                   />
                 )}
                 {state.review && (

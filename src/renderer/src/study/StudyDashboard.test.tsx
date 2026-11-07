@@ -34,6 +34,8 @@ function setup(over: Partial<Parameters<typeof StudyDashboard>[0]> = {}) {
     onSettings: vi.fn(),
     inkEnabled: true,
     onToggleInk: vi.fn(),
+    fading: 0,
+    onShowFading: vi.fn(),
     ...over
   }
   render(<StudyDashboard {...props} />)
@@ -102,5 +104,28 @@ describe('ink toggle', () => {
     expect((toggle as HTMLInputElement).checked).toBe(false)
     await user.click(toggle)
     expect(onToggleInk).toHaveBeenCalledWith(true)
+  })
+})
+
+describe('fading cards', () => {
+  it('counts the cards fading away and shows them on click', async () => {
+    const { user, onShowFading } = setup({ fading: 3 })
+    await user.click(screen.getByRole('button', { name: /3 apagando/i }))
+    expect(onShowFading).toHaveBeenCalled()
+  })
+
+  it('one card reads in the singular too', () => {
+    setup({ fading: 1 })
+    expect(screen.getByRole('button', { name: /1 apagando/i })).toBeTruthy()
+  })
+
+  it('nothing fading, nothing to show', () => {
+    setup({ fading: 0 })
+    expect(screen.queryByRole('button', { name: /apagando/i })).toBeNull()
+  })
+
+  it('with the ink off there is no count: the map is not kept up to date', () => {
+    setup({ fading: 3, inkEnabled: false })
+    expect(screen.queryByRole('button', { name: /apagando/i })).toBeNull()
   })
 })

@@ -205,3 +205,31 @@ test('duas instâncias na mesma pasta: a revisão feita numa devolve a tinta na 
 
   await expect(node(pc2, 'NMIT')).not.toHaveAttribute('data-ink', { timeout: 15000 })
 })
+
+test('"N apagando" acende os cards apagando pela busca; memoria: também se digita', async () => {
+  let win = await start()
+  await studyTab(win)
+  await reviewAll(win, 'Bom')
+  win = await reopen(30)
+  // Um card fica firme: revisado agora, no dia 30.
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  const session = win.getByTestId('review-session')
+  await win.keyboard.press(' ')
+  await session.getByRole('button', { name: /^Bom/ }).click()
+  await session
+    .getByRole('button', { name: /encerrar|fechar|voltar/i })
+    .first()
+    .click()
+  await expect(win.locator('[data-ink]')).toHaveCount(1)
+  const fadingId = (await win.locator('[data-ink]').getAttribute('data-note-id'))!
+  const firmId = fadingId === 'NMIT' ? 'NKREBS' : 'NMIT'
+
+  await win.getByRole('button', { name: '1 apagando' }).click()
+  await expect(win.getByRole('searchbox')).toHaveValue('memoria:apagada memoria:fraca')
+  await expect(node(win, fadingId)).toHaveAttribute('data-match', 'text')
+  await expect(node(win, firmId)).not.toHaveAttribute('data-match')
+
+  await win.getByRole('searchbox').fill('memória:firme')
+  await expect(node(win, firmId)).toHaveAttribute('data-match', 'text')
+  await expect(node(win, fadingId)).not.toHaveAttribute('data-match')
+})

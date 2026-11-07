@@ -12,6 +12,10 @@ interface StudyDashboardProps {
   /** Tinta da memória nos cartões (preferência desta máquina). */
   inkEnabled: boolean
   onToggleInk: (enabled: boolean) => void
+  /** Cards em "fraca" ou "apagada". */
+  fading: number
+  /** Acende esses cards no canvas (pela busca). */
+  onShowFading: () => void
 }
 
 const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -23,7 +27,9 @@ export function StudyDashboard({
   onDismissBanner,
   onSettings,
   inkEnabled,
-  onToggleInk
+  onToggleInk,
+  fading,
+  onShowFading
 }: StudyDashboardProps): React.JSX.Element {
   const pending = stats.overdue + stats.dueToday + stats.new
   const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
@@ -90,6 +96,16 @@ export function StudyDashboard({
         />
         Tinta da memória
       </label>
+      {inkEnabled && fading > 0 && (
+        <button
+          type="button"
+          className="study-fading"
+          title="Acende no canvas os cards com a memória fraca ou apagada"
+          onClick={onShowFading}
+        >
+          {fading} apagando
+        </button>
+      )}
       <div className="study-footer">
         <span>
           {stats.streak > 0 ? `${stats.streak} dias seguidos` : 'Comece hoje uma sequência'}

@@ -51,3 +51,13 @@ export function cardInk(
   const wrong = card.lastReview?.rating === 1
   return wrong ? (Math.min(level, AFTER_WRONG) as InkLevel) : level
 }
+
+/** "Apagando": os níveis fraca e apagada. */
+const FADING_MAX: InkLevel = 1
+
+export function countFading(levels: Record<string, InkLevel>): number {
+  return Object.values(levels).filter((l) => l <= FADING_MAX).length
+}
+
+/** A busca que acende os cards apagando (o clique em "N apagando", no painel de estudos). */
+export const FADING_QUERY = `memoria:${INK_NAMES[0]} memoria:${INK_NAMES[1]}`

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { cardInk, INK_NAMES, inkLevel, inkThresholds, type InkLevel } from './ink'
+import {
+  cardInk,
+  countFading,
+  FADING_QUERY,
+  INK_NAMES,
+  inkLevel,
+  inkThresholds,
+  type InkLevel
+} from './ink'
+import { parseQuery } from './query'
 import type { CardState, Review } from './model'
 import type { Scheduler } from './ports'
 import { DEFAULT_STUDY_SETTINGS, type StudyCard } from './study'
@@ -127,5 +136,17 @@ describe('cardInk', () => {
         expect(cardInk(card({}, rating), now, settings, fixedR(1))).toBe(4)
       }
     )
+  })
+})
+
+describe('fading cards (fraca and apagada)', () => {
+  it('counts levels 0 and 1 only', () => {
+    expect(countFading({ A: 0, B: 1, C: 2, D: 3 })).toBe(2)
+    expect(countFading({})).toBe(0)
+  })
+
+  it('the search for them is exactly those two levels', () => {
+    expect(parseQuery(FADING_QUERY, now).filters.memory.sort()).toEqual([0, 1])
+    expect(parseQuery(FADING_QUERY, now).warnings).toEqual([])
   })
 })
