@@ -80,3 +80,11 @@ describe('SHORTCUTS', () => {
     expect(SHORTCUTS.map((s) => s.keys).join(' ')).toMatch(/Ctrl\+K/)
   })
 })
+
+describe('SHORTCUTS — tinta da memória', () => {
+  it('documents the box selection, which also reviews the due cards in Estudos', () => {
+    const entry = SHORTCUTS.find((s) => s.keys === 'Shift+arrastar')
+    expect(entry?.description).toMatch(/selecionar/i)
+    expect(entry?.description).toMatch(/vencidos/i)
+  })
+})

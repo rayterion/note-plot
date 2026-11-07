@@ -119,6 +119,52 @@ describe('cardStatus', () => {
   })
 })
 
+describe('buildQueue — selection (noteIds)', () => {
+  const now = at(20)
+  const cards = () => [
+    card('NEW', [], { addedAt: at(3).toISOString() }),
+    card('TODAY', [review('TODAY', at(19, 12), 3)]),
+    card('LATE-LITTLE', [review('LATE-LITTLE', at(15), 4, { id: 'S1' })]),
+    card('LATE-A-LOT', [review('LATE-A-LOT', at(2), 3)]),
+    card('FUTURE', [review('FUTURE', at(20), 4)]),
+    card('PAUSED', [review('PAUSED', at(2), 3)], { suspended: true }),
+    card('BURIED', [review('BURIED', at(2), 3)], { buriedUntil: at(21, 4).toISOString() })
+  ]
+  const all = ['NEW', 'TODAY', 'LATE-LITTLE', 'LATE-A-LOT', 'FUTURE', 'PAUSED', 'BURIED']
+
+  it('only the selected cards that are due, in the usual order', () => {
+    const queue = buildQueue(cards(), now, settings, scheduler, { noteIds: all })
+    expect(queue.map((q) => q.noteId)).toEqual(['LATE-A-LOT', 'LATE-LITTLE', 'TODAY'])
+  })
+
+  it('new cards stay out: they are not due and have no ink', () => {
+    const queue = buildQueue(cards(), now, settings, scheduler, { noteIds: ['NEW', 'TODAY'] })
+    expect(queue.map((q) => q.noteId)).toEqual(['TODAY'])
+  })
+
+  it('cards not yet due, paused or buried stay out', () => {
+    const queue = buildQueue(cards(), now, settings, scheduler, {
+      noteIds: ['FUTURE', 'PAUSED', 'BURIED']
+    })
+    expect(queue).toEqual([])
+  })
+
+  it('cards outside the selection stay out; unknown ids are ignored', () => {
+    const queue = buildQueue(cards(), now, settings, scheduler, { noteIds: ['TODAY', 'SUMIU'] })
+    expect(queue.map((q) => q.noteId)).toEqual(['TODAY'])
+  })
+
+  it('the daily review limit applies, as in the review of a block', () => {
+    const limited = { ...settings, reviewsPerDay: 2 }
+    const queue = buildQueue(cards(), now, limited, scheduler, { noteIds: all })
+    expect(queue.map((q) => q.noteId)).toEqual(['LATE-A-LOT', 'LATE-LITTLE'])
+  })
+
+  it('an empty selection reviews nothing', () => {
+    expect(buildQueue(cards(), now, settings, scheduler, { noteIds: [] })).toEqual([])
+  })
+})
+
 describe('buildQueue', () => {
   it('order: overdue (least likely remembered first), then due today, then new (oldest first)', () => {
     const now = at(20)

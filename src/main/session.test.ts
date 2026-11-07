@@ -1148,6 +1148,36 @@ describe('createSession (study, Fase 7)', () => {
     return { session, note }
   }
 
+  describe('review of a selection', () => {
+    it('only the selected cards that are due; new ones and Notas notes stay out', async () => {
+      const session = createSession(deps())
+      await session.openFolder('/notas')
+      const make = (title: string, space: 'study' | 'notes' = 'study') =>
+        session.createNote({ position: { x: 0, y: 0 }, title, text: title, space })
+      const a = await make('A')
+      const b = await make('B')
+      const fresh = await make('Nova')
+      const plain = await make('Lembrete', 'notes')
+      await session.reviewCard(a.id, 3, 1000)
+      await session.reviewCard(b.id, 4, 1000)
+      const ids = [a.id, b.id, fresh.id, plain.id]
+
+      await expect(session.getStudySelection(ids)).resolves.toEqual([])
+
+      clock += 2 * 86_400_000 // FakeScheduler: Bom = 1 d, Fácil = 4 d
+      await expect(session.getStudySelection(ids)).resolves.toEqual([
+        { noteId: a.id, status: 'overdue' }
+      ])
+    })
+
+    it('without a folder or a list, nothing to review', async () => {
+      await expect(createSession(deps()).getStudySelection(['X'])).resolves.toEqual([])
+      const session = createSession(deps())
+      await session.openFolder('/notas')
+      await expect(session.getStudySelection('x' as never)).rejects.toThrow(/lista/)
+    })
+  })
+
   describe('memory map, with the real FSRS', () => {
     const DAY = 86_400_000
     let reviews = 0

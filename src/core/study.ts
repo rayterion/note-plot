@@ -90,10 +90,20 @@ export function buildQueue(
   now: Date,
   settings: StudySettings,
   scheduler: Scheduler,
-  options: { blockId?: Id } = {}
+  options: {
+    blockId?: Id
+    /**
+     * Seleção no canvas: só esses cards, e só os vencidos (os novos ficam de fora: não venceram e
+     * não têm tinta). Como só entram vencidos, responder tira o card da fila, como nas outras sessões.
+     */
+    noteIds?: readonly Id[]
+  } = {}
 ): QueueItem[] {
-  const { blockId } = options
-  const scoped = blockId ? cards.filter((c) => c.categoryIds.includes(blockId)) : cards
+  const { blockId, noteIds } = options
+  const selected = noteIds ? new Set(noteIds) : null
+  const scoped = cards.filter(
+    (c) => (!blockId || c.categoryIds.includes(blockId)) && (!selected || selected.has(c.noteId))
+  )
   const today = dayKey(now, settings.dayStartHour)
   const withStatus = scoped.map((c) => ({ card: c, status: cardStatus(c, now, settings) }))
 
@@ -105,7 +115,7 @@ export function buildQueue(
     .filter((x) => x.status === 'due')
     .sort((a, b) => a.card.state.due.localeCompare(b.card.state.due))
   const fresh = withStatus
-    .filter((x) => x.status === 'new')
+    .filter((x) => x.status === 'new' && !selected)
     .sort(
       (a, b) =>
         a.card.meta.addedAt.localeCompare(b.card.meta.addedAt) ||

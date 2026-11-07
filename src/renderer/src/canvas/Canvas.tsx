@@ -22,6 +22,7 @@ import {
 import '@xyflow/react/dist/style.css'
 import {
   createContext,
+  useCallback,
   memo,
   useContext,
   useEffect,
@@ -400,6 +401,15 @@ function CanvasInner({
   useLayoutEffect(() => {
     actionsRef.current = actions
   })
+  // O React Flow pede uma função estável aqui (senão entra em laço); lê sempre a versão atual.
+  const onSelectionChange = useCallback(
+    ({ nodes: selected }: { nodes: FlowNode[] }) =>
+      actionsRef.current.onSelectionChange?.(
+        selected.filter((n) => n.type === 'note').map((n) => n.id)
+      ),
+    []
+  )
+
   const stableActions = useMemo<CanvasActions>(
     () => ({
       onNodeMoved: (...a) => actionsRef.current.onNodeMoved(...a),
@@ -556,6 +566,7 @@ function CanvasInner({
                   edges={flowEdges}
                   nodeTypes={nodeTypes}
                   edgeTypes={edgeTypes}
+                  onSelectionChange={onSelectionChange}
                   onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
                   onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
                   onNodesChange={(changes: NodeChange<FlowNode>[]) =>

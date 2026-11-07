@@ -1126,6 +1126,32 @@ body.resizing {
   height: 100%;
 }
 
+/* Revisar a seleção (aba Estudos, Shift+arrastar) */
+.selection-review {
+  position: absolute;
+  z-index: 6;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.selection-review button {
+  padding: 8px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 20px;
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.selection-review button:disabled {
+  border-color: var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  box-shadow: none;
+}
+
 /* Painel de estudos (sobre o canvas da aba Estudos) */
 .study-dashboard {
   position: absolute;

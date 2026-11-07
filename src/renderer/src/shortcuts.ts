@@ -41,6 +41,10 @@ export const SHORTCUTS: Shortcut[] = [
   { keys: 'Arrastar a ponta do fio', description: 'Mudar a nota de bloco' },
   { keys: 'Arrastar o ponto azul', description: 'Ligar uma nota a outra' },
   { keys: 'Delete', description: 'Apagar o fio selecionado' },
+  {
+    keys: 'Shift+arrastar',
+    description: 'Selecionar vários cartões (na aba Estudos, revisar só os vencidos entre eles)'
+  },
   { keys: 'Espaço (revisão)', description: 'Mostrar a resposta' },
   { keys: '1 · 2 · 3 · 4 (revisão)', description: 'Errei · Difícil · Bom · Fácil' },
   { keys: 'Ctrl+Z (revisão)', description: 'Desfazer a última resposta' },

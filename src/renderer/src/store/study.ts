@@ -20,6 +20,8 @@ export interface ReviewCardState {
 export interface ReviewState {
   /** Revisão limitada a um bloco (baralho). */
   blockId?: Id
+  /** Revisão dos cards selecionados no canvas (só os vencidos). */
+  noteIds?: Id[]
   /** null = fila acabou (tela de fim). */
   current: ReviewCardState | null
   revealed: boolean
@@ -50,6 +52,12 @@ export interface StudySlice {
   /** Ao abrir uma pasta: o mapa da anterior não vale mais. */
   clearMemory(): void
   setInkEnabled(enabled: boolean): void
+  /** Cards selecionados no canvas da aba Estudos (Shift+arrastar). */
+  selection: Id[]
+  /** Quantos deles estão vencidos; null = menos de 2 selecionados (não há o que oferecer). */
+  selectionDue: number | null
+  setSelection(noteIds: Id[]): void
+  startSelectionReview(): Promise<void>
   studyStats: StudyStats | null
   awayBanner: AwayBanner | null
   review: ReviewState | null
@@ -92,6 +100,29 @@ export function createStudySlice({
 }: Ctx): StudySlice {
   // Cada pedido de mapa ganha um número; respostas antigas são descartadas.
   let memorySeq = 0
+  let selectionSeq = 0
+
+  /** A fila de uma sessão: da seleção, do bloco ou geral. */
+  const queueOf = (review: Pick<ReviewState, 'blockId' | 'noteIds'>) =>
+    review.noteIds ? api.getStudySelection(review.noteIds) : api.getStudyQueue(review.blockId)
+
+  async function refreshSelection(): Promise<void> {
+    const seq = ++selectionSeq
+    const { selection } = get()
+    if (selection.length < 2) {
+      set({ selectionDue: null })
+      return
+    }
+    try {
+      const queue = await api.getStudySelection(selection)
+      if (seq === selectionSeq) set({ selectionDue: queue.length })
+    } catch {
+      // A contagem é só um aviso; a sessão confere a fila de novo ao começar.
+    }
+  }
+
+  const sameIds = (a: Id[], b: Id[]) =>
+    a.length === b.length && [...a].sort().join() === [...b].sort().join()
 
   async function loadCard(noteId: Id): Promise<ReviewCardState> {
     const [{ badge, preview }, { text }] = await Promise.all([
@@ -105,7 +136,7 @@ export function createStudySlice({
   async function showNext(): Promise<void> {
     const review = get().review
     if (!review) return
-    const queue = await api.getStudyQueue(review.blockId)
+    const queue = await queueOf(review)
     const next = queue[0]
     const current = next ? await loadCard(next.noteId) : null
     if (!get().review) return
@@ -129,6 +160,39 @@ export function createStudySlice({
     tab: 'notes',
     memory: {},
     inkEnabled: loadInkEnabled(),
+
+    selection: [],
+    selectionDue: null,
+
+    setSelection(noteIds) {
+      if (get().tab !== 'study') return
+      const unique = [...new Set(noteIds)]
+      if (sameIds(unique, get().selection)) return
+      set({ selection: unique })
+      void refreshSelection()
+    },
+
+    startSelectionReview: () =>
+      attempt(async () => {
+        const noteIds = get().selection
+        const queue = await api.getStudySelection(noteIds)
+        if (queue.length === 0) {
+          set({ toast: { message: 'Nada vencido na seleção', seq: (get().toast?.seq ?? 0) + 1 } })
+          return
+        }
+        set({
+          awayBanner: null,
+          review: {
+            noteIds,
+            current: null,
+            revealed: false,
+            remaining: queue.length,
+            done: 0,
+            shownAt: Date.now()
+          }
+        })
+        await showNext()
+      }),
 
     async refreshMemory() {
       const { tab, inkEnabled, screen } = get()
@@ -161,7 +225,8 @@ export function createStudySlice({
 
     setTab(tab) {
       if (get().tab === tab) return
-      set({ tab, focus: null })
+      set({ tab, focus: null, selection: [], selectionDue: null })
+      selectionSeq++
       if (tab === 'study') void get().refreshMemory()
       const { search } = get()
       if (search.results !== null) void get().setSearchQuery(search.query)
@@ -246,10 +311,7 @@ export function createStudySlice({
         const noteId = await api.undoReview()
         if (!noteId) return
         void get().refreshMemory()
-        const [card, queue] = await Promise.all([
-          loadCard(noteId),
-          api.getStudyQueue(review.blockId)
-        ])
+        const [card, queue] = await Promise.all([loadCard(noteId), queueOf(review)])
         patchReview({
           current: card,
           revealed: false,
@@ -280,6 +342,7 @@ export function createStudySlice({
     endReview() {
       set({ review: null })
       void get().refreshStudy()
+      void refreshSelection()
     },
 
     studySettings: null,

@@ -57,6 +57,8 @@ export interface StudyService {
   /** Cria o card das notas que entraram no espaço Estudos. */
   sync(notes: NoteView[]): Promise<void>
   queue(notes: NoteView[], blockId?: Id): QueueItem[]
+  /** Fila dos cards selecionados no canvas: só os vencidos. */
+  selectionQueue(notes: NoteView[], noteIds: readonly Id[]): QueueItem[]
   stats(notes: NoteView[]): StudyStats
   badge(note: NoteView): StudyBadge | null
   /** Tinta dos cards que não estão inteiros; id ausente = tinta inteira. */
@@ -220,6 +222,9 @@ export function createStudy({
     },
 
     queue: (notes, blockId) => buildQueue(cardsOf(notes), now(), settings, scheduler, { blockId }),
+
+    selectionQueue: (notes, noteIds) =>
+      buildQueue(cardsOf(notes), now(), settings, scheduler, { noteIds }),
 
     stats(notes) {
       const all = [...byNote.values()].flat()

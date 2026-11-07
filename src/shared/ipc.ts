@@ -111,6 +111,8 @@ export interface IpcHandlers {
   emptyTrash: () => Promise<{ removed: number }>
   /** Fila do momento; com blockId, só daquele bloco (baralho). */
   getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
+  /** Fila dos cards selecionados no canvas: só os vencidos, na ordem de sempre. */
+  getStudySelection: (noteIds: Id[]) => Promise<QueueItem[]>
   getStudyStats: () => Promise<StudyStats>
   getStudyCard: (noteId: Id) => Promise<{ badge: StudyBadge | null; preview: PreviewOption[] }>
   /** Tinta dos cards que não estão inteiros. Muda com o tempo, por isso não vem no board. */
@@ -174,6 +176,7 @@ export const IPC_CHANNELS = [
   'listTrash',
   'emptyTrash',
   'getStudyQueue',
+  'getStudySelection',
   'getStudyStats',
   'getStudyCard',
   'getMemoryMap',

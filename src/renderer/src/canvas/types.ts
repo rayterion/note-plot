@@ -76,6 +76,8 @@ export interface CanvasProps extends CanvasActions {
   ink: ReadonlyMap<Id, InkLevel> | null
   /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
   focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
+  /** Notas selecionadas no canvas (clique, Ctrl+clique ou Shift+arrastar). */
+  onSelectionChange?: (noteIds: Id[]) => void
   /** O usuário pegou ou soltou o canvas, ou uma nota. */
   onUserNavigating?: (active: boolean) => void
   /** Nota aberta no painel lateral (destacada no canvas). */

@@ -19,6 +19,7 @@ import { Toast } from './components/Toast'
 import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
 import { ReviewSession } from './study/ReviewSession'
+import { SelectionReviewBar } from './study/SelectionReviewBar'
 import { StudyDashboard } from './study/StudyDashboard'
 import { StudySettingsDialog } from './study/StudySettingsDialog'
 import { SidePanel } from './panel/SidePanel'
@@ -242,6 +243,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onNoteCopy={(id) => void state.copyNote(id)}
                   onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
                   onNoteSelect={state.selectNote}
+                  onSelectionChange={state.setSelection}
                   onNoteHighlightDismiss={(id) => void state.dismissHighlight(id)}
                   onBlockRename={state.renameBlock}
                   onCreateNote={state.createNote}
@@ -268,6 +270,13 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     }}
                     onDismiss={(noteId) => void state.dismissHighlight(noteId)}
                     onDismissAll={() => void state.dismissAllHighlights()}
+                  />
+                )}
+                {state.tab === 'study' && !state.review && state.selectionDue !== null && (
+                  <SelectionReviewBar
+                    total={state.selection.length}
+                    due={state.selectionDue}
+                    onReview={() => void state.startSelectionReview()}
                   />
                 )}
                 {state.tab === 'study' && stats && !state.review && (

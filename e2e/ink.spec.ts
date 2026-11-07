@@ -26,6 +26,13 @@ test.beforeEach(async () => {
         position: { x: 300, y: 0 },
         categoryId: null,
         space: 'study'
+      },
+      {
+        id: 'NATP',
+        text: 'ATP\nmoeda de energia',
+        position: { x: 600, y: 0 },
+        categoryId: null,
+        space: 'study'
       }
     ]
   })
@@ -220,16 +227,74 @@ test('"N apagando" acende os cards apagando pela busca; memoria: também se digi
     .getByRole('button', { name: /encerrar|fechar|voltar/i })
     .first()
     .click()
-  await expect(win.locator('[data-ink]')).toHaveCount(1)
-  const fadingId = (await win.locator('[data-ink]').getAttribute('data-note-id'))!
-  const firmId = fadingId === 'NMIT' ? 'NKREBS' : 'NMIT'
+  await expect(win.locator('[data-ink]')).toHaveCount(2)
+  const fadingIds = await win
+    .locator('[data-ink]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-note-id')!))
+  const firmId = ['NMIT', 'NKREBS', 'NATP'].find((id) => !fadingIds.includes(id))!
 
-  await win.getByRole('button', { name: '1 apagando' }).click()
+  await win.getByRole('button', { name: '2 apagando' }).click()
   await expect(win.getByRole('searchbox')).toHaveValue('memoria:apagada memoria:fraca')
-  await expect(node(win, fadingId)).toHaveAttribute('data-match', 'text')
+  for (const id of fadingIds) await expect(node(win, id)).toHaveAttribute('data-match', 'text')
   await expect(node(win, firmId)).not.toHaveAttribute('data-match')
 
   await win.getByRole('searchbox').fill('memória:firme')
   await expect(node(win, firmId)).toHaveAttribute('data-match', 'text')
-  await expect(node(win, fadingId)).not.toHaveAttribute('data-match')
+  for (const id of fadingIds) await expect(node(win, id)).not.toHaveAttribute('data-match')
+})
+
+/** Shift+arrastar no fundo do canvas, de um canto a outro dos cartões. */
+async function boxSelect(win: Page, ids: string[]) {
+  const boxes = await Promise.all(ids.map((id) => node(win, id).boundingBox()))
+  const left = Math.min(...boxes.map((b) => b!.x)) - 30
+  const top = Math.min(...boxes.map((b) => b!.y)) - 30
+  const right = Math.max(...boxes.map((b) => b!.x + b!.width)) + 30
+  const bottom = Math.max(...boxes.map((b) => b!.y + b!.height)) + 30
+  await win.keyboard.down('Shift')
+  await win.mouse.move(left, top)
+  await win.mouse.down()
+  await win.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 5 })
+  await win.mouse.move(right, bottom, { steps: 5 })
+  await win.mouse.up()
+  await win.keyboard.up('Shift')
+}
+
+test('Shift+arrastar sobre os cartões revisa só os vencidos da seleção', async () => {
+  let win = await start()
+  await studyTab(win)
+  await reviewAll(win, 'Bom')
+  win = await reopen(30)
+  await expect(win.locator('[data-ink="0"]')).toHaveCount(3)
+  // Um deles fica em dia: revisado agora, ele sai da seleção.
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  const session = win.getByTestId('review-session')
+  await win.keyboard.press(' ')
+  await session.getByRole('button', { name: /^Bom/ }).click()
+  await session.getByTitle('Encerrar (Esc)').click()
+  await expect(win.locator('[data-ink]')).toHaveCount(2)
+  const fading = await win
+    .locator('[data-ink]')
+    .evaluateAll((els) => els.map((e) => e.getAttribute('data-note-id')))
+
+  await boxSelect(win, ['NMIT', 'NKREBS', 'NATP'])
+  const bar = win.getByTestId('selection-review')
+  await expect(bar.getByRole('button')).toHaveText('Revisar seleção (2 de 3)')
+
+  // Delete com a seleção não apaga nenhuma nota.
+  await win.keyboard.press('Delete')
+  await expect(win.locator('[data-note-id]')).toHaveCount(3)
+
+  await bar.getByRole('button').click()
+  let answered = 0
+  while (!(await session.getByText(/tudo revisado por agora/i).isVisible())) {
+    answered++
+    await win.keyboard.press(' ')
+    await session.getByRole('button', { name: /^Bom/ }).click()
+  }
+  expect(answered).toBe(2)
+  await session.getByRole('button', { name: /voltar/i }).click()
+
+  await expect(win.locator('[data-ink]')).toHaveCount(0)
+  for (const id of fading) await expect(node(win, id!)).not.toHaveAttribute('data-ink')
+  await expect(bar.getByRole('button')).toHaveText('Nada vencido na seleção')
 })

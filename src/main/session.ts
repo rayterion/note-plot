@@ -315,6 +315,13 @@ export function createSession(deps: SessionDeps): Session {
 
     getStudyStats: () => exclusive(async () => currentStudy().stats(current().snapshot().notes)),
 
+    getStudySelection: (noteIds) =>
+      exclusive(async () => {
+        if (!study || !board) return []
+        if (!Array.isArray(noteIds)) throw new Error('A seleção precisa ser uma lista de notas')
+        return study.selectionQueue(board.snapshot().notes, noteIds)
+      }),
+
     getMemoryMap: () =>
       exclusive(async () => (study && board ? study.memory(board.snapshot().notes) : {})),
 
