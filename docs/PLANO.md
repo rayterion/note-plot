@@ -141,6 +141,7 @@ Testes:
 
 - [x] Cartões da aba Estudos desbotam conforme a chance de lembrar cai, e dá para revisar os vencidos de uma região selecionada (decisão 54; plano em [PLANO-TINTA.md](PLANO-TINTA.md))
 - [x] O selo de estudo diz quando é a próxima revisão: "Nova · revisar hoje", "Próxima · em 12 d" (decisão 55)
+- [x] Selos recalculados com o app aberto e `estado:aprendendo` corrigido (decisão 56)
 
 ## Ideias futuras (fora do plano)
 

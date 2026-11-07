@@ -453,3 +453,7 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Card novo:** "Nova · revisar hoje", porque ele já está na fila. Com limite diário de novos, o dia não é garantido, então o selo fica só "Nova".
     - **Card agendado:** o tempo até vencer, no formato dos botões da revisão ("Próxima · em 4 d", "em 2,1 m"). A data exata fica na dica.
     - **Vencidos, atrasados, pausados e adiados** continuam como antes.
+
+56. **Selos que acompanham o tempo e estado:aprendendo que funciona.**
+    - **Selos com o app aberto.** Antes, o selo só era recalculado quando o board chegava à janela, ou seja, quando a pasta mudava. Com o app aberto, "Para hoje" não virava "Atrasada" e "em 3 d" não diminuía. Agora a janela pede `getStudyBadges()` junto da tinta: no relógio de 60 s, no foco e ao entrar na aba Estudos. Só as notas cujo selo mudou são trocadas no estado, então os outros cartões não são redesenhados. Fora da aba Estudos não pede nada, e falha não vira aviso.
+    - **estado:aprendendo.** Sem passos de aprendizado (decisão 49), o FSRS põe todo card em `review` desde a primeira resposta, até depois de "Errei", então o filtro nunca casava. A fase do selo agora olha a nota da última revisão: depois de "Errei", o card fica aprendendo (ou reaprendendo, se já tinha sido aprendido) até a próxima resposta que não seja Errei. É a mesma regra do teto da tinta (decisão 54). O agendamento não muda.

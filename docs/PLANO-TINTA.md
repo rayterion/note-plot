@@ -9,7 +9,7 @@ Estado: **implementado** na branch `feat/tinta-da-memoria`; resumo na decisão 5
 - **Duas variáveis em vez de uma.** O corpo do cartão (`#555`) é mais claro que o título, e um `--fade` único o deixaria abaixo de 3:1. Por isso existe `--fade-soft` para texto secundário e ícone. O teste também confere que o texto secundário nunca fica mais escuro que o título no mesmo nível.
 - **Desempenho medido:** ~60 ms no primeiro cálculo e ~7 ms depois, com orçamento de 25 ms (não 10 ms) para não falhar em máquinas mais lentas.
 - **Pedido do usuário no meio do trabalho (decisão 55):** o selo do card novo diz "Nova · revisar hoje", e o do agendado diz "Próxima · em N d".
-- **Observado, fora do escopo:** pela leitura do código, os selos ("Para hoje" → "Atrasada", "em 3 d") só são recalculados quando o board é reenviado à janela, então ficam parados com o app aberto até alguma mudança. O filtro `estado:aprendendo` provavelmente nunca casa: sem passos de aprendizado, todo card fica em `review` depois da primeira resposta.
+- **Dois bugs que já existiam, corrigidos depois (decisão 56):** os selos ficavam parados com o app aberto, e `estado:aprendendo` nunca casava com o FSRS de verdade.
 
 ## Por que cabe bem no app
 
