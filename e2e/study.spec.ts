@@ -329,3 +329,18 @@ test('estado:aprendendo acha o card que você errou, até acertar', async () => 
   await win.getByRole('searchbox').fill('estado:revisao')
   await expect(win.locator('[data-note-id="NMIT"]')).not.toHaveAttribute('data-match')
 })
+
+test('card novo diz "revisar hoje", e o painel conta ele em "para hoje" e na barra de hoje', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await moveToStudy(win, 'NKREBS')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+
+  await expect(card(win, 'NMIT').getByTestId('study-badge')).toHaveText('Nova · revisar hoje')
+  await expect(win.getByTestId('study-today')).toContainText('2')
+  await expect(win.getByTestId('study-new')).toContainText('2')
+  await expect(win.getByRole('button', { name: 'Revisar agora (2)' })).toBeVisible()
+  await expect(win.locator('.tab-count')).toHaveText('2')
+  const today = win.getByTestId('forecast-day').first()
+  await expect(today).toHaveAttribute('title', /: 2 cards$/)
+})

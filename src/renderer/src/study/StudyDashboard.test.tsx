@@ -10,6 +10,7 @@ afterEach(cleanup)
 const stats = emptyStats({
   overdue: 40,
   dueToday: 5,
+  today: 92,
   new: 47,
   suspended: 2,
   total: 120,
@@ -46,7 +47,7 @@ describe('StudyDashboard', () => {
   it('shows what is pending: overdue, today and new', () => {
     setup()
     expect(screen.getByTestId('study-overdue').textContent).toContain('40')
-    expect(screen.getByTestId('study-today').textContent).toContain('5')
+    expect(screen.getByTestId('study-today').textContent).toContain('92')
     expect(screen.getByTestId('study-new').textContent).toContain('47')
     expect(screen.getByText(/6 dias seguidos/)).toBeTruthy()
   })
@@ -127,5 +128,23 @@ describe('fading cards', () => {
   it('with the ink off there is no count: the map is not kept up to date', () => {
     setup({ fading: 3, inkEnabled: false })
     expect(screen.queryByRole('button', { name: /apagando/i })).toBeNull()
+  })
+})
+
+describe('"para hoje" agrees with the badges', () => {
+  it('new cards that enter today count as today (the badge says "Nova · revisar hoje")', () => {
+    setup({ stats: emptyStats({ new: 3, today: 3, total: 3 }) })
+    expect(screen.getByTestId('study-today').textContent).toContain('3')
+    expect(screen.getByRole('button', { name: /revisar agora \(3\)/i })).toBeTruthy()
+  })
+
+  it('explains what the number includes', () => {
+    setup()
+    expect(screen.getByTestId('study-today').getAttribute('title')).toMatch(/novas/i)
+  })
+
+  it('with a daily limit, the button promises only what the session will show', () => {
+    setup({ stats: emptyStats({ new: 30, today: 10, total: 30 }) })
+    expect(screen.getByRole('button', { name: /revisar agora \(10\)/i })).toBeTruthy()
   })
 })

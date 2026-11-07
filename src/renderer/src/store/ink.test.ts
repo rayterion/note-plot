@@ -38,6 +38,7 @@ describe('memory map (tinta) in the window', () => {
       getStudyStats: async () => ({
         overdue: 1,
         dueToday: 0,
+        today: 1,
         new: 0,
         suspended: 0,
         total: 1,

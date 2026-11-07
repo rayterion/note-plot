@@ -154,7 +154,13 @@ export interface StudyStats {
   new: number
   suspended: number
   total: number
-  /** Vencimentos dos próximos 7 dias de estudo (hoje inclui os atrasados). */
+  /**
+   * Tudo o que entra na revisão de hoje: atrasadas, as de hoje e as novas, já com os limites
+   * diários. É o mesmo número da fila e do botão "Revisar agora", e concorda com o selo
+   * "Nova · revisar hoje".
+   */
+  today: number
+  /** Revisões dos próximos 7 dias de estudo; hoje é a fila de hoje (inclui atrasadas e novas). */
   forecast: { day: string; count: number }[]
   /** Dias de estudo seguidos com pelo menos uma revisão (terminando hoje ou ontem). */
   streak: number
@@ -175,9 +181,11 @@ export function studyStats(
   cards: StudyCard[],
   reviews: Review[],
   now: Date,
-  settings: StudySettings
+  settings: StudySettings,
+  scheduler: Scheduler
 ): StudyStats {
   const h = settings.dayStartHour
+  const inSession = buildQueue(cards, now, settings, scheduler).length
   const statuses = cards.map((c) => cardStatus(c, now, settings))
   const count = (s: CardStatus) => statuses.filter((x) => x === s).length
 
@@ -228,7 +236,9 @@ export function studyStats(
     new: count('new'),
     suspended: count('suspended'),
     total: cards.length,
-    forecast: forecast.map(({ day, count }) => ({ day, count })),
+    today: inSession,
+    // Hoje é a fila de hoje: sem isso, um card novo dizia "revisar hoje" e a barra ficava vazia.
+    forecast: forecast.map(({ day, count }, k) => ({ day, count: k === 0 ? inSession : count })),
     streak,
     reviewsByDay,
     lastReviewAt,

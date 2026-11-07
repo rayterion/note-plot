@@ -34,6 +34,7 @@ export function emptyStats(over: Partial<StudyStats> = {}): StudyStats {
   return {
     overdue: 0,
     dueToday: 0,
+    today: 0,
     new: 0,
     suspended: 0,
     total: 0,

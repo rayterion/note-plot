@@ -270,7 +270,7 @@ describe('studyStats', () => {
     ]
     const reviews = cards.flatMap((c) => (c.lastReview ? [c.lastReview] : []))
 
-    const stats = studyStats(cards, reviews, at(14), settings)
+    const stats = studyStats(cards, reviews, at(14), settings, scheduler)
 
     expect(stats).toMatchObject({
       overdue: 1,
@@ -278,9 +278,24 @@ describe('studyStats', () => {
       new: 1,
       suspended: 1,
       total: 4,
+      today: 3,
       daysAway: 1
     })
     expect(stats.lastReviewAt).toBe(at(13, 12).toISOString())
+  })
+
+  it('"today" counts everything in today\'s session: new cards too', () => {
+    const cards = [card('NEW1', []), card('NEW2', []), card('LATER', [review('LATER', at(10), 4)])]
+    const stats = studyStats(cards, [], at(10), settings, scheduler)
+    expect(stats).toMatchObject({ today: 2, dueToday: 0, new: 2 })
+    expect(stats.forecast[0]!.count).toBe(2)
+  })
+
+  it('with a daily limit of new cards, only those that enter today count', () => {
+    const cards = [card('NEW1', []), card('NEW2', []), card('NEW3', [])]
+    const stats = studyStats(cards, [], at(10), { ...settings, newPerDay: 1 }, scheduler)
+    expect(stats).toMatchObject({ today: 1, new: 3 })
+    expect(stats.forecast[0]!.count).toBe(1)
   })
 
   it('forecast of the next 7 days (overdue counts today)', () => {
@@ -289,20 +304,22 @@ describe('studyStats', () => {
       card('B', [review('B', at(10), 3)]), // +1 → dia 11
       card('C', [review('C', at(10), 4)]) // +4 → dia 14
     ]
-    const stats = studyStats(cards, [], at(10), settings)
+    const stats = studyStats(cards, [], at(10), settings, scheduler)
     expect(stats.forecast.map((f) => f.count)).toEqual([1, 1, 0, 0, 1, 0, 0])
     expect(stats.forecast[0]!.day).toBe('2026-11-10')
   })
 
   it('streak: consecutive study days with at least one review, ending today or yesterday', () => {
     const reviews = [review('A', at(7)), review('A', at(8)), review('A', at(9)), review('A', at(5))]
-    expect(studyStats([], reviews, at(10), settings).streak).toBe(3)
-    expect(studyStats([], [...reviews, review('A', at(10))], at(10), settings).streak).toBe(4)
-    expect(studyStats([], reviews, at(12), settings).streak).toBe(0)
+    expect(studyStats([], reviews, at(10), settings, scheduler).streak).toBe(3)
+    expect(
+      studyStats([], [...reviews, review('A', at(10))], at(10), settings, scheduler).streak
+    ).toBe(4)
+    expect(studyStats([], reviews, at(12), settings, scheduler).streak).toBe(0)
   })
 
   it('never reviewed: no days away', () => {
-    expect(studyStats([card('N', [])], [], at(10), settings).daysAway).toBeNull()
+    expect(studyStats([card('N', [])], [], at(10), settings, scheduler).daysAway).toBeNull()
   })
 })
 

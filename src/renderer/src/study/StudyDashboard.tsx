@@ -31,7 +31,8 @@ export function StudyDashboard({
   fading,
   onShowFading
 }: StudyDashboardProps): React.JSX.Element {
-  const pending = stats.overdue + stats.dueToday + stats.new
+  // A fila de hoje, com os limites diários: o botão só promete o que a sessão vai mostrar.
+  const pending = stats.today
   const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
   return (
     <section className="study-dashboard" aria-label="Painel de estudos">
@@ -57,8 +58,12 @@ export function StudyDashboard({
         <div data-testid="study-overdue" className="count overdue">
           <strong>{stats.overdue}</strong> atrasadas
         </div>
-        <div data-testid="study-today" className="count today">
-          <strong>{stats.dueToday}</strong> para hoje
+        <div
+          data-testid="study-today"
+          className="count today"
+          title="Tudo o que entra na revisão de hoje: atrasadas, as que vencem hoje e as novas"
+        >
+          <strong>{stats.today}</strong> para hoje
         </div>
         <div data-testid="study-new" className="count new">
           <strong>{stats.new}</strong> novas

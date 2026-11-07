@@ -242,7 +242,7 @@ export function createStudy({
 
     stats(notes) {
       const all = [...byNote.values()].flat()
-      return studyStats(cardsOf(notes), all, now(), settings)
+      return studyStats(cardsOf(notes), all, now(), settings, scheduler)
     },
 
     badge(note) {

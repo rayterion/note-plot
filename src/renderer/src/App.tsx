@@ -145,7 +145,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
     [state.blocks, menuNote]
   )
   const stats = state.studyStats
-  const pending = stats ? stats.overdue + stats.dueToday + stats.new : 0
+  const pending = stats?.today ?? 0
   const reviewNote = state.review?.current ? state.notes[state.review.current.noteId] : undefined
 
   return (
