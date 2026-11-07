@@ -21,10 +21,15 @@ Se o terminal tiver `ELECTRON_RUN_AS_NODE=1` (alguns hosts, como o VS Code, defi
 ```bash
 npm test               # unidade + integração (Vitest)
 npm run test:fast      # o mesmo, sem os testes lentos (desempenho, modelo, atualizador, observador): ~4 s
-npm run test:e2e       # ponta a ponta no Electron (Playwright); abre janelas na tela
+npm run test:e2e       # ponta a ponta no Electron (Playwright); sem janela na tela no Linux
 npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
 npm run check          # typecheck + lint + testes, como no CI
 ```
+
+No Linux, os testes e2e rodam sem janela no desktop. Antes de publicar uma versão, rode também com
+janelas de verdade (`NOTE_PLOT_E2E_HEADED=1 npm run test:e2e`), que pegam o que esse modo não vê:
+gerenciador de janelas, área de transferência do sistema, GPU, X11 e Wayland. O e2e de atualização
+do AppImage sempre abre janelas.
 
 O `typecheck` é incremental (`tsc -b`, com `*.tsbuildinfo` fora do git) e o `lint` usa cache em
 `node_modules/.cache/eslint`: sem mudanças, cada um roda em menos de 1 s.

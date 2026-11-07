@@ -7,6 +7,7 @@ import {
 import { mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { e2eDisplayArgs } from '../scripts/e2eDisplayArgs'
 
 export interface Launched {
   app: ElectronApplication
@@ -32,7 +33,11 @@ export async function launch(
   const packaged = process.env['NOTE_PLOT_E2E_EXECUTABLE']
   const app = await electron.launch({
     ...(packaged ? { executablePath: packaged } : {}),
-    args: [...(packaged ? [] : ['.']), `--user-data-dir=${userDataDir}`],
+    args: [
+      ...e2eDisplayArgs(process.platform, process.env),
+      ...(packaged ? [] : ['.']),
+      `--user-data-dir=${userDataDir}`
+    ],
     env: env as Record<string, string>
   })
   const win = await app.firstWindow()
