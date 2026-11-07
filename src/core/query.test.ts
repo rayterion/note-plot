@@ -115,3 +115,26 @@ describe('parseQuery — study filters (Fase 7)', () => {
     expect(parseQuery('espaço:lixo', now).warnings[0]).toMatch(/espaço:lixo/)
   })
 })
+
+describe('parseQuery — memoria: (tinta da memória)', () => {
+  it('accepts the five levels, with or without accent and case', () => {
+    expect(parseQuery('memoria:fraca', now).filters.memory).toEqual([1])
+    expect(parseQuery('memória:APAGADA', now).filters.memory).toEqual([0])
+    expect(parseQuery('memoria:desbotando memoria:boa memoria:firme', now).filters.memory).toEqual([
+      2, 3, 4
+    ])
+  })
+
+  it('combines with text and the other filters', () => {
+    const q = parseQuery('memoria:fraca cat:bio mitose', now)
+    expect(q.filters).toMatchObject({ memory: [1], categories: ['bio'] })
+    expect(q.text).toBe('mitose')
+    expect(q.isEmpty).toBe(false)
+  })
+
+  it('warns about an unknown level and ignores it', () => {
+    const q = parseQuery('memoria:otima', now)
+    expect(q.warnings[0]).toMatch(/memória:otima/)
+    expect(q.filters.memory).toEqual([])
+  })
+})

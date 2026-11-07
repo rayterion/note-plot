@@ -1,5 +1,6 @@
 // Busca: texto (pelo índice) + filtros (aqui, sobre o snapshot) + trecho com destaques.
 
+import type { InkLevel } from './ink'
 import type { BoardSnapshot, NoteView } from './board'
 import { fold, type Range } from './fold'
 import type { Block, Id, Space } from './model'
@@ -13,6 +14,8 @@ export interface SearchContext {
   space?: Space
   /** Estado de estudo de uma nota (filtros estado: e vence:). */
   studyOf?: (noteId: Id) => StudyBadge | null
+  /** Tinta da memória de uma nota (filtro memoria:); null = sem tinta. */
+  inkOf?: (noteId: Id) => InkLevel | null
 }
 import { highlightRanges, makeSnippet } from './snippet'
 
@@ -89,6 +92,11 @@ function matchesStudy(badge: StudyBadge | null, f: QueryFilters, now: Date): boo
     return Date.parse(badge.due) <= now.getTime() + days * DAY_MS
   })
   return stateOk && dueOk
+}
+
+function matchesMemory(level: InkLevel | null, f: QueryFilters): boolean {
+  if (f.memory.length === 0) return true
+  return level !== null && f.memory.includes(level)
 }
 
 function spacesFor(f: QueryFilters, context: SearchContext): Set<Space> | null {
@@ -221,7 +229,8 @@ export function createSearch(index: TextIndex): Search {
         ({ note }) =>
           (spaces === null || spaces.has(note.space)) &&
           matchesFilters(note, parsed.filters, ctx) &&
-          matchesStudy(context.studyOf?.(note.id) ?? null, parsed.filters, now)
+          matchesStudy(context.studyOf?.(note.id) ?? null, parsed.filters, now) &&
+          matchesMemory(context.inkOf?.(note.id) ?? null, parsed.filters)
       )
       const results = matching
         .slice(0, DETAILED_RESULTS)

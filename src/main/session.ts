@@ -301,6 +301,10 @@ export function createSession(deps: SessionDeps): Session {
           studyOf: (id) => {
             const note = byId.get(id)
             return note && study ? study.badge(note) : null
+          },
+          inkOf: (id) => {
+            const note = byId.get(id)
+            return note && study ? study.inkOf(note) : null
           }
         })
       })

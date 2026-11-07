@@ -1,5 +1,7 @@
 // Parser da busca: texto livre + filtros cat:, tag:, data:, ligada:.
 
+import { INK_NAMES, type InkLevel } from './ink'
+
 export interface DateRange {
   from?: Date
   /** Exclusivo. */
@@ -13,6 +15,8 @@ export interface QueryFilters {
   due: string[]
   /** Fase 7: todos | notas | estudos */
   space: string[]
+  /** Tinta da memória: apagada | fraca | desbotando | boa | firme (vários = qualquer um). */
+  memory: InkLevel[]
   colors: string[]
   icons: string[]
   categories: string[]
@@ -39,7 +43,8 @@ const FILTERS = new Set([
   'icone',
   'estado',
   'vence',
-  'espaco'
+  'espaco',
+  'memoria'
 ])
 const STATES = new Set(['novo', 'aprendendo', 'revisao', 'pausado', 'adiado'])
 const SPACES = new Set(['todos', 'notas', 'estudos'])
@@ -55,6 +60,7 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
     states: [],
     due: [],
     space: [],
+    memory: [],
     colors: [],
     icons: [],
     categories: [],
@@ -75,6 +81,12 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
       continue
     }
     const folded = filterName(value)
+    if (name === 'memoria') {
+      const level = (INK_NAMES as readonly string[]).indexOf(folded)
+      if (level < 0) warnings.push(`Valor desconhecido em memória:${value}`)
+      else filters.memory.push(level as InkLevel)
+      continue
+    }
     if (name === 'estado' || name === 'vence' || name === 'espaco') {
       const ok =
         name === 'estado'

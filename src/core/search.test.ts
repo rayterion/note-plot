@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoardSnapshot, NoteView } from './board'
 import type { Block, Link } from './model'
 import { createSearch } from './search'
+import type { InkLevel } from './ink'
 import type { StudyBadge } from './studyService'
 import { NaiveTextIndex } from './testing/memory'
 
@@ -316,9 +317,14 @@ describe('spaces and study filters', () => {
   })
 
   const badges: Record<string, StudyBadge> = {}
+  const inks: Record<string, InkLevel> = {}
   const query = (input: string, space?: 'notes' | 'study') =>
     createSearch(index)
-      .query(input, snapshot, now, [], { space, studyOf: (id) => badges[id] ?? null })
+      .query(input, snapshot, now, [], {
+        space,
+        studyOf: (id) => badges[id] ?? null,
+        inkOf: (id) => inks[id] ?? null
+      })
       .results.map((r) => r.noteId)
 
   it('searches only the given space', () => {
@@ -339,6 +345,43 @@ describe('spaces and study filters', () => {
     expect(query('estado:novo', 'study')).toEqual(['S1'])
     expect(query('estado:pausado', 'study')).toEqual(['S2'])
     expect(query('estado:aprendendo', 'study')).toEqual(['S3'])
+  })
+
+  describe('memoria:', () => {
+    beforeEach(() => {
+      inks.S1 = 0
+      inks.S2 = 1
+      inks.S3 = 4
+    })
+
+    it('finds the cards at that level', () => {
+      expect(query('memoria:apagada', 'study')).toEqual(['S1'])
+      expect(query('memoria:firme', 'study')).toEqual(['S3'])
+    })
+
+    it('several levels mean any of them', () => {
+      expect(query('memoria:apagada memoria:fraca', 'study').sort()).toEqual(['S1', 'S2'])
+    })
+
+    it('combines with text', () => {
+      expect(query('memoria:fraca memoria:apagada mitose', 'study')).toEqual(['S1'])
+    })
+
+    it('notes without ink (Notas, new, paused) never match', () => {
+      expect(
+        query(
+          'espaço:todos memoria:apagada memoria:fraca memoria:desbotando memoria:boa memoria:firme',
+          'notes'
+        ).sort()
+      ).toEqual(['S1', 'S2', 'S3'])
+    })
+
+    it('without the ink function nothing matches, and nothing breaks', () => {
+      const results = createSearch(index)
+        .query('memoria:fraca', snapshot, now, [], { space: 'study' })
+        .results.map((r) => r.noteId)
+      expect(results).toEqual([])
+    })
   })
 
   it('vence: hoje (includes overdue), atrasada, 7d', () => {
