@@ -457,3 +457,9 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
 56. **Selos que acompanham o tempo e estado:aprendendo que funciona.**
     - **Selos com o app aberto.** Antes, o selo só era recalculado quando o board chegava à janela, ou seja, quando a pasta mudava. Com o app aberto, "Para hoje" não virava "Atrasada" e "em 3 d" não diminuía. Agora a janela pede `getStudyBadges()` junto da tinta: no relógio de 60 s, no foco e ao entrar na aba Estudos. Só as notas cujo selo mudou são trocadas no estado, então os outros cartões não são redesenhados. Fora da aba Estudos não pede nada, e falha não vira aviso.
     - **estado:aprendendo.** Sem passos de aprendizado (decisão 49), o FSRS põe todo card em `review` desde a primeira resposta, até depois de "Errei", então o filtro nunca casava. A fase do selo agora olha a nota da última revisão: depois de "Errei", o card fica aprendendo (ou reaprendendo, se já tinha sido aprendido) até a próxima resposta que não seja Errei. É a mesma regra do teto da tinta (decisão 54). O agendamento não muda.
+
+57. **"Para hoje" é a fila de hoje.** O selo do card novo diz "Nova · revisar hoje" (decisão 55), mas o painel mostrava "0 para hoje" e a barra de hoje vazia, porque só contavam revisões vencidas.
+    - **Total de hoje:** `StudyStats.today` é o tamanho da fila de hoje, com atrasadas, as que vencem hoje e as novas, já com os limites diários.
+    - **Quem usa:** o número "para hoje" do painel, a barra "hoje" da previsão, o botão "Revisar agora (N)" e a contagem na aba Estudos. "Atrasadas" e "novas" continuam mostrando quantas dessas há.
+    - **Limites diários:** antes, o botão somava tudo e ignorava os limites. Com limite de novas, ele prometia mais cards do que a sessão mostrava. Agora mostra só o que a sessão vai trazer.
+    - **O aviso de atraso ao abrir** (decisão 46) continua contando tudo o que acumulou: o objetivo dele é não esconder nada.
