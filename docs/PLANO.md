@@ -137,6 +137,10 @@ Testes:
 - [ ] Token e segredo `RELEASES_TOKEN` no GitHub — ver `docs/RELEASE.md`
 - [ ] Teste manual com releases de verdade: instalar a primeira release à mão (Windows e AppImage) e ver a seguinte chegar sozinha
 
+## Tinta da memória
+
+- [ ] Cartões da aba Estudos desbotam conforme a chance de lembrar cai, e dá para revisar a região apagada — plano em [PLANO-TINTA.md](PLANO-TINTA.md)
+
 ## Ideias futuras (fora do plano)
 
 - **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina. _Editor feito_ (Ctrl+= / Ctrl+- / Ctrl+0 no texto e botões A−/A+, 10–28 px, localStorage). Falta o canvas: o tamanho do cartão entra nas regras de não sobrepor (`NOTE_FOOTPRINT`), então precisa de decisão antes.
