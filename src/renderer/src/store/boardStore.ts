@@ -12,7 +12,14 @@ import type {
   OpenFolderResult,
   RecentFolder
 } from '../../../shared/ipc'
+import {
+  ARRANGE_MODES,
+  ARRANGE_SPECS,
+  nextArrangeMode,
+  type ArrangeMode
+} from '../../../core/arrange'
 import { createAiSlice, type AiSlice } from './ai'
+import { createExtrasSlice, type ExtrasSlice } from './extras'
 import { errorMessage } from './errors'
 import { createHighlightSlice, type HighlightSlice } from './highlight'
 import { createPanelSlice, type PanelSlice, type UndoAction } from './panel'
@@ -37,7 +44,8 @@ export interface SearchState {
   warnings: string[]
 }
 
-export interface BoardState extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice {
+export interface BoardState
+  extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice, ExtrasSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -140,19 +148,38 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     const putNote = (note: NoteSummary) => set({ notes: { ...get().notes, [note.id]: note } })
     const putNotes = (notes: NoteSummary[]) => set({ notes: { ...get().notes, ...byId(notes) } })
 
-    function showArranged({ notes, previous }: ArrangeSummary): void {
-      putNotes(notes)
-      const seq = (get().toast?.seq ?? 0) + 1
+    // Último "Organizar": clicar de novo no mesmo botão passa para o jeito seguinte.
+    let lastArrange: { key: string; mode: ArrangeMode } | null = null
+
+    /**
+     * Organiza no jeito seguinte ao do último clique no mesmo botão. Um jeito que não mexeria em
+     * nada (as notas já estão assim) é pulado: cada clique muda alguma coisa, se houver o que mudar.
+     */
+    async function arrangeNext(
+      key: string,
+      run: (mode: ArrangeMode) => Promise<ArrangeSummary>
+    ): Promise<void> {
+      let mode = nextArrangeMode(lastArrange?.key === key ? lastArrange.mode : null)
+      for (let tries = 0; tries < ARRANGE_MODES.length; tries++) {
+        const { notes, previous } = await run(mode)
+        if (notes.length > 0) {
+          lastArrange = { key, mode }
+          putNotes(notes)
+          const count =
+            notes.length === 1 ? '1 nota organizada' : `${notes.length} notas organizadas`
+          set({
+            toast: {
+              message: `${count} ${ARRANGE_SPECS[mode].label}`,
+              seq: (get().toast?.seq ?? 0) + 1,
+              undo: { kind: 'layout', positions: previous }
+            }
+          })
+          return
+        }
+        mode = nextArrangeMode(mode)
+      }
       set({
-        toast:
-          notes.length === 0
-            ? { message: 'As notas já estão organizadas', seq }
-            : {
-                message:
-                  notes.length === 1 ? '1 nota organizada' : `${notes.length} notas organizadas`,
-                seq,
-                undo: { kind: 'layout', positions: previous }
-              }
+        toast: { message: 'As notas já estão organizadas', seq: (get().toast?.seq ?? 0) + 1 }
       })
     }
     const putBlock = (block: Block) => set({ blocks: { ...get().blocks, [block.id]: block } })
@@ -179,6 +206,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     const trash = createTrashSlice({ api, set, get, setSnapshot, attempt })
     const highlight = createHighlightSlice({ api, set, get, putNotes, attempt })
     const ai = createAiSlice({ api, set, get, attempt })
+    const extras = createExtrasSlice({ api, set, get, putNote, attempt })
 
     return {
       ...panel,
@@ -186,6 +214,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       ...trash,
       ...highlight,
       ...ai,
+      ...extras,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -381,13 +410,32 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           void get().refreshStudy()
         }),
 
-      arrangeBlock: (blockId) => attempt(async () => showArranged(await api.arrangeBlock(blockId))),
+      arrangeBlock: (blockId) =>
+        attempt(() => arrangeNext(`block:${blockId}`, (mode) => api.arrangeBlock(blockId, mode))),
 
-      arrangeAll: () => attempt(async () => showArranged(await api.arrangeAll(get().tab))),
+      arrangeAll: () => {
+        const space = get().tab
+        return attempt(() => arrangeNext(`all:${space}`, (mode) => api.arrangeAll(space, mode)))
+      },
 
       undo(action) {
         if (action.kind === 'trash') return get().undoDelete(action.trashId)
         if (action.kind === 'highlight') return get().restoreHighlights(action.changes)
+        if (action.kind === 'trash-many') {
+          return attempt(async () => {
+            // Uma por vez: cada restauração devolve o board inteiro; vale o último.
+            for (const trashId of action.trashIds) setSnapshot(await api.restoreFromTrash(trashId))
+            set({ toast: { message: 'Restaurado', seq: (get().toast?.seq ?? 0) + 1 } })
+            void get().refreshStudy()
+          })
+        }
+        if (action.kind === 'version') {
+          return attempt(async () => {
+            putNote(await api.restoreNoteVersion(action.noteId, action.versionId))
+            get().syncPanelWithBoard()
+            set({ toast: { message: 'Texto de antes de volta', seq: (get().toast?.seq ?? 0) + 1 } })
+          })
+        }
         return attempt(async () => putNotes(await api.placeNotes(action.positions)))
       },
 

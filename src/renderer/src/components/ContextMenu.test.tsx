@@ -190,3 +190,80 @@ describe('NoteContextMenu — stays inside the window', () => {
     spy.mockRestore()
   })
 })
+
+describe('NoteContextMenu duplicate, history and tags', () => {
+  function setupExtras(tags: string[] = []) {
+    const handlers = {
+      onToggleCategory: vi.fn(),
+      onOpen: vi.fn(),
+      onCopy: vi.fn(),
+      onCopyWithTitle: vi.fn(),
+      onCopyTemplate: vi.fn(),
+      onColor: vi.fn(),
+      onIcon: vi.fn(),
+      onMove: vi.fn(),
+      onDelete: vi.fn(),
+      onClose: vi.fn(),
+      onHighlightChange: vi.fn(),
+      onDuplicate: vi.fn(),
+      onHistory: vi.fn(),
+      onTagsChange: vi.fn()
+    }
+    render(
+      <NoteContextMenu
+        x={10}
+        y={20}
+        color={null}
+        icon={null}
+        space="notes"
+        blocks={BLOCKS}
+        categoryIds={[]}
+        highlightDate={null}
+        tags={tags}
+        knownTags={['casa', 'carro']}
+        {...handlers}
+      />
+    )
+    return { ...handlers, user: userEvent.setup() }
+  }
+
+  it('duplicates the note and closes', async () => {
+    const { user, onDuplicate, onClose } = setupExtras()
+    await user.click(screen.getByRole('menuitem', { name: 'Duplicar' }))
+    expect(onDuplicate).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('opens the version history and closes', async () => {
+    const { user, onHistory, onClose } = setupExtras()
+    await user.click(screen.getByRole('menuitem', { name: 'Histórico de versões…' }))
+    expect(onHistory).toHaveBeenCalledTimes(1)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('adds a tag and stays open, so more can be added', async () => {
+    const { user, onTagsChange, onClose } = setupExtras(['casa'])
+
+    await user.type(screen.getByLabelText('Nova tag'), 'ideia{Enter}')
+
+    expect(onTagsChange).toHaveBeenCalledExactlyOnceWith(['casa', 'ideia'])
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('Esc while typing a tag clears the draft instead of closing the menu', async () => {
+    const { user, onClose } = setupExtras()
+
+    await user.type(screen.getByLabelText('Nova tag'), 'ab{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('a menu opened without those handlers does not offer them', () => {
+    setup()
+    expect(screen.queryByRole('menuitem', { name: 'Duplicar' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Histórico de versões…' })).toBeNull()
+    expect(screen.queryByLabelText('Nova tag')).toBeNull()
+  })
+})

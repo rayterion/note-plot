@@ -345,7 +345,8 @@ describe('Phase 2 actions', () => {
 
     await store.getState().arrangeBlock('B1')
 
-    expect(arrangeBlock).toHaveBeenCalledWith('B1')
+    expect(arrangeBlock).toHaveBeenCalledWith('B1', 'grid')
+    expect(store.getState().toast?.message).toBe('1 nota organizada em grade')
     expect(store.getState().notes.N1?.position).toEqual({ x: 0, y: 100 })
     const toast = store.getState().toast!
     expect(toast).toMatchObject({ undo: { kind: 'layout', positions: previous } })
@@ -362,7 +363,7 @@ describe('Phase 2 actions', () => {
 
     await store.getState().arrangeAll()
 
-    expect(arrangeAll).toHaveBeenCalledWith('notes')
+    expect(arrangeAll).toHaveBeenCalledWith('notes', 'grid')
   })
 
   it('organizing when everything is already in place says so, without "Desfazer"', async () => {

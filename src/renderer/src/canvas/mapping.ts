@@ -31,6 +31,8 @@ export function toCanvas(
       icon: n.icon,
       study: n.study ?? null,
       highlight: isHighlighted(n, today) ? n.highlightDate : null,
+      tags: n.tags,
+      checks: n.checks,
       categoryIds: n.categoryIds
     }))
   ]

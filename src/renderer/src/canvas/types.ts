@@ -1,5 +1,6 @@
 // Interface do canvas independente da biblioteca (React Flow hoje).
 
+import type { CheckProgress } from '../../../core/checklist'
 import type { InkLevel } from '../../../core/ink'
 import type { Id, Point } from '../../../core/model'
 import type { NoteColor, NoteIcon } from '../../../core/style'
@@ -17,6 +18,8 @@ export type NoteCardData = {
   study: StudyBadge | null
   /** Dia do destaque, se a nota está em destaque hoje; senão, null. */
   highlight: string | null
+  tags: string[]
+  checks: CheckProgress | null
 }
 
 export type CanvasNode =
@@ -44,6 +47,10 @@ export interface CanvasActions {
   onNoteSelect: (id: Id) => void
   /** Botão "Dispensar" do cartão em destaque. */
   onNoteHighlightDismiss: (id: Id) => void
+  /** Caixinha de uma tarefa do cartão: marca ou desmarca no .txt. */
+  onNoteCheckToggle: (id: Id, index: number) => void
+  /** Clique numa tag do cartão: busca as notas com ela. */
+  onNoteTagClick: (tag: string) => void
   /** Botão "Revisar" de um bloco da aba Estudos. */
   onBlockReview: (blockId: Id) => void
   onBlockDelete: (blockId: Id) => void

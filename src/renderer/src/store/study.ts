@@ -115,8 +115,9 @@ export function createStudySlice({
 
   async function refreshSelection(): Promise<void> {
     const seq = ++selectionSeq
-    const { selection } = get()
-    if (selection.length < 2) {
+    const { selection, tab } = get()
+    // A contagem de vencidos só existe na aba Estudos; nas duas, a seleção serve às ações em lote.
+    if (tab !== 'study' || selection.length < 2) {
       set({ selectionDue: null })
       return
     }
@@ -172,7 +173,6 @@ export function createStudySlice({
     selectionDue: null,
 
     setSelection(noteIds) {
-      if (get().tab !== 'study') return
       const unique = [...new Set(noteIds)]
       if (sameIds(unique, get().selection)) return
       set({ selection: unique })

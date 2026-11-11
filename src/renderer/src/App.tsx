@@ -5,10 +5,13 @@ import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { highlightedNotes } from '../../core/highlight'
+import { tagsInUse } from '../../core/tags'
 import { AiOverlay } from './components/AiOverlay'
 import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
 import { HighlightTray } from './components/HighlightTray'
+import { HistoryDialog } from './components/HistoryDialog'
+import { SelectionBar } from './components/SelectionBar'
 import { ShortcutHelp } from './components/ShortcutHelp'
 import { matchShortcut } from './shortcuts'
 import { NoteContextMenu } from './components/ContextMenu'
@@ -75,6 +78,14 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           e.preventDefault()
           void store.getState().copyNote(target)
         }
+      } else if (action === 'duplicateNote') {
+        const s = store.getState()
+        const target = s.selectedNoteId ?? s.panel?.noteId
+        // Só com o canvas à vista: numa revisão ou com uma caixa aberta, o atalho não faz nada.
+        if (target && s.notes[target] && !s.review && !s.trash && !s.history && !s.template) {
+          e.preventDefault()
+          void s.duplicateNote(target)
+        }
       } else if (
         action === 'closePanel' &&
         !helpOpen &&
@@ -82,7 +93,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         !store.getState().review &&
         !store.getState().trash &&
         !store.getState().studySettings &&
-        !store.getState().template
+        !store.getState().template &&
+        !store.getState().history
       ) {
         if (store.getState().panel) {
           e.preventDefault()
@@ -130,6 +142,20 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
         ? new Map(state.search.matches.map((m) => [m.noteId, m.match] as const))
         : null,
     [state.search.results, state.search.matches]
+  )
+
+  // Tags em uso na pasta (das duas abas), para sugerir no campo de tags.
+  const knownTags = useMemo(() => tagsInUse(Object.values(state.notes)), [state.notes])
+  const selected = useMemo(
+    () => state.selection.filter((id) => state.notes[id]?.space === state.tab),
+    [state.selection, state.notes, state.tab]
+  )
+  const tabBlocks = useMemo(
+    () =>
+      Object.values(state.blocks)
+        .filter((b) => (b.space ?? 'notes') === state.tab)
+        .sort((a, b) => a.name.localeCompare(b.name)),
+    [state.blocks, state.tab]
   )
 
   const { screen, panel } = state
@@ -246,6 +272,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onNoteSelect={state.selectNote}
                   onSelectionChange={state.setSelection}
                   onNoteHighlightDismiss={(id) => void state.dismissHighlight(id)}
+                  onNoteCheckToggle={(id, index) => void state.toggleCheck(id, index)}
+                  onNoteTagClick={(tag) => void state.setSearchQuery(`tag:${tag}`)}
                   onBlockRename={state.renameBlock}
                   onCreateNote={state.createNote}
                   onCreateBlock={state.createBlock}
@@ -273,12 +301,25 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onDismissAll={() => void state.dismissAllHighlights()}
                   />
                 )}
-                {state.tab === 'study' && !state.review && state.selectionDue !== null && (
-                  <SelectionReviewBar
-                    total={state.selection.length}
-                    due={state.selectionDue}
-                    onReview={() => void state.startSelectionReview()}
-                  />
+                {!state.review && selected.length >= 2 && (
+                  <SelectionBar
+                    count={selected.length}
+                    space={state.tab}
+                    blocks={tabBlocks}
+                    onColor={(color) => void state.bulkSetColor(color)}
+                    onCategory={(blockId) => void state.bulkAddCategory(blockId)}
+                    onTag={(tag) => void state.bulkAddTag(tag)}
+                    onMove={(space) => void state.bulkMoveToSpace(space)}
+                    onDelete={() => void state.bulkDelete()}
+                  >
+                    {state.tab === 'study' && state.selectionDue !== null && (
+                      <SelectionReviewBar
+                        total={state.selection.length}
+                        due={state.selectionDue}
+                        onReview={() => void state.startSelectionReview()}
+                      />
+                    )}
+                  </SelectionBar>
                 )}
                 {state.tab === 'study' && stats && !state.review && (
                   <StudyDashboard
@@ -342,6 +383,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   }}
                   onHighlightChange={(date) => void state.setNoteHighlight(panel.noteId, date)}
                   onHighlightDismiss={() => void state.dismissHighlight(panel.noteId)}
+                  tags={panelNote?.tags ?? []}
+                  knownTags={knownTags}
+                  onTagsChange={(tags) => void state.setNoteTags(panel.noteId, tags)}
+                  onHistory={() => void state.openHistory(panel.noteId)}
+                  onDuplicate={() => void state.duplicateNote(panel.noteId)}
                 />
               )
             }
@@ -372,6 +418,11 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           onCopyTemplate={() => void state.startTemplateCopy(menu.noteId)}
           onColor={(color) => void state.setNoteStyle(menu.noteId, { color })}
           onIcon={(icon) => void state.setNoteStyle(menu.noteId, { icon })}
+          onDuplicate={() => void state.duplicateNote(menu.noteId)}
+          onHistory={() => void state.openHistory(menu.noteId)}
+          tags={menuNote.tags}
+          knownTags={knownTags}
+          onTagsChange={(tags) => void state.setNoteTags(menu.noteId, tags)}
           onClose={() => setMenu(null)}
         />
       )}
@@ -400,6 +451,15 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           settings={state.studySettings}
           onSave={(patch) => void state.saveStudySettings(patch)}
           onClose={state.closeStudySettings}
+        />
+      )}
+      {state.history && (
+        <HistoryDialog
+          history={state.history}
+          title={state.notes[state.history.noteId]?.title ?? ''}
+          onPick={(versionId) => void state.pickVersion(versionId)}
+          onRestore={() => void state.restoreVersion()}
+          onClose={state.closeHistory}
         />
       )}
       {state.trash && (

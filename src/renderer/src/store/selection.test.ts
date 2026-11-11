@@ -95,12 +95,17 @@ describe('selection in the Estudos tab', () => {
     const { api } = selectionApi(['A'])
     const { store } = await openStore(api)
     store.getState().setSelection(['A', 'B'])
+    await vi.waitFor(() => expect(store.getState().selectionDue).toBe(1))
     store.getState().setTab('notes')
     expect(store.getState().selection).toEqual([])
     expect(store.getState().selectionDue).toBeNull()
 
+    // Na aba Notas a seleção existe (serve às ações em lote), mas não há vencidos para contar.
+    api.getStudySelection.mockClear()
     store.getState().setSelection(['A', 'B'])
-    expect(store.getState().selection).toEqual([])
+    expect(store.getState().selection).toEqual(['A', 'B'])
+    expect(store.getState().selectionDue).toBeNull()
+    expect(api.getStudySelection).not.toHaveBeenCalled()
   })
 
   it('reviewing the selection shows each due card once, then ends', async () => {

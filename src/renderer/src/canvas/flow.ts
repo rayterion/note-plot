@@ -102,8 +102,8 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
 
 function dataOf(n: CanvasNode): FlowNode['data'] {
   if (n.kind === 'block') return { name: n.name, color: n.color, reviewable: n.reviewable }
-  const { title, preview, long, words, color, icon, study, highlight } = n
-  return { title, preview, long, words, color, icon, study, highlight }
+  const { title, preview, long, words, color, icon, study, highlight, tags, checks } = n
+  return { title, preview, long, words, color, icon, study, highlight, tags, checks }
 }
 
 function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
@@ -118,6 +118,9 @@ function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
       d.color === n.color &&
       d.icon === n.icon &&
       d.highlight === n.highlight &&
+      d.tags.join('\u0000') === n.tags.join('\u0000') &&
+      d.checks?.done === n.checks?.done &&
+      d.checks?.total === n.checks?.total &&
       JSON.stringify(d.study) === JSON.stringify(n.study)
     )
   }

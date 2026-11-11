@@ -210,6 +210,8 @@ const NoteNodeView = memo(function NoteNodeView({
           onOpen={() => actions.onNoteOpen(id)}
           onCopy={() => actions.onNoteCopy(id)}
           onDismissHighlight={() => actions.onNoteHighlightDismiss(id)}
+          onToggleCheck={(index) => actions.onNoteCheckToggle(id, index)}
+          onTagClick={actions.onNoteTagClick}
         />
       )}
       <Handle
@@ -418,6 +420,8 @@ function CanvasInner({
       onNoteContextMenu: (...a) => actionsRef.current.onNoteContextMenu(...a),
       onNoteSelect: (...a) => actionsRef.current.onNoteSelect(...a),
       onNoteHighlightDismiss: (...a) => actionsRef.current.onNoteHighlightDismiss(...a),
+      onNoteCheckToggle: (...a) => actionsRef.current.onNoteCheckToggle(...a),
+      onNoteTagClick: (...a) => actionsRef.current.onNoteTagClick(...a),
       onBlockReview: (...a) => actionsRef.current.onBlockReview(...a),
       onBlockDelete: (...a) => actionsRef.current.onBlockDelete(...a),
       onBlockArrange: (...a) => actionsRef.current.onBlockArrange(...a),
@@ -644,7 +648,7 @@ function CanvasInner({
                     </button>
                     <button
                       type="button"
-                      title="Cada nota em grade embaixo do seu bloco; as sem categoria, à esquerda"
+                      title="Cada nota embaixo do seu bloco; as sem categoria, à esquerda. Cada clique organiza de um jeito: grade, coluna, duas colunas, por título, mais recentes"
                       onClick={actions.onArrangeAll}
                     >
                       Organizar tudo

@@ -135,3 +135,63 @@ describe('ReviewSession', () => {
     expect(h.onClose).toHaveBeenCalledOnce()
   })
 })
+
+describe('ReviewSession — question and answer inside the note (--- and blanks)', () => {
+  const card = (text: string, revealed = false) =>
+    review({ current: { ...review().current!, text }, revealed })
+
+  it('a plain note has no question under the title, and reveals the whole content', () => {
+    setup({ review: card('explicação inteira', true) })
+    expect(screen.queryByTestId('review-question')).toBeNull()
+    expect(screen.getByTestId('reader').textContent).toBe('explicação inteira')
+  })
+
+  it('shows what comes before --- as the question, hiding the answer', () => {
+    setup({ review: card('Qual a capital da França?\n---\nParis') })
+    expect(screen.getByTestId('review-question').textContent).toBe('Qual a capital da França?')
+    expect(screen.queryByTestId('reader')).toBeNull()
+    expect(document.body.textContent).not.toContain('Paris')
+  })
+
+  it('after revealing, keeps the question and shows only the answer in the reader', () => {
+    setup({ review: card('Qual a capital da França?\n---\nParis', true) })
+    expect(screen.getByTestId('review-question').textContent).toBe('Qual a capital da França?')
+    expect(screen.getByTestId('reader').textContent).toBe('Paris')
+  })
+
+  it('hides the blanks in front and fills them in when revealed, with no empty reader', () => {
+    const text = 'A {{c1::mitocôndria}} produz {{c2::ATP::energia}}.'
+    setup({ review: card(text) })
+    expect(screen.getByTestId('review-question').textContent).toBe('A [...] produz [energia].')
+    expect(document.body.textContent).not.toContain('mitocôndria')
+    cleanup()
+
+    setup({ review: card(text, true) })
+    expect(screen.getByTestId('review-question').textContent).toBe('A mitocôndria produz ATP.')
+    expect(screen.queryByTestId('reader')).toBeNull()
+    // Sem verso para ler, as respostas continuam ali para dar a nota.
+    expect(screen.getByRole('button', { name: /Bom/ })).toBeTruthy()
+  })
+
+  it('the question keeps its line breaks', () => {
+    setup({ review: card('linha 1\nlinha 2\n---\nresposta') })
+    expect(screen.getByTestId('review-question').tagName).toBe('PRE')
+    expect(screen.getByTestId('review-question').textContent).toBe('linha 1\nlinha 2')
+  })
+
+  it('an empty note still reveals an (empty) reader, as before', () => {
+    setup({ review: card('', true) })
+    expect(screen.getByTestId('reader').textContent).toBe('')
+  })
+
+  it('Space still reveals and the keys still answer on a card with a question', async () => {
+    const h = setup({ review: card('P\n---\nR') })
+    await h.user.keyboard(' ')
+    expect(h.onReveal).toHaveBeenCalledOnce()
+    cleanup()
+
+    const revealed = setup({ review: card('P\n---\nR', true) })
+    await revealed.user.keyboard('3')
+    expect(revealed.onAnswer).toHaveBeenCalledWith(3)
+  })
+})

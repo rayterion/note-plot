@@ -88,3 +88,32 @@ describe('SHORTCUTS — tinta da memória', () => {
     expect(entry?.description).toMatch(/vencidos/i)
   })
 })
+
+describe('Ctrl+D duplicates', () => {
+  it('matches outside the text', () => {
+    expect(matchShortcut(key('d', { ctrl: true }))).toBe('duplicateNote')
+    expect(matchShortcut(key('D', { meta: true }))).toBe('duplicateNote')
+  })
+
+  it('is left to the editor while typing (there it selects the next occurrence)', () => {
+    const input = document.createElement('input')
+    expect(matchShortcut(key('d', { ctrl: true }, input))).toBeNull()
+    const editor = document.createElement('div')
+    editor.className = 'cm-editor'
+    const line = editor.appendChild(document.createElement('div'))
+    expect(matchShortcut(key('d', { ctrl: true }, line))).toBeNull()
+  })
+
+  it('does not fire with Shift or without Ctrl', () => {
+    expect(matchShortcut(key('d', { ctrl: true, shift: true }))).toBeNull()
+    expect(matchShortcut(key('d'))).toBeNull()
+  })
+
+  it('is in the help, with the other new gestures', () => {
+    const keys = SHORTCUTS.map((s) => s.keys)
+    expect(keys).toContain('Ctrl+D')
+    expect(keys).toContain('Clique na caixinha do cartão')
+    expect(keys).toContain('Organizar (várias vezes)')
+    expect(SHORTCUTS.find((s) => s.keys === 'Shift+arrastar')?.description).toMatch(/excluir/)
+  })
+})

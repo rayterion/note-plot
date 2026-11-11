@@ -16,6 +16,10 @@ import { errorMessage } from './errors'
 /** O que o "Desfazer" do aviso desfaz. */
 export type UndoAction =
   | { kind: 'trash'; trashId: Id }
+  /** Excluir a seleção: todas voltam de uma vez. */
+  | { kind: 'trash-many'; trashIds: Id[] }
+  /** Restaurar uma versão: o texto de antes (guardado como versão) volta. */
+  | { kind: 'version'; noteId: Id; versionId: string }
   /** Organizar: as notas voltam para onde estavam. */
   | { kind: 'layout'; positions: NotePosition[] }
   /** Dispensar destaque: as notas voltam a ter estas datas. */

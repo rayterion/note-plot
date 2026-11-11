@@ -191,3 +191,73 @@ describe('SidePanel', () => {
     expect(screen.queryByRole('alert')).toBeNull()
   })
 })
+
+describe('SidePanel tags, history and duplicate', () => {
+  const tagHandlers = () => ({ onTagsChange: vi.fn(), onHistory: vi.fn(), onDuplicate: vi.fn() })
+
+  it('a note without tags shows no tag row until the button is clicked', async () => {
+    const { user } = setup({}, tagHandlers())
+    expect(screen.queryByTestId('panel-tags')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Tags da nota' }))
+
+    expect(screen.getByTestId('panel-tags')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText('Nova tag'))
+  })
+
+  it('a note with tags always shows them, and the row cannot be hidden', () => {
+    setup({}, { ...tagHandlers(), tags: ['casa', 'urgente'] })
+    expect(screen.getAllByTestId('tag-chip').map((c) => c.textContent)).toEqual([
+      '#casa',
+      '#urgente'
+    ])
+    expect(
+      (screen.getByRole('button', { name: 'Tags da nota' }) as HTMLButtonElement).disabled
+    ).toBe(true)
+  })
+
+  it('typing a tag sends the whole new list', async () => {
+    const handlers = tagHandlers()
+    const { user } = setup({}, { ...handlers, tags: ['casa'] })
+
+    await user.type(screen.getByLabelText('Nova tag'), 'ideia{Enter}')
+
+    expect(handlers.onTagsChange).toHaveBeenCalledExactlyOnceWith(['casa', 'ideia'])
+  })
+
+  it('suggests the tags already used in the folder', async () => {
+    const { user } = setup({}, { ...tagHandlers(), tags: ['casa'], knownTags: ['casa', 'carro'] })
+
+    await user.type(screen.getByLabelText('Nova tag'), 'c')
+
+    expect(screen.getByTestId('tag-suggestions').textContent).toBe('#carro')
+  })
+
+  it('opens the version history and duplicates from the header', async () => {
+    const handlers = tagHandlers()
+    const { user } = setup({}, handlers)
+
+    await user.click(screen.getByRole('button', { name: 'Histórico de versões' }))
+    await user.click(screen.getByRole('button', { name: 'Duplicar nota' }))
+
+    expect(handlers.onHistory).toHaveBeenCalledTimes(1)
+    expect(handlers.onDuplicate).toHaveBeenCalledTimes(1)
+  })
+
+  it('without those handlers the header has no such buttons (review reader, old callers)', () => {
+    setup()
+    expect(screen.queryByRole('button', { name: 'Tags da nota' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Histórico de versões' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Duplicar nota' })).toBeNull()
+  })
+
+  it('editing tags does not touch the text of the note', async () => {
+    const handlers = tagHandlers()
+    const { user, onChange } = setup({}, { ...handlers, tags: ['casa'] })
+
+    await user.click(screen.getByRole('button', { name: 'Remover a tag casa' }))
+
+    expect(handlers.onTagsChange).toHaveBeenCalledExactlyOnceWith([])
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})

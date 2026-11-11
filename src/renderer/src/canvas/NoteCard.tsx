@@ -1,6 +1,7 @@
 // Cartão de nota no canvas. Não edita: abrir leva ao painel lateral (arquivos podem ser enormes).
 
-import { Bell, Copy } from 'lucide-react'
+import { Bell, Check, Copy } from 'lucide-react'
+import { checklistLines, type CheckProgress } from '../../../core/checklist'
 import { formatDay } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
@@ -19,9 +20,70 @@ export interface NoteCardProps {
   study?: StudyBadge | null
   /** Dia do destaque, se a nota está em destaque hoje. */
   highlight?: string | null
+  tags?: string[]
+  /** Tarefas `[ ]` / `[x]` do texto inteiro; null = nenhuma. */
+  checks?: CheckProgress | null
   onOpen: () => void
   onCopy: () => void
   onDismissHighlight?: () => void
+  /** Clique na caixinha de uma tarefa (a de número `index` no texto). */
+  onToggleCheck?: (index: number) => void
+  /** Clique numa tag: busca as notas com ela. */
+  onTagClick?: (tag: string) => void
+}
+
+/** Tags mostradas no cartão; o resto vira "+N". */
+const CARD_TAGS = 3
+
+const tasksLabel = ({ done, total }: CheckProgress) =>
+  `${done}/${total} ${total === 1 ? 'tarefa' : 'tarefas'}`
+
+/** O corpo de uma nota curta: texto comum, ou linha a linha quando há tarefas para marcar. */
+function NoteBody({
+  preview,
+  onToggleCheck
+}: {
+  preview: string
+  onToggleCheck?: (index: number) => void
+}): React.JSX.Element {
+  const lines = checklistLines(preview)
+  if (!lines.some((l) => l.kind === 'check')) {
+    return (
+      <div className="note-body" data-testid="note-body">
+        {preview}
+      </div>
+    )
+  }
+  return (
+    <div className="note-body checklist" data-testid="note-body">
+      {lines.map((line, i) =>
+        line.kind === 'text' ? (
+          <div key={i} className="check-text">
+            {line.text}
+          </div>
+        ) : (
+          <button
+            key={i}
+            type="button"
+            role="checkbox"
+            aria-checked={line.checked}
+            className="check-item nodrag"
+            title={line.checked ? 'Desmarcar' : 'Marcar como feita'}
+            onClick={(e) => {
+              e.stopPropagation()
+              onToggleCheck?.(line.index)
+            }}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <span className="check-box" aria-hidden>
+              {line.checked && <Check size={10} strokeWidth={3} />}
+            </span>
+            <span className="check-label">{line.label}</span>
+          </button>
+        )
+      )}
+    </div>
+  )
 }
 
 export function NoteCard({
@@ -33,9 +95,13 @@ export function NoteCard({
   icon,
   study,
   highlight,
+  tags = [],
+  checks = null,
   onOpen,
   onCopy,
-  onDismissHighlight
+  onDismissHighlight,
+  onToggleCheck,
+  onTagClick
 }: NoteCardProps): React.JSX.Element {
   const className = ['note-card', long && 'long', highlight && 'highlighted']
     .filter(Boolean)
@@ -87,14 +153,36 @@ export function NoteCard({
           <Copy size={13} />
         </button>
       </div>
-      {!long && preview && (
-        <div className="note-body" data-testid="note-body">
-          {preview}
+      {/* Antes do texto, como o destaque: uma prévia comprida não empurra as tags para fora. */}
+      {tags.length > 0 && (
+        <div className="note-tags" data-testid="note-tags">
+          {tags.slice(0, CARD_TAGS).map((tag) => (
+            <button
+              key={tag}
+              type="button"
+              className="note-tag nodrag"
+              title={`Buscar as notas com a tag ${tag}`}
+              onClick={(e) => {
+                e.stopPropagation()
+                onTagClick?.(tag)
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              #{tag}
+            </button>
+          ))}
+          {tags.length > CARD_TAGS && (
+            <span className="note-tag-more" title={tags.slice(CARD_TAGS).join(', ')}>
+              +{tags.length - CARD_TAGS}
+            </span>
+          )}
         </div>
       )}
+      {!long && preview && <NoteBody preview={preview} onToggleCheck={onToggleCheck} />}
       {long && (
         <div className="note-size" data-testid="note-size">
           {wordsLabel(words)}
+          {checks && <span data-testid="note-checks"> · {tasksLabel(checks)}</span>}
         </div>
       )}
       {study && (

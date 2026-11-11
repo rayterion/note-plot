@@ -2072,3 +2072,415 @@ body.resizing {
     animation: none;
   }
 }
+
+/* Tags: etiquetas no cartão, no painel e no menu da nota */
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+  white-space: normal;
+}
+
+.note-tag,
+.note-tag-more {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  color: #4a5a78;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.note-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.note-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.note-tag-more {
+  background: transparent;
+  color: var(--muted);
+}
+
+.tag-editor {
+  flex: 1;
+  min-width: 0;
+}
+
+.tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  padding: 1px 3px 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  color: #4a5a78;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.tag-chip button {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tag-chip button:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+.tag-input {
+  flex: 1;
+  min-width: 90px;
+  padding: 2px 4px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+.tag-input:focus {
+  border-bottom-color: var(--accent);
+  outline: none;
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.tag-suggestions button {
+  padding: 0 7px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.tag-suggestions button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel-tags {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+}
+
+.panel-tags > svg {
+  flex: none;
+  margin-top: 4px;
+}
+
+.context-tags {
+  max-width: 240px;
+  padding: 2px 12px 6px;
+}
+
+/* Lista de tarefas no cartão: linhas [ ] e [x] do .txt viram caixinhas */
+.note-body.checklist {
+  white-space: normal;
+}
+
+.check-text {
+  min-height: 1.3em;
+  white-space: pre-wrap;
+}
+
+.check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  padding: 1px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.check-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  margin-top: 2px;
+  border: 1.5px solid #8a8f98;
+  border-radius: 3px;
+  background: var(--paper);
+  color: #fff;
+}
+
+.check-item:hover .check-box {
+  border-color: var(--accent);
+}
+
+.check-item[aria-checked='true'] .check-box {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.check-item[aria-checked='true'] .check-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.check-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Histórico de versões */
+.history-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(860px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100vh - 64px);
+}
+
+.history-empty {
+  color: var(--muted);
+}
+
+.history-body {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 12px;
+  min-height: 0;
+  margin-bottom: 12px;
+}
+
+.history-list {
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  max-height: 55vh;
+  list-style: none;
+}
+
+.history-list button {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.history-list button:hover {
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+}
+
+.history-list button[aria-current='true'] {
+  border-left-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--paper));
+}
+
+.history-when {
+  font-size: 13px;
+}
+
+.history-age,
+.history-meta,
+.history-loading {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.history-preview {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 55vh;
+}
+
+.history-preview pre {
+  flex: 1;
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+button.primary:disabled {
+  opacity: 0.5;
+}
+
+/* Barra da seleção: ações em várias notas de uma vez */
+.selection-bar {
+  position: absolute;
+  z-index: 6;
+  bottom: 20px;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+  font-size: 13px;
+}
+
+.selection-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 14px;
+}
+
+.selection-actions > button[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.selection-count {
+  padding: 0 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+button.selection-danger {
+  color: var(--danger);
+}
+
+button.selection-danger:hover {
+  border-color: var(--danger);
+}
+
+.selection-pop {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 18%);
+}
+
+.selection-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 240px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.selection-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.selection-list button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+}
+
+.selection-tag {
+  display: flex;
+  gap: 6px;
+}
+
+/* Dentro da barra, o "Revisar seleção" é só mais um botão. */
+.selection-bar .selection-review {
+  position: static;
+  transform: none;
+}
+
+.selection-bar .selection-review button {
+  padding: 4px 12px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+/* Pergunta do card (texto antes do ---, ou com lacunas) */
+.review-question {
+  width: 100%;
+  max-height: 40vh;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
+}
+
+.review-question[data-revealed] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+}

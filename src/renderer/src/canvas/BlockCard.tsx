@@ -72,7 +72,7 @@ export function BlockCard({
         <button
           type="button"
           className="block-arrange nodrag"
-          title="Pôr as notas deste bloco em grade, logo abaixo dele"
+          title="Organizar as notas deste bloco logo abaixo dele. Cada clique organiza de um jeito: grade, coluna, duas colunas, por título, mais recentes"
           onClick={onArrange}
         >
           <LayoutGrid size={12} aria-hidden />

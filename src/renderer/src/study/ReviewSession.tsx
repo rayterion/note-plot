@@ -1,7 +1,9 @@
 // Sessão de revisão: frente (título) → resposta (conteúdo no leitor) → Errei / Difícil / Bom / Fácil.
+// Com `---` ou lacunas no texto, a frente ganha a pergunta (ver core/card.ts).
 
 import { Copy, PauseCircle, Pencil, SkipForward, Undo2, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { cardFaces } from '../../../core/card'
 import type { Rating } from '../../../core/model'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
@@ -79,6 +81,10 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
   }, [])
 
   const current = review.current
+  const text = current?.text
+  const faces = useMemo(() => (text === undefined ? null : cardFaces(text)), [text])
+  // Card só de lacunas: a resposta é a própria frente preenchida, sem verso para o leitor.
+  const hasBack = faces !== null && (faces.front === null || faces.back.trim() !== '')
   return (
     <section className="review-session" data-testid="review-session" aria-label="Revisão">
       <header className="review-header">
@@ -122,21 +128,32 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
           {current.badge?.changed && (
             <p className="review-changed">Esta nota mudou desde a última revisão.</p>
           )}
+          {faces?.front != null && (
+            <pre
+              className="review-question"
+              data-testid="review-question"
+              data-revealed={review.revealed || undefined}
+            >
+              {review.revealed ? (faces.frontRevealed ?? faces.front) : faces.front}
+            </pre>
+          )}
           {!review.revealed ? (
             <button type="button" className="review-reveal" onClick={onReveal}>
               Mostrar resposta <kbd>Espaço</kbd>
             </button>
           ) : (
             <>
-              <div className="review-back">
-                <Reader
-                  value={current.text}
-                  revision={0}
-                  onChange={() => {}}
-                  onSave={() => {}}
-                  autoFocus={false}
-                />
-              </div>
+              {hasBack && (
+                <div className="review-back">
+                  <Reader
+                    value={faces.back}
+                    revision={0}
+                    onChange={() => {}}
+                    onSave={() => {}}
+                    autoFocus={false}
+                  />
+                </div>
+              )}
               <div className="review-answers">
                 {ANSWERS.map(({ rating, label }) => (
                   <button

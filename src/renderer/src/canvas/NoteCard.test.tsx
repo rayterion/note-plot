@@ -169,3 +169,102 @@ describe('FarNoteCard (seen from far away)', () => {
     expect(onOpen).toHaveBeenCalledOnce()
   })
 })
+
+describe('NoteCard tags', () => {
+  it('a note without tags shows no tag row', () => {
+    setup()
+    expect(screen.queryByTestId('note-tags')).toBeNull()
+  })
+
+  it('shows up to three tags and counts the rest', () => {
+    setup({ tags: ['a', 'b', 'c', 'd', 'e'] })
+    const row = screen.getByTestId('note-tags')
+    expect([...row.querySelectorAll('.note-tag')].map((t) => t.textContent)).toEqual([
+      '#a',
+      '#b',
+      '#c'
+    ])
+    expect(row.querySelector('.note-tag-more')?.textContent).toBe('+2')
+    expect(row.querySelector('.note-tag-more')?.getAttribute('title')).toBe('d, e')
+  })
+
+  it('clicking a tag searches for it, without opening the note', async () => {
+    const onTagClick = vi.fn()
+    const { user, onOpen } = setup({ tags: ['casa'], onTagClick })
+
+    await user.dblClick(screen.getByRole('button', { name: '#casa' }))
+
+    expect(onTagClick).toHaveBeenCalledWith('casa')
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  it('come before the text: a long preview cannot push them out of the card', () => {
+    setup({ tags: ['casa'], preview: 'linha\n'.repeat(40) })
+    const card = screen.getByTestId('note-card')
+    const order = [...card.children].map((c) => c.getAttribute('data-testid') ?? c.className)
+    expect(order.indexOf('note-tags')).toBeLessThan(order.indexOf('note-body'))
+  })
+
+  it('the tag buttons do not start a drag of the card', () => {
+    setup({ tags: ['casa'] })
+    expect(screen.getByRole('button', { name: '#casa' }).className).toContain('nodrag')
+  })
+})
+
+describe('NoteCard checklist', () => {
+  const list = 'Mercado\n[ ] leite\n- [x] pão'
+
+  it('a note without tasks keeps the plain preview', () => {
+    setup({ preview: 'só texto [x] no meio' })
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    expect(screen.getByTestId('note-body').textContent).toBe('só texto [x] no meio')
+  })
+
+  it('draws a box per task, checked or not, and keeps the other lines as text', () => {
+    setup({ preview: list })
+    const boxes = screen.getAllByRole('checkbox')
+    expect(boxes.map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+    expect(boxes.map((b) => b.textContent)).toEqual(['leite', 'pão'])
+    expect(screen.getByTestId('note-body').textContent).toContain('Mercado')
+    // A marca crua não aparece: quem mostra o estado é a caixinha.
+    expect(screen.getByTestId('note-body').textContent).not.toContain('[')
+  })
+
+  it('clicking a box toggles that task by its number in the text', async () => {
+    const onToggleCheck = vi.fn()
+    const { user } = setup({ preview: list, onToggleCheck })
+
+    await user.click(screen.getByRole('checkbox', { name: 'pão' }))
+
+    expect(onToggleCheck).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('a double click on a box does not open the note', async () => {
+    const onToggleCheck = vi.fn()
+    const { user, onOpen } = setup({ preview: list, onToggleCheck })
+
+    await user.dblClick(screen.getByRole('checkbox', { name: 'leite' }))
+
+    expect(onOpen).not.toHaveBeenCalled()
+    expect(onToggleCheck).toHaveBeenCalledTimes(2)
+  })
+
+  it('a long note shows only the progress, next to its size', () => {
+    setup({ long: true, words: 900, preview: list, checks: { done: 2, total: 7 } })
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
+    expect(screen.getByTestId('note-size').textContent).toBe('900 palavras · 2/7 tarefas')
+  })
+
+  it('one task is singular; no tasks, no progress', () => {
+    setup({ long: true, words: 900, checks: { done: 0, total: 1 } })
+    expect(screen.getByTestId('note-checks').textContent).toBe(' · 0/1 tarefa')
+    cleanup()
+    setup({ long: true, words: 900, checks: null })
+    expect(screen.queryByTestId('note-checks')).toBeNull()
+  })
+
+  it('the boxes do not start a drag of the card', () => {
+    setup({ preview: list })
+    for (const box of screen.getAllByRole('checkbox')) expect(box.className).toContain('nodrag')
+  })
+})

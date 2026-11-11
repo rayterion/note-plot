@@ -73,6 +73,8 @@ describe('toCanvas', () => {
       icon: 'prompt',
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: []
     })
   })

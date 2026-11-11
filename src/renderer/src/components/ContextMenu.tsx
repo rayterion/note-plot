@@ -3,6 +3,7 @@ import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, NOTE_ICONS, type NoteColor, type NoteIcon } from '../../../core/style'
 import { COLOR_HEX, ICON_LABELS, NoteIconView } from '../style'
 import { HighlightDateField } from './HighlightDateField'
+import { TagEditor } from './TagEditor'
 
 export interface MenuBlock {
   id: Id
@@ -36,6 +37,15 @@ interface NoteContextMenuProps {
   onMove: (space: Space) => void
   onDelete: () => void
   onClose: () => void
+  /** Cópia da nota ao lado dela. */
+  onDuplicate?: () => void
+  /** Versões antigas do texto. */
+  onHistory?: () => void
+  tags?: string[]
+  /** Tags já usadas na pasta, para sugerir. */
+  knownTags?: string[]
+  /** O menu fica aberto: dá para pôr várias tags. */
+  onTagsChange?: (tags: string[]) => void
 }
 
 export function NoteContextMenu({
@@ -57,7 +67,12 @@ export function NoteContextMenu({
   onIcon,
   onMove,
   onDelete,
-  onClose
+  onClose,
+  onDuplicate,
+  onHistory,
+  tags = [],
+  knownTags = [],
+  onTagsChange
 }: NoteContextMenuProps): React.JSX.Element {
   const root = useRef<HTMLDivElement>(null)
   // Abre onde o usuário clicou, mas sempre inteiro dentro da janela.
@@ -103,6 +118,16 @@ export function NoteContextMenu({
       <button type="button" role="menuitem" onClick={act(onCopyTemplate)}>
         Copiar preenchendo {'{{variáveis}}'}…
       </button>
+      {onDuplicate && (
+        <button type="button" role="menuitem" onClick={act(onDuplicate)}>
+          Duplicar
+        </button>
+      )}
+      {onHistory && (
+        <button type="button" role="menuitem" onClick={act(onHistory)}>
+          Histórico de versões…
+        </button>
+      )}
       <button
         type="button"
         role="menuitem"
@@ -133,6 +158,14 @@ export function NoteContextMenu({
             </button>
           )
         })
+      )}
+      {onTagsChange && (
+        <>
+          <div className="context-section">Tags</div>
+          <div className="context-tags">
+            <TagEditor tags={tags} known={knownTags} onChange={onTagsChange} />
+          </div>
+        </>
       )}
       <div className="context-section">Destacar a partir de</div>
       <div className="context-highlight">

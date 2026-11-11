@@ -1,10 +1,22 @@
 // Painel lateral: cabeçalho, barra de conflito e o editor de texto puro.
 
-import { Bell, CalendarDays, Copy, Maximize2, Minimize2, Trash2, X } from 'lucide-react'
+import {
+  Bell,
+  CalendarDays,
+  Copy,
+  CopyPlus,
+  History,
+  Maximize2,
+  Minimize2,
+  Tag,
+  Trash2,
+  X
+} from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { formatDay, isHighlighted } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import { HighlightDateField } from '../components/HighlightDateField'
+import { TagEditor } from '../components/TagEditor'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
@@ -43,6 +55,13 @@ export interface SidePanelProps {
   onDelete: () => void
   onHighlightChange: (date: string | null) => void
   onHighlightDismiss: () => void
+  /** Tags da nota (metadado) e as já usadas na pasta, para sugerir. */
+  tags?: string[]
+  knownTags?: string[]
+  onTagsChange?: (tags: string[]) => void
+  /** Abre o histórico de versões do texto. */
+  onHistory?: () => void
+  onDuplicate?: () => void
 }
 
 function HighlightRow({
@@ -157,10 +176,18 @@ export function SidePanel({
   onRename,
   onDelete,
   onHighlightChange,
-  onHighlightDismiss
+  onHighlightDismiss,
+  tags = [],
+  knownTags = [],
+  onTagsChange,
+  onHistory,
+  onDuplicate
 }: SidePanelProps): React.JSX.Element {
   // A linha da data só ocupa espaço do editor se a nota tem data ou se foi pedida.
   const [askingDate, setAskingDate] = useState(false)
+  // O mesmo para as tags: a linha aparece se a nota tem alguma ou se o botão foi clicado.
+  const [askingTags, setAskingTags] = useState(false)
+  const showTags = onTagsChange !== undefined && (askingTags || tags.length > 0)
   return (
     <aside
       className="side-panel"
@@ -186,6 +213,38 @@ export function SidePanel({
         >
           <CalendarDays size={15} />
         </button>
+        {onTagsChange && (
+          <button
+            type="button"
+            title="Tags da nota"
+            aria-label="Tags da nota"
+            aria-expanded={showTags}
+            disabled={tags.length > 0}
+            onClick={() => setAskingTags(!askingTags)}
+          >
+            <Tag size={15} />
+          </button>
+        )}
+        {onHistory && (
+          <button
+            type="button"
+            title="Histórico de versões do texto"
+            aria-label="Histórico de versões"
+            onClick={onHistory}
+          >
+            <History size={15} />
+          </button>
+        )}
+        {onDuplicate && (
+          <button
+            type="button"
+            title="Duplicar nota (Ctrl+D)"
+            aria-label="Duplicar nota"
+            onClick={onDuplicate}
+          >
+            <CopyPlus size={15} />
+          </button>
+        )}
         <button
           type="button"
           title="Copiar tudo (Ctrl+Shift+C)"
@@ -221,6 +280,17 @@ export function SidePanel({
           onChange={onHighlightChange}
           onDismiss={onHighlightDismiss}
         />
+      )}
+      {showTags && (
+        <div className="panel-tags" data-testid="panel-tags">
+          <Tag size={14} />
+          <TagEditor
+            tags={tags}
+            known={knownTags}
+            onChange={onTagsChange}
+            autoFocus={askingTags && tags.length === 0}
+          />
+        </div>
       )}
       {panel.status === 'conflict' && (
         <div className="panel-conflict" role="alert">

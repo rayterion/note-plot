@@ -29,6 +29,8 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   icon: null,
   study: null,
   highlight: null,
+  tags: [],
+  checks: null,
   categoryIds: []
 })
 
@@ -40,6 +42,32 @@ describe('toFlowNodes', () => {
     const [after] = toFlowNodes([highlighted], before)
 
     expect(after!.data).toMatchObject({ highlight: '2026-11-04' })
+  })
+
+  it('updates the card when its tags or its task progress change', () => {
+    const before = toFlowNodes([noteNode(0, 0)], [])
+    const tagged = toFlowNodes([{ ...noteNode(0, 0), tags: ['casa'] } as CanvasNode], before)
+    expect(tagged[0]).not.toBe(before[0])
+    expect(tagged[0]?.data).toMatchObject({ tags: ['casa'] })
+
+    const ticked = toFlowNodes(
+      [{ ...noteNode(0, 0), tags: ['casa'], checks: { done: 1, total: 2 } } as CanvasNode],
+      tagged
+    )
+    expect(ticked[0]).not.toBe(tagged[0])
+    expect(ticked[0]?.data).toMatchObject({ checks: { done: 1, total: 2 } })
+  })
+
+  it('keeps the very same node when tags and progress are equal but new objects', () => {
+    const node = {
+      ...noteNode(0, 0),
+      tags: ['a', 'b'],
+      checks: { done: 1, total: 2 }
+    } as CanvasNode
+    const again = { ...node, tags: ['a', 'b'], checks: { done: 1, total: 2 } } as CanvasNode
+    const before = toFlowNodes([node], [])
+    const after = toFlowNodes([again], before)
+    expect(after[0]).toBe(before[0])
   })
 
   it('maps notes and blocks to their node types', () => {
@@ -253,6 +281,8 @@ describe('matchStates', () => {
       icon: null,
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: ['B1']
     },
     {
@@ -267,6 +297,8 @@ describe('matchStates', () => {
       icon: null,
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: ['B2']
     },
     {
@@ -281,6 +313,8 @@ describe('matchStates', () => {
       icon: null,
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: ['B1', 'B2']
     }
   ]
@@ -364,6 +398,8 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       icon: null,
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: []
     },
     {
@@ -378,6 +414,8 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       icon: null,
       study: null,
       highlight: null,
+      tags: [],
+      checks: null,
       categoryIds: ['B1', 'B2']
     }
   ]
