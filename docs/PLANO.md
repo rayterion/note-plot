@@ -144,13 +144,65 @@ Testes:
 - [x] Selos recalculados com o app aberto e `estado:aprendendo` corrigido (decisão 56)
 - [x] "Para hoje" no painel conta as novas que entram hoje, e o botão respeita os limites diários (decisão 57)
 
+## Cards bonitos e com fórmulas (LaTeX)
+
+Os cards serão escritos quase sempre por IA (modo IA por arquivos), às vezes à mão. Hoje a revisão mostra o título num `<h1>` e o verso no editor de código (com números de linha), e o `cardFaces` (`src/core/card.ts`: `---` e lacunas) ainda não chega à tela. O .txt continua texto puro: fórmula e formatação são só a forma de mostrar.
+
+Perguntas a fechar antes (proposta entre parênteses):
+
+- [ ] Delimitadores: `$…$` e `$$…$$` (proposta: também `\(…\)` e `\[…\]`, que as IAs usam muito; `\$` é cifrão literal)
+- [ ] Onde renderizar: (proposta: só no espaço Estudos — título, frente, verso e cartão no canvas; em Notas um `$` de preço não vira fórmula)
+- [ ] Biblioteca: (proposta: KaTeX — síncrono, rápido, sem rede, CSS e fontes locais; MathJax é mais completo e bem mais pesado) atrás de uma interface `MathRenderer`, como o ts-fsrs e o CodeMirror
+- [ ] Além de fórmulas, renderizar um mínimo de formatação no verso (listas, **negrito**, `código`)? (proposta: não nesta fase)
+
+Núcleo (TDD, sem DOM):
+
+- [ ] `mathSegments(text)`: parte o texto em pedaços `texto | inline | bloco`, respeitando `\$`, `$` sem par, `$$` em várias linhas e lacunas com fórmula dentro (`{{c1::$x^2$}}`)
+- [ ] Lacunas: a frente esconde a fórmula inteira; `[dica]` também aceita fórmula
+- [ ] Fórmula inválida não quebra nada: mostra o código-fonte marcado como erro, com a mensagem no `title`
+- [ ] Busca e cópia seguem no texto cru (a busca acha `\frac`; copiar devolve o .txt como está)
+
+Renderização (renderer):
+
+- [ ] Adaptador KaTeX com `trust: false`, `maxSize`/`maxExpand` limitados e `throwOnError: false`; cache por string
+- [ ] Componente `CardText` que monta os pedaços (texto com quebras de linha preservadas + fórmulas), usado na revisão, no cartão do canvas e no título
+- [ ] Título com fórmula: `setTitle`/`createNote` aceitam `$…$` no título; o nome do arquivo usa o slug sem os comandos (`\frac{a}{b}` → `frac-a-b`, nunca `\` ou `$`)
+- [ ] Desempenho: o cartão do canvas só renderiza fórmula com zoom de perto (de longe mostra o título cru encurtado); medir com 3 000 cards com fórmula no `perf.test.ts`
+
+Visual da revisão:
+
+- [ ] Usar o `cardFaces`: título no alto, frente (pergunta/lacunas) abaixo, linha divisória, verso só depois de revelar
+- [ ] Verso num leitor "de card" (tipografia de leitura, sem números de linha nem cursor), com fórmulas; botão "Editar" abre o editor do painel como hoje
+- [ ] Lacunas como etiquetas `[…]` destacadas na frente e a resposta realçada depois de revelar
+- [ ] Superfície de card: centralizada, largura de leitura (~70 caracteres), sombra leve, cor do card na borda; virada curta ao revelar (desligada com `prefers-reduced-motion`)
+- [ ] Barra de progresso da sessão (feitos / restantes) e dicas de tecla discretas (`Espaço`, `1–4`, `Ctrl+Z`)
+- [ ] Modo escuro e tamanho de fonte do editor (A−/A+) valendo também para o card e as fórmulas
+
+Visual no canvas (aba Estudos):
+
+- [ ] Cartão de estudo com cara de card: frente (título + início da pergunta, com fórmula) e o selo de estado; lacunas aparecem como `[…]`, sem revelar a resposta
+- [ ] Prévia no painel: alternar "Texto | Card" para ver como o card vai ficar enquanto edita
+
+IA (modo IA por arquivos):
+
+- [ ] `aiGuide.ts`: documentar delimitadores, fórmula no título e um exemplo completo de card (pergunta `---` resposta, com lacuna e fórmula)
+- [ ] Avisar sobre o escape no JSON: `\frac` tem de ir como `\\frac`; `\t`, `\b`, `\f`, `\n`, `\r` sozinhos viram caracteres de controle (`\theta` vira TAB + "heta")
+- [ ] `aiBridge.ts`: se uma fórmula do texto ou do título tem caractere de controle (TAB, backspace, form feed), a resposta traz `warnings` com o trecho e a correção provável, sem recusar a gravação
+- [ ] Ação `checkMath` (ou campo na resposta de `createNote`/`setText`) dizendo quais fórmulas não renderizam, para a IA corrigir sozinha
+
+Testes:
+
+- [ ] Unitários: segmentação, escapes, lacunas com fórmula, slug do título, avisos de caractere de controle
+- [ ] Componente: `CardText` com fórmula válida, inválida e texto com `$` de preço em Notas
+- [ ] e2e: a IA cria um card com fórmula no título e na resposta; revisar, revelar e ver a fórmula renderizada; editar o .txt por fora e ver a mudança
+
 ## Ideias futuras (fora do plano)
 
 - **Tamanho de fonte regulável** no canvas e no editor (separadamente), com atalhos (Ctrl+= / Ctrl+-) e guardado por máquina. _Editor feito_ (Ctrl+= / Ctrl+- / Ctrl+0 no texto e botões A−/A+, 10–28 px, localStorage). Falta o canvas: o tamanho do cartão entra nas regras de não sobrepor (`NOTE_FOOTPRINT`), então precisa de decisão antes.
 - **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar. _Feito_: abaixo do zoom 0,4 o cartão vira 200×160 (dentro do `NOTE_FOOTPRINT`), título até 3 linhas de 16–40 px com o ícone na mesma linha, cor no cartão inteiro; o tamanho vem de uma variável CSS posta uma vez no canvas (`farScale.ts`), sem re-renderizar os cartões
 
 - Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar. _Feito_: botão direito → "Copiar preenchendo {{variáveis}}…" (o Copiar normal não mudou); o processo principal preenche e copia, o .txt fica como está
-- Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze
+- Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze. _Núcleo em andamento_ (`src/core/card.ts`); a tela entra em "Cards bonitos e com fórmulas"
 - Vários arquivos abertos em abas no painel
 - Busca por significado em notas longas dividindo o texto em pedaços
 - Compactação do histórico de revisões
