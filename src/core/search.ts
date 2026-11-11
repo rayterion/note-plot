@@ -124,6 +124,16 @@ function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean 
     const ok = f.icons.some((i) => (fold(i) === NO_CATEGORY ? !note.icon : note.icon === fold(i)))
     if (!ok) return false
   }
+  if (f.tasks.length > 0) {
+    const { done = 0, total = 0 } = note.checks ?? {}
+    const ok = f.tasks.some((t) => {
+      if (t === 'sim') return total > 0
+      if (t === 'nao') return total === 0
+      if (t === 'abertas') return total > done
+      return total > 0 && done === total
+    })
+    if (!ok) return false
+  }
   if (f.categories.length > 0) {
     const names = categoryNames(note, ctx).map(fold)
     const ok = f.categories.some((c) =>

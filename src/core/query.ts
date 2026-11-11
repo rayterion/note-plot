@@ -17,6 +17,8 @@ export interface QueryFilters {
   space: string[]
   /** Tinta da memória: apagada | fraca | desbotando | boa | firme (vários = qualquer um). */
   memory: InkLevel[]
+  /** Listas de tarefas: abertas | feitas | sim | nao (vários = qualquer um). */
+  tasks: string[]
   colors: string[]
   icons: string[]
   categories: string[]
@@ -44,10 +46,23 @@ const FILTERS = new Set([
   'estado',
   'vence',
   'espaco',
-  'memoria'
+  'memoria',
+  'tarefas',
+  'tarefa'
 ])
 const STATES = new Set(['novo', 'aprendendo', 'revisao', 'pausado', 'adiado'])
 const SPACES = new Set(['todos', 'notas', 'estudos'])
+// Singular e plural valem o mesmo: tarefas:aberta = tarefas:abertas.
+const TASKS: Record<string, string> = {
+  abertas: 'abertas',
+  aberta: 'abertas',
+  pendentes: 'abertas',
+  pendente: 'abertas',
+  feitas: 'feitas',
+  feita: 'feitas',
+  sim: 'sim',
+  nao: 'nao'
+}
 const isDueValue = (v: string) => v === 'hoje' || v === 'atrasada' || /^\d+d$/.test(v)
 
 // Nome do filtro sem acento: "ícone:" e "icone:" valem o mesmo.
@@ -61,6 +76,7 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
     due: [],
     space: [],
     memory: [],
+    tasks: [],
     colors: [],
     icons: [],
     categories: [],
@@ -85,6 +101,12 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
       const level = (INK_NAMES as readonly string[]).indexOf(folded)
       if (level < 0) warnings.push(`Valor desconhecido em memória:${value}`)
       else filters.memory.push(level as InkLevel)
+      continue
+    }
+    if (name === 'tarefas' || name === 'tarefa') {
+      const task = Object.hasOwn(TASKS, folded) ? TASKS[folded] : undefined
+      if (task === undefined) warnings.push(`Valor desconhecido em tarefas:${value}`)
+      else filters.tasks.push(task)
       continue
     }
     if (name === 'estado' || name === 'vence' || name === 'espaco') {

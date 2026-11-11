@@ -2,6 +2,7 @@
 // Cada canal é uma função assíncrona; o preload expõe `createApi` e o main usa `registerHandlers`.
 
 import type { AiFocus, AiStatus } from '../core/aiBridge'
+import type { ArrangeMode } from '../core/arrange'
 import type {
   ArrangeResult,
   BlockPatch,
@@ -17,6 +18,7 @@ import type {
 } from '../core/board'
 import type { InkLevel } from '../core/ink'
 import type { Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
+import type { NoteVersion } from '../core/ports'
 import type { QueueItem, StudyStats } from '../core/study'
 import type { PreviewOption, StudyBadge } from '../core/studyService'
 import type { SearchResponse } from '../core/search'
@@ -74,6 +76,17 @@ export interface IpcHandlers {
   /** Variáveis `{{nome}}` da nota (do texto do editor, se dado), na ordem em que aparecem. */
   getTemplateVars: (id: Id, text?: string) => Promise<string[]>
   setNoteStyle: (id: Id, patch: NoteStylePatch) => Promise<NoteSummary>
+  /** Troca as tags da nota; devolve a nota com as tags já limpas. */
+  setNoteTags: (id: Id, tags: string[]) => Promise<NoteSummary>
+  /** Cópia da nota ao lado dela (texto, blocos, cor, ícone e tags). */
+  duplicateNote: (id: Id) => Promise<NoteSummary>
+  /** Marca ou desmarca a tarefa `index` do texto; `baseHash` é a versão que o cartão mostrava. */
+  toggleNoteCheck: (id: Id, index: number, baseHash: string | null) => Promise<SaveNoteResult>
+  /** Versões antigas do texto da nota, da mais recente para a mais antiga. */
+  listNoteVersions: (id: Id) => Promise<NoteVersion[]>
+  readNoteVersion: (id: Id, versionId: string) => Promise<string>
+  /** Põe uma versão antiga de volta (o texto atual vira versão antes). */
+  restoreNoteVersion: (id: Id, versionId: string) => Promise<NoteSummary>
   /** Define, troca ou tira (dispensa) datas de destaque; devolve as notas que mudaram. */
   setNoteHighlights: (changes: NoteHighlight[]) => Promise<NoteSummary[]>
   /** Dia de hoje (AAAA-MM-DD) pelo relógio do processo principal. */
@@ -86,9 +99,9 @@ export interface IpcHandlers {
   /** Troca um dos blocos da nota por outro. */
   moveNoteCategory: (id: Id, fromBlockId: Id, toBlockId: Id) => Promise<NoteSummary>
   /** Botão "Organizar" do bloco: as notas dele em grade embaixo dele. */
-  arrangeBlock: (blockId: Id) => Promise<ArrangeSummary>
-  /** Botão "Organizar tudo" da aba. */
-  arrangeAll: (space: Space) => Promise<ArrangeSummary>
+  arrangeBlock: (blockId: Id, mode?: ArrangeMode) => Promise<ArrangeSummary>
+  /** Botão "Organizar tudo" da aba. Cada clique pede o jeito seguinte (`mode`). */
+  arrangeAll: (space: Space, mode?: ArrangeMode) => Promise<ArrangeSummary>
   /** Desfaz um "Organizar": põe as notas de volta nestas posições. */
   placeNotes: (positions: NotePosition[]) => Promise<NoteSummary[]>
   createBlock: (input: CreateBlockInput) => Promise<Block>
@@ -155,6 +168,12 @@ export const IPC_CHANNELS = [
   'copyNote',
   'getTemplateVars',
   'setNoteStyle',
+  'setNoteTags',
+  'duplicateNote',
+  'toggleNoteCheck',
+  'listNoteVersions',
+  'readNoteVersion',
+  'restoreNoteVersion',
   'setNoteHighlights',
   'getToday',
   'setNoteTitle',

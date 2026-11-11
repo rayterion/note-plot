@@ -2,6 +2,7 @@
 // .noteplot/ai/commands.json, o app executa pelos mesmos caminhos da janela (lixeira, sem
 // sobreposição, cards de estudo) e responde em result.json. Protocolo completo em aiGuide.ts.
 
+import { isArrangeMode, type ArrangeMode } from './arrange'
 import type { CreateNoteInput, NoteHighlight, NoteSummary, NoteText, TrashItem } from './board'
 import { isDay } from './highlight'
 import type { Block, Id, Link, Point, Space, StudySettings } from './model'
@@ -63,6 +64,8 @@ export interface AiOps {
     patch: { color?: NoteColor | null; icon?: NoteIcon | null }
   ): Promise<unknown>
   setNoteHighlights(changes: NoteHighlight[]): Promise<unknown>
+  setNoteTags(id: Id, tags: string[]): Promise<{ tags: string[] }>
+  duplicateNote(id: Id): Promise<{ id: Id; fileName: string }>
   addNoteCategory(id: Id, blockId: Id): Promise<unknown>
   removeNoteCategory(id: Id, blockId: Id): Promise<unknown>
   moveNoteCategory(id: Id, fromBlockId: Id, toBlockId: Id): Promise<unknown>
@@ -73,8 +76,8 @@ export interface AiOps {
   updateBlock(id: Id, patch: { name?: string }): Promise<unknown>
   moveBlock(id: Id, position: Point): Promise<unknown>
   deleteBlock(id: Id): Promise<{ trashId: Id }>
-  arrangeBlock(blockId: Id): Promise<{ notes: unknown[] }>
-  arrangeAll(space: Space): Promise<{ notes: unknown[] }>
+  arrangeBlock(blockId: Id, mode?: ArrangeMode): Promise<{ notes: unknown[] }>
+  arrangeAll(space: Space, mode?: ArrangeMode): Promise<{ notes: unknown[] }>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<{ id: Id }>
   removeLink(id: Id): Promise<void>
   search(
@@ -152,6 +155,8 @@ export const AI_OPS = [
   'moveNote',
   'setStyle',
   'setHighlight',
+  'setTags',
+  'duplicateNote',
   'addToBlock',
   'removeFromBlock',
   'moveToBlock',
@@ -188,6 +193,7 @@ const SHOWS_ID: readonly string[] = [
   'moveNote',
   'setStyle',
   'setHighlight',
+  'setTags',
   'addToBlock',
   'removeFromBlock',
   'moveToBlock',
@@ -253,6 +259,19 @@ function icon(value: unknown): NoteIcon | null {
 function day(value: unknown): string | null {
   if (value !== null && !isDay(value))
     throw new Error(`Invalid date (use YYYY-MM-DD): ${String(value)}`)
+  return value
+}
+
+function tagList(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.every((t) => typeof t === 'string')) {
+    throw new Error('"tags" must be a list of strings')
+  }
+  return value as string[]
+}
+
+function arrangeMode(value: unknown): ArrangeMode | undefined {
+  if (value === undefined || value === null) return undefined
+  if (!isArrangeMode(value)) throw new Error(`Invalid arrange mode: ${String(value)}`)
   return value
 }
 
@@ -362,6 +381,7 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       const highlightDate = a['highlightDate'] === undefined ? null : day(a['highlightDate'])
       const blocks = (a['blocks'] ?? []) as unknown
       if (!Array.isArray(blocks)) throw new Error('"blocks" must be a list of block ids')
+      const tags = a['tags'] === undefined ? [] : tagList(a['tags'])
       const note = await ops.createNote({
         title: str(a, 'title'),
         text: optionalText(a, 'text') ?? '',
@@ -371,6 +391,7 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       })
       remember(a, note.id)
       if (Object.keys(style).length > 0) await ops.setNoteStyle(note.id, style)
+      if (tags.length > 0) await ops.setNoteTags(note.id, tags)
       if (highlightDate) await ops.setNoteHighlights([{ id: note.id, date: highlightDate }])
       return { id: note.id, fileName: note.fileName }
     },
@@ -410,6 +431,15 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       }
       await ops.setNoteHighlights([{ id: noteId, date }])
       return {}
+    },
+    async setTags(a) {
+      const { tags } = await ops.setNoteTags(id(a, 'id'), tagList(a['tags']))
+      return { tags }
+    },
+    async duplicateNote(a) {
+      const copy = await ops.duplicateNote(id(a, 'id'))
+      remember(a, copy.id)
+      return { id: copy.id, fileName: copy.fileName }
     },
     async addToBlock(a) {
       await ops.addNoteCategory(id(a, 'id'), id(a, 'blockId'))
@@ -456,10 +486,11 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       return { trashId }
     },
     async arrangeBlock(a) {
-      return { moved: (await ops.arrangeBlock(id(a, 'id'))).notes.length }
+      return { moved: (await ops.arrangeBlock(id(a, 'id'), arrangeMode(a['mode']))).notes.length }
     },
     async arrangeAll(a) {
-      return { moved: (await ops.arrangeAll(space(a['space'] ?? 'notes'))).notes.length }
+      const mode = arrangeMode(a['mode'])
+      return { moved: (await ops.arrangeAll(space(a['space'] ?? 'notes'), mode)).notes.length }
     },
     async link(a) {
       const link = await ops.createLink(id(a, 'from'), id(a, 'to'))
@@ -538,7 +569,9 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
   }
 
   function focusAfter(name: string, args: Args, answer: Answer): AiFocus | null {
-    if (name === 'createNote' || name === 'createBlock') return node(answer, 'id')
+    if (name === 'createNote' || name === 'createBlock' || name === 'duplicateNote') {
+      return node(answer, 'id')
+    }
     if (name === 'link') return node(args, 'from')
     if (name === 'arrangeAll') return { kind: 'space', space: space(args['space'] ?? 'notes') }
     return SHOWS_ID.includes(name) ? node(args, 'id') : null

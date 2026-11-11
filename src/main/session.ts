@@ -249,6 +249,22 @@ export function createSession(deps: SessionDeps): Session {
     getTemplateVars: (id, text) =>
       exclusive(async () => findTemplateVars(text ?? (await current().readNote(id)).text)),
     setNoteStyle: onBoard(async (b, id, patch) => summary(await b.setNoteStyle(id, patch))),
+    setNoteTags: onBoard(async (b, id, tags) => summary(await b.setNoteTags(id, tags))),
+    duplicateNote: onBoard(async (b, id) => {
+      const note = await b.duplicateNote(id)
+      // Cópia de um card de estudo já nasce como card novo.
+      await study?.sync([note])
+      return summary(note)
+    }),
+    toggleNoteCheck: onBoard(async (b, id, index, baseHash) => {
+      const result = await b.toggleNoteCheck(id, index, baseHash)
+      return result.ok ? { ok: true, note: summary(result.note) } : result
+    }),
+    listNoteVersions: (id) => exclusive(() => current().listVersions(id)),
+    readNoteVersion: (id, versionId) => exclusive(() => current().readVersion(id, versionId)),
+    restoreNoteVersion: onBoard(async (b, id, versionId) =>
+      summary(await b.restoreVersion(id, versionId))
+    ),
     setNoteHighlights: onBoard(async (b, changes) =>
       (await b.setNoteHighlights(changes)).map(summary)
     ),
@@ -264,8 +280,10 @@ export function createSession(deps: SessionDeps): Session {
     moveNoteCategory: onBoard(async (b, id, fromBlockId, toBlockId) =>
       summary(await b.moveNoteCategory(id, fromBlockId, toBlockId))
     ),
-    arrangeBlock: onBoard(async (b, blockId) => arranged(await b.arrangeBlock(blockId))),
-    arrangeAll: onBoard(async (b, space) => arranged(await b.arrangeAll(space))),
+    arrangeBlock: onBoard(async (b, blockId, mode) =>
+      arranged(await b.arrangeBlock(blockId, mode))
+    ),
+    arrangeAll: onBoard(async (b, space, mode) => arranged(await b.arrangeAll(space, mode))),
     placeNotes: onBoard(async (b, positions) => (await b.placeNotes(positions)).map(summary)),
     deleteNote: onBoard((b, id) => b.deleteNote(id)),
     deleteBlock: onBoard(async (b, id) => {

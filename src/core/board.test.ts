@@ -1818,3 +1818,592 @@ describe('trash screen (list, restore later, empty)', () => {
     expect(await board.emptyTrash()).toBe(0)
   })
 })
+
+describe('setNoteTags', () => {
+  it('stores clean tags in the metadata, without touching the text or the edit date', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, title: 'A', text: 'corpo' })
+    clock += 60_000
+
+    const tagged = await board.setNoteTags(note.id, ['#Urgente', ' casa ', 'urgente', ''])
+
+    expect(tagged.tags).toEqual(['Urgente', 'casa'])
+    expect(tagged.updatedAt).toBe(note.updatedAt)
+    expect(meta.notes.items.get(note.id)?.tags).toEqual(['Urgente', 'casa'])
+    expect(files.files.get(note.fileName)).toBe('corpo')
+  })
+
+  it('an empty list removes every tag', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+    await board.setNoteTags(note.id, ['a'])
+
+    expect((await board.setNoteTags(note.id, [])).tags).toEqual([])
+  })
+
+  it('survives a reload', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+    await board.setNoteTags(note.id, ['ideia'])
+
+    const { notes } = await createBoard(deps).load()
+
+    expect(notes[0]?.tags).toEqual(['ideia'])
+  })
+
+  it('rejects something that is not a list of texts, and an unknown note', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    await expect(board.setNoteTags(note.id, 'a' as never)).rejects.toThrow(/lista/)
+    await expect(board.setNoteTags(note.id, [1] as never)).rejects.toThrow(/lista/)
+    await expect(board.setNoteTags('NOPE', ['a'])).rejects.toThrow(/não encontrada/)
+    expect(meta.notes.items.get(note.id)?.tags).toEqual([])
+  })
+
+  it('the summary the window receives carries the tags', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 } })
+
+    expect(summarizeNote(await board.setNoteTags(note.id, ['x'])).tags).toEqual(['x'])
+  })
+})
+
+describe('duplicateNote', () => {
+  it('copies text, blocks, color, icon and tags to a new file right beside the original', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Prompts', position: { x: 0, y: 0 } })
+    const source = await board.createNote({
+      categoryIds: [block.id],
+      title: 'Revisão de código',
+      text: 'Revise {{arquivo}}'
+    })
+    await board.setNoteStyle(source.id, { color: 'azul', icon: 'prompt' })
+    await board.setNoteTags(source.id, ['ia'])
+    clock += 60_000
+
+    const copy = await board.duplicateNote(source.id)
+
+    expect(copy).toMatchObject({
+      title: 'Revisão de código (cópia)',
+      text: 'Revise {{arquivo}}',
+      categoryIds: [block.id],
+      color: 'azul',
+      icon: 'prompt',
+      tags: ['ia'],
+      space: 'notes',
+      createdAt: '2026-11-03T10:01:00.000Z'
+    })
+    expect(copy.id).not.toBe(source.id)
+    expect(copy.fileName).toBe(`${copy.id}-revisao-de-codigo-copia.txt`)
+    expect(files.files.get(copy.fileName)).toBe('Revise {{arquivo}}')
+    expect(files.files.get(source.fileName)).toBe('Revise {{arquivo}}')
+    expect(copy.position).toEqual({
+      x: source.position.x + NOTE_FOOTPRINT.w,
+      y: source.position.y
+    })
+  })
+
+  it('never lands on top of another card', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const source = await board.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+    const neighbor = await board.createNote({ position: { x: NOTE_FOOTPRINT.w, y: 0 } })
+
+    const copy = await board.duplicateNote(source.id)
+
+    for (const other of [source, neighbor]) {
+      expect(
+        overlaps(rectAt(copy.position, NOTE_FOOTPRINT), rectAt(other.position, NOTE_FOOTPRINT))
+      ).toBe(false)
+    }
+  })
+
+  it('copies what is on disk now, even if it changed outside the app', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const source = await board.createNote({ position: { x: 0, y: 0 }, text: 'antes' })
+    files.files.set(source.fileName, 'editado por fora\r\n')
+
+    expect((await board.duplicateNote(source.id)).text).toBe('editado por fora\n')
+  })
+
+  it('does not copy wires, the highlight date or a block that no longer exists', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'B', position: { x: 0, y: 0 } })
+    const source = await board.createNote({ categoryIds: [block.id], title: 'A' })
+    const other = await board.createNote({ position: { x: 900, y: 900 }, title: 'B' })
+    await board.createLink(source.id, other.id)
+    await board.setNoteHighlights([{ id: source.id, date: '2026-12-01' }])
+    meta.blocks.items.delete(block.id)
+    await board.reload()
+
+    const copy = await board.duplicateNote(source.id)
+
+    expect(copy.categoryIds).toEqual([])
+    expect(copy.highlightDate).toBeNull()
+    expect(board.snapshot().links).toHaveLength(1)
+  })
+
+  it('an untitled note stays untitled; a study card is copied into the study tab', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const source = await board.createNote({ position: { x: 0, y: 0 }, text: 'x', space: 'study' })
+
+    const copy = await board.duplicateNote(source.id)
+
+    expect(copy.title).toBe('')
+    expect(copy.space).toBe('study')
+  })
+
+  it('duplicating a copy keeps adding the suffix, and each has its own file', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const source = await board.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+    const first = await board.duplicateNote(source.id)
+    const second = await board.duplicateNote(first.id)
+
+    expect(second.title).toBe('A (cópia) (cópia)')
+    expect(new Set([source.fileName, first.fileName, second.fileName]).size).toBe(3)
+  })
+
+  it('fails for an unknown note or a file that vanished, creating nothing', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const source = await board.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+    files.files.delete(source.fileName)
+
+    await expect(board.duplicateNote(source.id)).rejects.toThrow(/não encontrado/)
+    await expect(board.duplicateNote('NOPE')).rejects.toThrow(/não encontrada/)
+    expect(board.snapshot().notes).toHaveLength(1)
+    expect(files.files.size).toBe(0)
+  })
+})
+
+describe('checklists', () => {
+  it('the note says how many tasks it has and how many are done', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const list = await board.createNote({ position: { x: 0, y: 0 }, text: '[x] a\n[ ] b' })
+    const plain = await board.createNote({ position: { x: 900, y: 0 }, text: 'só texto' })
+
+    expect(list.checks).toEqual({ done: 1, total: 2 })
+    expect(plain.checks).toBeNull()
+    expect(summarizeNote(list).checks).toEqual({ done: 1, total: 2 })
+  })
+
+  it('the progress is derived from the text: it is never written to the metadata', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+
+    expect(meta.notes.items.get(note.id)).not.toHaveProperty('checks')
+  })
+
+  it('toggling a task rewrites only that mark and counts as an edit', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: 'Lista\n[ ] a\n[ ] b' })
+    clock += 60_000
+
+    const result = await board.toggleNoteCheck(note.id, 1, note.hash)
+
+    expect(result).toMatchObject({
+      ok: true,
+      note: { text: 'Lista\n[ ] a\n[x] b', checks: { done: 1, total: 2 } }
+    })
+    expect(files.files.get(note.fileName)).toBe('Lista\n[ ] a\n[x] b')
+    expect(result.ok && result.note.updatedAt).toBe('2026-11-03T10:01:00.000Z')
+  })
+
+  it('reports a conflict, writing nothing, when the file changed since the card was drawn', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+    files.files.set(note.fileName, '[ ] outra coisa')
+
+    const result = await board.toggleNoteCheck(note.id, 0, note.hash)
+
+    expect(result).toMatchObject({ ok: false, reason: 'conflict' })
+    expect(files.files.get(note.fileName)).toBe('[ ] outra coisa')
+  })
+
+  it('without a base hash it toggles what is on disk now', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+    files.files.set(note.fileName, 'novo\n[ ] a')
+
+    const result = await board.toggleNoteCheck(note.id, 0, null)
+
+    expect(result.ok).toBe(true)
+    expect(files.files.get(note.fileName)).toBe('novo\n[x] a')
+  })
+
+  it('a task that is not there is an error, and a deleted file is a conflict', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+
+    await expect(board.toggleNoteCheck(note.id, 5, note.hash)).rejects.toThrow(/tarefa/)
+    expect(files.files.get(note.fileName)).toBe('[ ] a')
+
+    files.files.delete(note.fileName)
+    expect(await board.toggleNoteCheck(note.id, 0, note.hash)).toEqual({
+      ok: false,
+      reason: 'conflict',
+      disk: null
+    })
+  })
+
+  it('a reload after an outside edit recounts the tasks', async () => {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+    files.files.set(note.fileName, '[x] a\n[x] b')
+
+    const { snapshot } = await board.reload()
+
+    expect(snapshot.notes[0]?.checks).toEqual({ done: 2, total: 2 })
+  })
+})
+
+describe('version history', () => {
+  const MIN = 60_000
+
+  async function boardWithNote(text = 'versão 1') {
+    const board = createBoard(deps)
+    await board.load()
+    const note = await board.createNote({ position: { x: 0, y: 0 }, title: 'Prompt', text })
+    return { board, note }
+  }
+
+  it('keeps the text that a save overwrites', async () => {
+    const { board, note } = await boardWithNote()
+    clock += MIN
+
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+
+    const versions = await board.listVersions(note.id)
+    expect(versions).toHaveLength(1)
+    expect(versions[0]?.savedAt).toBe('2026-11-03T10:01:00.000Z')
+    expect(await board.readVersion(note.id, versions[0]!.id)).toBe('versão 1')
+  })
+
+  it('a new note, or a save that changes nothing, keeps no version', async () => {
+    const { board, note } = await boardWithNote()
+
+    await board.saveNoteText(note.id, 'versão 1', note.hash)
+
+    expect(await board.listVersions(note.id)).toEqual([])
+  })
+
+  it('an empty note being filled in keeps no version of the emptiness', async () => {
+    const { board, note } = await boardWithNote('')
+
+    await board.saveNoteText(note.id, 'primeiro texto', note.hash)
+
+    expect(await board.listVersions(note.id)).toEqual([])
+  })
+
+  it('autosaves in a row keep only the text from before the editing session', async () => {
+    const { board, note } = await boardWithNote()
+    let hash = note.hash
+    for (const text of ['versão 1 a', 'versão 1 ab', 'versão 1 abc']) {
+      clock += 1000
+      const result = await board.saveNoteText(note.id, text, hash)
+      if (result.ok) hash = result.note.hash
+    }
+
+    expect(meta.history.texts(note.id)).toEqual(['versão 1'])
+  })
+
+  it('a later editing session keeps one more version', async () => {
+    const { board, note } = await boardWithNote()
+    const second = await board.saveNoteText(note.id, 'versão 2', note.hash)
+    clock += 10 * MIN
+
+    await board.saveNoteText(note.id, 'versão 3', second.ok ? second.note.hash : null)
+
+    expect(meta.history.texts(note.id)).toEqual(['versão 1', 'versão 2'])
+  })
+
+  it('"keep mine" in a conflict keeps the disk version that is overwritten', async () => {
+    const { board, note } = await boardWithNote()
+    files.files.set(note.fileName, 'editado no Windows')
+
+    await board.saveNoteText(note.id, 'editado aqui', null)
+
+    expect(meta.history.texts(note.id)).toEqual(['editado no Windows'])
+  })
+
+  it('a conflict writes nothing, not even a version', async () => {
+    const { board, note } = await boardWithNote()
+    files.files.set(note.fileName, 'editado no Windows')
+
+    await board.saveNoteText(note.id, 'editado aqui', note.hash)
+
+    expect(await board.listVersions(note.id)).toEqual([])
+  })
+
+  it('restoring puts the old text back and keeps the current one, so it can be undone', async () => {
+    const { board, note } = await boardWithNote()
+    const saved = await board.saveNoteText(note.id, 'versão 2', note.hash)
+    const [first] = await board.listVersions(note.id)
+    clock += 1000
+
+    const restored = await board.restoreVersion(note.id, first!.id)
+
+    expect(restored.text).toBe('versão 1')
+    expect(restored.hash).toBe(note.hash)
+    expect(files.files.get(note.fileName)).toBe('versão 1')
+    expect(meta.history.texts(note.id)).toEqual(['versão 1', 'versão 2'])
+    expect(saved.ok).toBe(true)
+  })
+
+  it('restoring the version that is already the current text changes nothing', async () => {
+    const { board, note } = await boardWithNote()
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+    const [first] = await board.listVersions(note.id)
+    clock += 1000
+    await board.restoreVersion(note.id, first!.id)
+    clock += 1000
+
+    await board.restoreVersion(note.id, first!.id)
+
+    expect(meta.history.texts(note.id)).toEqual(['versão 1', 'versão 2'])
+  })
+
+  it('keeps at most the limit of versions, dropping the oldest', async () => {
+    const { board, note } = await boardWithNote('texto 0')
+    let hash: string | null = note.hash
+    for (let i = 1; i <= 35; i++) {
+      clock += 10 * MIN
+      const result = await board.saveNoteText(note.id, `texto ${i}`, hash)
+      hash = result.ok ? result.note.hash : null
+    }
+
+    const texts = meta.history.texts(note.id)
+    expect(texts).toHaveLength(30)
+    expect(texts[0]).toBe('texto 5')
+    expect(texts.at(-1)).toBe('texto 34')
+  })
+
+  it('picks up where the history on disk stopped after reopening the app', async () => {
+    const { board, note } = await boardWithNote()
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+    clock += 1000
+
+    const reopened = createBoard(deps)
+    const { notes } = await reopened.load()
+    await reopened.saveNoteText(note.id, 'versão 3', notes[0]!.hash)
+
+    // A última versão é de 1 s atrás: a regra do intervalo vale também depois de reabrir.
+    expect(meta.history.texts(note.id)).toEqual(['versão 1'])
+  })
+
+  it('checking a task also keeps the previous text', async () => {
+    const { board, note } = await boardWithNote('[ ] a')
+
+    await board.toggleNoteCheck(note.id, 0, note.hash)
+
+    expect(meta.history.texts(note.id)).toEqual(['[ ] a'])
+  })
+
+  it('renaming, moving, tagging or styling keeps no version', async () => {
+    const { board, note } = await boardWithNote()
+    await board.setNoteTitle(note.id, 'Outro')
+    await board.moveNote(note.id, { x: 500, y: 500 })
+    await board.setNoteTags(note.id, ['a'])
+    await board.setNoteStyle(note.id, { color: 'azul' })
+
+    expect(await board.listVersions(note.id)).toEqual([])
+  })
+
+  it('the history follows the note through the trash and back', async () => {
+    const { board, note } = await boardWithNote()
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+    const { trashId } = await board.deleteNote(note.id)
+
+    await board.restore(trashId)
+
+    expect(meta.history.texts(note.id)).toEqual(['versão 1'])
+  })
+
+  it('emptying the trash erases the history of the notes in it, and only theirs', async () => {
+    const { board, note } = await boardWithNote()
+    const keep = await board.createNote({ position: { x: 900, y: 0 }, text: 'fica 1' })
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+    await board.saveNoteText(keep.id, 'fica 2', keep.hash)
+    await board.deleteNote(note.id)
+
+    await board.emptyTrash()
+
+    expect(meta.history.texts(note.id)).toEqual([])
+    expect(meta.history.texts(keep.id)).toEqual(['fica 1'])
+  })
+
+  it('an unknown note or version is an error', async () => {
+    const { board, note } = await boardWithNote()
+
+    await expect(board.listVersions('NOPE')).rejects.toThrow(/não encontrada/)
+    await expect(board.readVersion(note.id, '2026-11-03T10-00-00-000Z_ab')).rejects.toThrow(
+      /Versão não encontrada/
+    )
+    await expect(board.restoreVersion(note.id, '2026-11-03T10-00-00-000Z_ab')).rejects.toThrow(
+      /Versão não encontrada/
+    )
+    expect(files.files.get(note.fileName)).toBe('versão 1')
+  })
+
+  it('a duplicate starts with no history of its own', async () => {
+    const { board, note } = await boardWithNote()
+    await board.saveNoteText(note.id, 'versão 2', note.hash)
+
+    const copy = await board.duplicateNote(note.id)
+
+    expect(await board.listVersions(copy.id)).toEqual([])
+  })
+})
+
+describe('arrange modes (each click of "Organizar" is a different way)', () => {
+  const top = BLOCK_FOOTPRINT.h
+
+  async function blockWith(titles: string[]) {
+    const board = createBoard(deps)
+    await board.load()
+    const block = await board.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+    const notes = []
+    for (const title of titles) {
+      clock += 60_000
+      notes.push(await board.createNote({ categoryIds: [block.id], title }))
+    }
+    return { board, block, notes }
+  }
+
+  const spotsByTitle = (board: NoteBoard) =>
+    Object.fromEntries(board.snapshot().notes.map((n) => [n.title, n.position]))
+
+  it('column: one note under the other', async () => {
+    const { board, block } = await blockWith(['A', 'B', 'C'])
+
+    await board.arrangeBlock(block.id, 'column')
+
+    expect(spotsByTitle(board)).toEqual({
+      A: { x: 0, y: top },
+      B: { x: 0, y: top + NOTE_FOOTPRINT.h },
+      C: { x: 0, y: top + 2 * NOTE_FOOTPRINT.h }
+    })
+  })
+
+  it('pairs: two columns', async () => {
+    const { board, block } = await blockWith(['A', 'B', 'C'])
+
+    await board.arrangeBlock(block.id, 'pairs')
+
+    expect(spotsByTitle(board)).toEqual({
+      A: { x: 0, y: top },
+      B: { x: NOTE_FOOTPRINT.w, y: top },
+      C: { x: 0, y: top + NOTE_FOOTPRINT.h }
+    })
+  })
+
+  it('title: the grid in alphabetical order', async () => {
+    const { board, block } = await blockWith(['banana', 'Abacate', 'cereja'])
+
+    await board.arrangeBlock(block.id, 'title')
+
+    expect(spotsByTitle(board)).toEqual({
+      Abacate: { x: 0, y: top },
+      banana: { x: NOTE_FOOTPRINT.w, y: top },
+      cereja: { x: 2 * NOTE_FOOTPRINT.w, y: top }
+    })
+  })
+
+  it('recent: the grid with the last edited first', async () => {
+    const { board, block, notes } = await blockWith(['A', 'B', 'C'])
+    clock += 60_000
+    await board.saveNoteText(notes[0]!.id, 'editada agora', notes[0]!.hash)
+
+    await board.arrangeBlock(block.id, 'recent')
+
+    expect(spotsByTitle(board)).toEqual({
+      A: { x: 0, y: top },
+      C: { x: NOTE_FOOTPRINT.w, y: top },
+      B: { x: 2 * NOTE_FOOTPRINT.w, y: top }
+    })
+  })
+
+  it('no mode given is the grid, as before', async () => {
+    const { board, block } = await blockWith(['A', 'B', 'C', 'D'])
+    await board.arrangeBlock(block.id, 'column')
+
+    await board.arrangeBlock(block.id)
+
+    expect(spotsByTitle(board)).toEqual({
+      A: { x: 0, y: top },
+      B: { x: NOTE_FOOTPRINT.w, y: top },
+      C: { x: 2 * NOTE_FOOTPRINT.w, y: top },
+      D: { x: 0, y: top + NOTE_FOOTPRINT.h }
+    })
+  })
+
+  it('going through every mode never leaves two cards overlapping, and undo gives the start back', async () => {
+    const { board, block } = await blockWith(['d', 'b', 'a', 'c', 'e', 'f', 'g'])
+    await board.createNote({ position: { x: 0, y: top + NOTE_FOOTPRINT.h }, title: 'solta' })
+    const start = spotsByTitle(board)
+    const undo = []
+
+    for (const mode of ['grid', 'column', 'pairs', 'title', 'recent'] as const) {
+      undo.push((await board.arrangeBlock(block.id, mode)).previous)
+      const rects = board.snapshot().notes.map((n) => rectAt(n.position, NOTE_FOOTPRINT))
+      rects.forEach((a, i) => rects.slice(i + 1).forEach((b) => expect(overlaps(a, b)).toBe(false)))
+    }
+    for (const previous of undo.reverse()) await board.placeNotes(previous)
+
+    expect(spotsByTitle(board)).toEqual(start)
+  })
+
+  it('arranging the whole tab in a column puts each group, and the loose notes, in one column', async () => {
+    const { board, block } = await blockWith(['A', 'B'])
+    await board.createNote({ position: { x: 2000, y: 2000 }, title: 'solta 1' })
+    await board.createNote({ position: { x: 2500, y: 2000 }, title: 'solta 2' })
+
+    await board.arrangeAll('notes', 'column')
+
+    const spots = spotsByTitle(board)
+    expect(spots['A']).toEqual({ x: 0, y: top })
+    expect(spots['B']).toEqual({ x: 0, y: top + NOTE_FOOTPRINT.h })
+    expect(spots['solta 1']!.x).toBe(spots['solta 2']!.x)
+    expect(spots['solta 1']!.x).toBeLessThan(block.position.x)
+    expect(spots['solta 2']!.y).toBe(spots['solta 1']!.y + NOTE_FOOTPRINT.h)
+  })
+
+  it('arranging the whole tab by title sorts inside each block', async () => {
+    const { board } = await blockWith(['zebra', 'abelha'])
+
+    await board.arrangeAll('notes', 'title')
+
+    expect(spotsByTitle(board)).toEqual({
+      abelha: { x: 0, y: top },
+      zebra: { x: NOTE_FOOTPRINT.w, y: top }
+    })
+  })
+
+  it('an unknown mode is refused and nothing moves', async () => {
+    const { board, block } = await blockWith(['A', 'B'])
+    const before = spotsByTitle(board)
+
+    await expect(board.arrangeBlock(block.id, 'espiral' as never)).rejects.toThrow(/desconhecido/)
+    await expect(board.arrangeAll('notes', 'toString' as never)).rejects.toThrow(/desconhecido/)
+
+    expect(spotsByTitle(board)).toEqual(before)
+  })
+})

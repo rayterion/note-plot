@@ -17,6 +17,7 @@ function note(id: string, ...categoryIds: string[]): NoteSummary {
     title: id,
     hash: 'h',
     words: 2,
+    checks: null,
     preview: 'corpo',
     long: false,
     color: 'azul',

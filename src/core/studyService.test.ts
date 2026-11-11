@@ -37,6 +37,7 @@ function note(id: string, over: Partial<NoteView> = {}): NoteView {
     text: `conteúdo ${id}`,
     hash: contentHash(`conteúdo ${id}`),
     words: 2,
+    checks: null,
     position: { x: 0, y: 0 },
     categoryIds: [],
     tags: [],

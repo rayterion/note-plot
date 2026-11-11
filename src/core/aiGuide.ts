@@ -2,6 +2,7 @@
 // fica também em .noteplot/ai/README.md (aiGuide), para quem chegar à pasta sem o prompt.
 // Está em inglês de propósito: é lido por modelos, não pelo usuário, e vale para qualquer idioma.
 
+import { ARRANGE_MODES } from './arrange'
 import { NOTE_FOOTPRINT } from './layout'
 import { NOTE_COLORS, NOTE_ICONS } from './style'
 
@@ -144,12 +145,14 @@ Ids come from board.json or from earlier results. To use something created momen
 | --- | --- | --- |
 | \`begin\` | \`agent\`, \`task\`? | Turns on AI mode. \`agent\` is your name ("Claude", "ChatGPT", "Gemini"…) and sets the colors. \`task\` is a few words, shown to the user. |
 | \`end\` | \`summary\`? | Turns off AI mode. \`summary\` is one sentence, shown to the user. |
-| \`createNote\` | \`title\`, \`text\`?, \`blocks\`?, \`space\`?, \`position\`?, \`color\`?, \`icon\`?, \`highlightDate\`?, \`ref\`? | New note. Answers \`id\` and \`fileName\`. |
+| \`createNote\` | \`title\`, \`text\`?, \`blocks\`?, \`space\`?, \`position\`?, \`color\`?, \`icon\`?, \`highlightDate\`?, \`tags\`?, \`ref\`? | New note. Answers \`id\` and \`fileName\`. |
+| \`duplicateNote\` | \`id\`, \`ref\`? | Copy of a note beside it: same text, blocks, color, icon and tags. Answers \`id\` and \`fileName\`. |
 | \`setText\` | \`id\`, \`text\`, \`baseHash\`? | Replaces the content. Answers the new \`hash\`. |
 | \`setTitle\` | \`id\`, \`title\` | Renames. The .txt file may change name: use the \`fileName\` in the answer. |
 | \`moveNote\` | \`id\`, \`position\` | Moves on the canvas. |
 | \`setStyle\` | \`id\`, \`color\`?, \`icon\`? | Sets color and icon; \`null\` removes one. |
 | \`setHighlight\` | \`id\`, \`date\` | From that day (YYYY-MM-DD) the note stands out until the user dismisses it. \`null\` removes it. |
+| \`setTags\` | \`id\`, \`tags\` | Replaces the note's tags (a list of words; \`[]\` removes all). Answers the cleaned \`tags\`. |
 | \`addToBlock\` | \`id\`, \`blockId\` | Puts the note in a block too. A note can be in several. |
 | \`removeFromBlock\` | \`id\`, \`blockId\` | Takes the note out of a block. |
 | \`moveToBlock\` | \`id\`, \`fromBlockId\`, \`toBlockId\` | Swaps one block for another. |
@@ -160,8 +163,8 @@ Ids come from board.json or from earlier results. To use something created momen
 | \`renameBlock\` | \`id\`, \`name\` | Renames a block. |
 | \`moveBlock\` | \`id\`, \`position\` | Moves a block, and the notes that are only in it. |
 | \`deleteBlock\` | \`id\` | Sends the block to the trash. Its notes stay, without that block. |
-| \`arrangeBlock\` | \`id\` | Lines up the block's notes in a grid below it. |
-| \`arrangeAll\` | \`space\`? | Lines up every note of a tab under its block. |
+| \`arrangeBlock\` | \`id\`, \`mode\`? | Lines up the block's notes below it. |
+| \`arrangeAll\` | \`space\`?, \`mode\`? | Lines up every note of a tab under its block. |
 | \`link\` | \`from\`, \`to\` | Wire between two notes of the same tab. Answers \`id\`. |
 | \`unlink\` | \`id\` | Removes a wire (the id of the link). |
 | \`search\` | \`query\`, \`space\`? | Searches like the app's search bar. Answers \`total\` and \`results\`. |
@@ -178,10 +181,19 @@ Details:
   tab. In the study tab a note is a flashcard: the title is the front and the content the back.
 - Colors: ${NOTE_COLORS.join(', ')}.
 - Icons: ${NOTE_ICONS.join(', ')}.
-- Tags: write #hashtags in the text of the note; \`search\` finds them with \`tag:name\`.
+- Tags: \`setTags\` keeps them in the note's metadata, out of the text. #hashtags written in the
+  text count too. \`search\` finds both with \`tag:name\`.
+- Arrange modes: ${ARRANGE_MODES.join(', ')} (\`grid\` is the default; \`title\` sorts A–Z and
+  \`recent\` puts the last edited first).
+- Checklists: a line starting with \`[ ]\` or \`[x]\` (optionally after \`- \`) is a task the user can
+  tick on the card. \`search\` finds notes with open ones with \`tarefas:abertas\`.
+- Flashcards with a question longer than the title: put the question in the text, then a line with
+  only \`---\`, then the answer. \`{{c1::answer}}\` (or \`{{c1::answer::hint}}\`) hides a word until
+  the user reveals it.
+- Every text change keeps the previous version in the note's history, so the user can go back.
 - Search filters, combinable with text: \`cat:name\` (block; \`cat:nenhuma\` = none), \`tag:name\`,
   \`data:2026-11\` (modified; also \`>X\`, \`<X\`, \`X..Y\`, \`hoje\`, \`ontem\`, \`7d\`), \`ligada:title\` (wired to),
-  \`cor:azul\`, \`icone:prompt\`, \`estado:novo\`, \`vence:hoje\`. Without \`space\`, it searches both tabs.
+  \`cor:azul\`, \`icone:prompt\`, \`estado:novo\`, \`vence:hoje\`, \`tarefas:abertas\`. Without \`space\`, it searches both tabs.
 
 Left out on purpose, because they belong to the user: emptying the trash, and answering flashcards
 (reviews are the record of what they remember).

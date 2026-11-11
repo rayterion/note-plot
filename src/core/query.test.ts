@@ -138,3 +138,26 @@ describe('parseQuery — memoria: (tinta da memória)', () => {
     expect(q.filters.memory).toEqual([])
   })
 })
+
+describe('parseQuery — tarefas: (checklists)', () => {
+  it('reads the values, singular or plural, with or without accent', () => {
+    expect(parseQuery('tarefas:abertas', now).filters.tasks).toEqual(['abertas'])
+    expect(parseQuery('tarefa:aberta', now).filters.tasks).toEqual(['abertas'])
+    expect(parseQuery('tarefas:pendentes', now).filters.tasks).toEqual(['abertas'])
+    expect(parseQuery('tarefas:FEITAS tarefas:não', now).filters.tasks).toEqual(['feitas', 'nao'])
+    expect(parseQuery('tarefas:sim', now).filters.tasks).toEqual(['sim'])
+  })
+
+  it('alone it is already a search, and it combines with text', () => {
+    expect(parseQuery('tarefas:abertas', now).isEmpty).toBe(false)
+    expect(parseQuery('tarefas:abertas mercado', now).text).toBe('mercado')
+  })
+
+  it('warns about an unknown value, including names of object properties', () => {
+    for (const value of ['talvez', 'toString', 'constructor']) {
+      const q = parseQuery(`tarefas:${value}`, now)
+      expect(q.warnings).toEqual([`Valor desconhecido em tarefas:${value}`])
+      expect(q.filters.tasks).toEqual([])
+    }
+  })
+})

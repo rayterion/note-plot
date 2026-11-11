@@ -1,3 +1,4 @@
+import { checkProgress } from './checklist'
 import { contentHash } from './hash'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoardSnapshot, NoteView } from './board'
@@ -22,6 +23,7 @@ function note(id: string, text: string, over: Partial<NoteView> = {}): NoteView 
     title: text.split('\n')[0]!,
     hash: contentHash(text),
     words: text.split(/\s+/).filter(Boolean).length,
+    checks: checkProgress(text),
     color: null,
     icon: null,
     highlightDate: null,
@@ -393,5 +395,71 @@ describe('spaces and study filters', () => {
     expect(query('vence:hoje', 'study').sort()).toEqual(['S1', 'S2'])
     expect(query('vence:atrasada', 'study')).toEqual(['S1'])
     expect(query('vence:7d', 'study').sort()).toEqual(['S1', 'S2', 'S3'])
+  })
+})
+
+describe('filter tarefas: (checklists)', () => {
+  const all: BoardSnapshot = {
+    notes: [
+      note('aberta', 'Compras\n[ ] leite\n[x] pão'),
+      note('feita', 'Mala\n[x] passaporte'),
+      note('comum', 'Sem lista nenhuma'),
+      note('tag', 'Outra\n[ ] pendente', { tags: ['casa'] })
+    ],
+    blocks: [],
+    links: []
+  }
+  const ids = (query: string) =>
+    createSearch(new NaiveTextIndex())
+      .query(query, all, now)
+      .matches.map((m) => m.noteId)
+      .sort()
+
+  it('abertas: notes with at least one task still to do', () => {
+    expect(ids('tarefas:abertas')).toEqual(['aberta', 'tag'])
+  })
+
+  it('feitas: notes whose tasks are all done', () => {
+    expect(ids('tarefas:feitas')).toEqual(['feita'])
+  })
+
+  it('sim and não: has a checklist or not', () => {
+    expect(ids('tarefas:sim')).toEqual(['aberta', 'feita', 'tag'])
+    expect(ids('tarefas:não')).toEqual(['comum'])
+  })
+
+  it('combines with text and with other filters', () => {
+    expect(ids('tarefas:abertas compras')).toEqual(['aberta'])
+    expect(ids('tarefas:abertas tag:casa')).toEqual(['tag'])
+  })
+
+  it('several values mean any of them', () => {
+    expect(ids('tarefas:feitas tarefas:nao')).toEqual(['comum', 'feita'])
+  })
+})
+
+describe('filter tag: with tags from the metadata', () => {
+  const all: BoardSnapshot = {
+    notes: [
+      note('meta', 'Sem hashtag no texto', { tags: ['Revisão', 'casa'] }),
+      note('texto', 'Com #revisao no texto'),
+      note('nada', 'Nenhuma')
+    ],
+    blocks: [],
+    links: []
+  }
+  const ids = (query: string) =>
+    createSearch(new NaiveTextIndex())
+      .query(query, all, now)
+      .matches.map((m) => m.noteId)
+      .sort()
+
+  it('finds a tag set in the panel and a hashtag in the text alike, ignoring accents', () => {
+    expect(ids('tag:revisao')).toEqual(['meta', 'texto'])
+    expect(ids('tag:REVISÃO')).toEqual(['meta', 'texto'])
+  })
+
+  it('several tag: filters must all match', () => {
+    expect(ids('tag:revisao tag:casa')).toEqual(['meta'])
   })
 })

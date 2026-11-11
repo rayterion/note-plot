@@ -11,14 +11,17 @@ import type {
 } from '../model'
 import { fold } from '../fold'
 import { contentHash } from '../hash'
+import { parseVersionId, versionId } from '../history'
 import type {
   AiChannel,
   AiCommandFile,
   EntityRepository,
   FileStat,
+  HistoryRepository,
   IndexedDoc,
   MetadataRepository,
   NoteRepository,
+  NoteVersion,
   ReviewRepository,
   Scheduler,
   StudyRepository,
@@ -93,12 +96,44 @@ export class MemoryTrash implements TrashRepository {
   }
 }
 
+export class MemoryHistory implements HistoryRepository {
+  items = new Map<Id, Map<string, string>>()
+  async add(noteId: Id, savedAt: Date, text: string): Promise<NoteVersion> {
+    const version = { id: versionId(savedAt, text), savedAt: savedAt.toISOString() }
+    const versions = this.items.get(noteId) ?? new Map<string, string>()
+    versions.set(version.id, text)
+    this.items.set(noteId, versions)
+    return version
+  }
+  async list(noteId: Id): Promise<NoteVersion[]> {
+    return [...(this.items.get(noteId)?.keys() ?? [])]
+      .flatMap((id) => parseVersionId(id) ?? [])
+      .sort((a, b) => b.id.localeCompare(a.id))
+  }
+  async read(noteId: Id, id: string): Promise<string | null> {
+    return this.items.get(noteId)?.get(id) ?? null
+  }
+  async remove(noteId: Id, id: string): Promise<void> {
+    this.items.get(noteId)?.delete(id)
+  }
+  async removeAll(noteId: Id): Promise<void> {
+    this.items.delete(noteId)
+  }
+  /** Textos guardados de uma nota, do mais antigo para o mais novo. */
+  texts(noteId: Id): string[] {
+    return [...(this.items.get(noteId) ?? [])]
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([, t]) => t)
+  }
+}
+
 export function memoryMetadata() {
   return {
     notes: new MemoryEntityRepository(),
     blocks: new MemoryEntityRepository(),
     links: new MemoryEntityRepository(),
-    trash: new MemoryTrash()
+    trash: new MemoryTrash(),
+    history: new MemoryHistory()
   } satisfies MetadataRepository
 }
 

@@ -12,12 +12,16 @@ import {
   type Rect
 } from './layout'
 import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
+import { ARRANGE_SPECS, arrangeOrder, isArrangeMode, type ArrangeMode } from './arrange'
 import { categoryFields, categoryIdsOf } from './categories'
+import { checkProgress, toggleCheck, type CheckProgress } from './checklist'
+import { shouldSnapshot, versionsToPrune } from './history'
+import { normalizeTags } from './tags'
 import { contentHash } from './hash'
 import { isDay } from './highlight'
 import { isNoteColor, isNoteIcon, type NoteColor, type NoteIcon } from './style'
 import type { StudyBadge } from './studyService'
-import type { MetadataRepository, NoteRepository, TrashEntry } from './ports'
+import type { MetadataRepository, NoteRepository, NoteVersion, TrashEntry } from './ports'
 import { appFileName, isAppFileName, normalizeText, titleFromFileName, titleFromText } from './text'
 
 export interface NoteStylePatch {
@@ -42,6 +46,8 @@ export interface NoteView extends Omit<NoteMeta, StoredCategories> {
   /** Hash do texto: identifica a versão (conflitos, cache de vetores, revisões). */
   hash: string
   words: number
+  /** Tarefas `[ ]` / `[x]` do texto (ver checklist.ts); null = nenhuma. */
+  checks: CheckProgress | null
 }
 
 /** O que a janela recebe de cada nota: nunca o texto completo (pode ter milhares de palavras). */
@@ -54,6 +60,7 @@ export interface NoteSummary extends Omit<NoteMeta, StoredCategories> {
   highlightDate: string | null
   hash: string
   words: number
+  checks: CheckProgress | null
   /** Começo do corpo, até PREVIEW_CHARS caracteres. */
   preview: string
   /** Texto maior que PREVIEW_CHARS: o cartão mostra só título e tamanho. */
@@ -164,12 +171,27 @@ export interface NoteBoard {
   /** A nota fica onde foi solta; só se cair sobre outro cartão vai para a vaga livre mais perto. */
   moveNote(id: Id, position: Point): Promise<NoteView>
   /** Botão "Organizar" do bloco: as notas dele em grade logo abaixo, na ordem de leitura. */
-  arrangeBlock(blockId: Id): Promise<ArrangeResult>
+  /** `mode` escolhe o jeito (ver arrange.ts); sem ele, a grade de sempre. */
+  arrangeBlock(blockId: Id, mode?: ArrangeMode): Promise<ArrangeResult>
   /** Botão "Organizar tudo": cada nota embaixo do seu bloco; as sem categoria, à esquerda. */
-  arrangeAll(space: Space): Promise<ArrangeResult>
+  arrangeAll(space: Space, mode?: ArrangeMode): Promise<ArrangeResult>
   /** Põe as notas exatamente nestas posições (desfazer um "Organizar"). */
   placeNotes(positions: NotePosition[]): Promise<NoteView[]>
   setNoteStyle(id: Id, patch: NoteStylePatch): Promise<NoteView>
+  /** Troca as tags da nota (limpas e sem repetidas). Não conta como edição, como a cor. */
+  setNoteTags(id: Id, tags: string[]): Promise<NoteView>
+  /** Cópia da nota ao lado dela: mesmo texto, blocos, cor, ícone e tags; sem fios nem destaque. */
+  duplicateNote(id: Id): Promise<NoteView>
+  /**
+   * Marca ou desmarca a tarefa de número `index` do texto. Com `baseHash`, só se o disco ainda tem
+   * essa versão (senão, conflito); a tarefa que não existe mais é um erro.
+   */
+  toggleNoteCheck(id: Id, index: number, baseHash: string | null): Promise<SaveResult>
+  /** Versões guardadas do texto, da mais recente para a mais antiga. */
+  listVersions(id: Id): Promise<NoteVersion[]>
+  readVersion(id: Id, versionId: string): Promise<string>
+  /** Põe o texto de uma versão de volta; o texto atual vira versão antes. */
+  restoreVersion(id: Id, versionId: string): Promise<NoteView>
   /**
    * Define, troca ou tira (dispensa) a data de destaque; devolve as notas que mudaram.
    * Não conta como edição (`updatedAt` fica). Nota que sumiu é ignorada; data inválida não grava nada.
@@ -269,6 +291,7 @@ interface CachedFile {
   title: string
   hash: string
   words: number
+  checks: CheckProgress | null
 }
 
 function cacheEntry(mtimeMs: number, size: number, text: string): CachedFile {
@@ -278,9 +301,13 @@ function cacheEntry(mtimeMs: number, size: number, text: string): CachedFile {
     text,
     title: titleFromText(text),
     hash: contentHash(text),
-    words: countWords(text)
+    words: countWords(text),
+    checks: checkProgress(text)
   }
 }
+
+/** Título da cópia: "Prompt" vira "Prompt (cópia)". */
+export const copyTitle = (title: string): string => (title ? `${title} (cópia)` : '')
 
 export function createBoard({ notes: files, meta, newId, now }: BoardDeps): NoteBoard {
   let state: State | null = null
@@ -321,7 +348,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       highlightDate: isDay(m.highlightDate) ? m.highlightDate : null,
       text,
       hash: e.hash,
-      words: e.words
+      words: e.words,
+      checks: e.checks
     }
   }
 
@@ -330,6 +358,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     text: _t,
     hash: _h,
     words: _w,
+    checks: _c,
     categoryIds,
     highlightDate,
     ...m
@@ -389,9 +418,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     return rects
   }
 
-  /** De cima para baixo, da esquerda para a direita: organizar mantém essa ordem. */
-  function readingOrder(notes: NoteView[]): NoteView[] {
-    return [...notes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+  function checkMode(mode: unknown): asserts mode is ArrangeMode {
+    if (!isArrangeMode(mode)) throw new Error(`Jeito de organizar desconhecido: ${String(mode)}`)
   }
 
   const belowBlock = (block: Block): Point => ({
@@ -417,6 +445,33 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       notes.push(await saveMeta({ ...current, position }))
     }
     return { notes, previous }
+  }
+
+  // Última versão guardada de cada nota (null = nenhuma), lida do disco na primeira gravação.
+  const latestVersion = new Map<Id, NoteVersion | null>()
+
+  /** Guarda o texto que vai ser sobrescrito, se ele merece virar versão (ver history.ts). */
+  async function snapshotBefore(id: Id, previous: string, next: string, force = false) {
+    if (!latestVersion.has(id)) latestVersion.set(id, (await meta.history.list(id))[0] ?? null)
+    const latest = latestVersion.get(id) ?? null
+    if (!shouldSnapshot({ previous, next, latest, now: now(), force })) return
+    latestVersion.set(id, await meta.history.add(id, now(), previous))
+    for (const old of versionsToPrune(await meta.history.list(id))) {
+      await meta.history.remove(id, old.id)
+    }
+  }
+
+  /** Grava o texto novo; antes, o que está no disco vira versão do histórico (se for o caso). */
+  async function writeText(
+    current: NoteView,
+    raw: string,
+    onDisk: string | null,
+    force = false
+  ): Promise<NoteView> {
+    const text = normalizeText(raw)
+    if (onDisk !== null) await snapshotBefore(current.id, normalizeText(onDisk), text, force)
+    await files.write({ fileName: current.fileName, text })
+    return saveMeta(view({ ...metaOf(current), updatedAt: now().toISOString() }, text))
   }
 
   async function readAll(): Promise<State> {
@@ -537,9 +592,7 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
     async updateNoteText(id, raw) {
       const current = noteById(id)
-      const text = normalizeText(raw)
-      await files.write({ fileName: current.fileName, text })
-      return saveMeta(view({ ...metaOf(current), updatedAt: now().toISOString() }, text))
+      return writeText(current, raw, await files.read(current.fileName))
     },
 
     async setNoteTitle(id, rawTitle) {
@@ -569,14 +622,82 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
     async saveNoteText(id, raw, baseHash) {
       const current = noteById(id)
+      const onDisk = await files.read(current.fileName)
       if (baseHash !== null) {
-        const onDisk = await files.read(current.fileName)
         if (onDisk === null) return { ok: false, reason: 'conflict', disk: null }
         const text = normalizeText(onDisk)
         const hash = contentHash(text)
         if (hash !== baseHash) return { ok: false, reason: 'conflict', disk: { text, hash } }
       }
-      return { ok: true, note: await this.updateNoteText(id, raw) }
+      return { ok: true, note: await writeText(current, raw, onDisk) }
+    },
+
+    async toggleNoteCheck(id, index, baseHash) {
+      const current = noteById(id)
+      const onDisk = await files.read(current.fileName)
+      if (onDisk === null) return { ok: false, reason: 'conflict', disk: null }
+      const text = normalizeText(onDisk)
+      const hash = contentHash(text)
+      if (baseHash !== null && hash !== baseHash) {
+        return { ok: false, reason: 'conflict', disk: { text, hash } }
+      }
+      const toggled = toggleCheck(text, index)
+      if (toggled === null) throw new Error('Essa tarefa não existe mais na nota')
+      return { ok: true, note: await writeText(current, toggled, onDisk) }
+    },
+
+    listVersions: async (id) => meta.history.list(noteById(id).id),
+
+    async readVersion(id, versionId) {
+      const text = await meta.history.read(noteById(id).id, versionId)
+      if (text === null) throw new Error('Versão não encontrada no histórico')
+      return normalizeText(text)
+    },
+
+    async restoreVersion(id, versionId) {
+      const current = noteById(id)
+      const text = await meta.history.read(id, versionId)
+      if (text === null) throw new Error('Versão não encontrada no histórico')
+      // Forçado: restaurar sempre dá para desfazer, mesmo logo depois de outra versão.
+      return writeText(current, text, await files.read(current.fileName), true)
+    },
+
+    async setNoteTags(id, tags) {
+      if (!Array.isArray(tags) || !tags.every((t) => typeof t === 'string')) {
+        throw new Error('As tags precisam ser uma lista de textos')
+      }
+      return saveMeta({ ...noteById(id), tags: normalizeTags(tags) })
+    },
+
+    async duplicateNote(id) {
+      const s = loaded()
+      const source = noteById(id)
+      const onDisk = await files.read(source.fileName)
+      if (onDisk === null) throw new Error(`Arquivo da nota não encontrado: ${source.fileName}`)
+      const text = normalizeText(onDisk)
+      const newNoteId = newId()
+      const title = copyTitle(source.title)
+      const stamp = now().toISOString()
+      const beside = { x: source.position.x + NOTE_FOOTPRINT.w, y: source.position.y }
+      const note = view(
+        {
+          id: newNoteId,
+          fileName: appFileName(newNoteId, title),
+          title,
+          space: source.space,
+          position: findFreeSpot(beside, occupied(s, source.space)),
+          // Só os blocos que ainda existem: a cópia não herda um fio para o nada.
+          ...categoryFields(blocksOf(source).map((b) => b.id)),
+          tags: [...source.tags],
+          createdAt: stamp,
+          updatedAt: stamp,
+          color: source.color,
+          icon: source.icon
+        },
+        text
+      )
+      await files.write({ fileName: note.fileName, text })
+      return saveMeta(note)
     },
 
     async setNoteStyle(id, patch) {
@@ -611,12 +732,14 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       return saveMeta({ ...current, position: spot })
     },
 
-    async arrangeBlock(blockId) {
+    async arrangeBlock(blockId, mode = 'grid') {
+      checkMode(mode)
       const s = loaded()
       const block = blockById(blockId)
       const space = block.space ?? 'notes'
-      const members = readingOrder(
-        [...s.notes.values()].filter((n) => n.space === space && n.categoryIds.includes(blockId))
+      const members = arrangeOrder(
+        [...s.notes.values()].filter((n) => n.space === space && n.categoryIds.includes(blockId)),
+        mode
       )
       const memberIds = new Set(members.map((n) => n.id))
       const others = [...s.notes.values()]
@@ -626,17 +749,22 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         belowBlock(block),
         members.length,
         [...blockRects(space), ...others],
-        BLOCK_COLUMNS
+        ARRANGE_SPECS[mode].columns
       )
       return place(members.map((n, i) => ({ id: n.id, position: spots[i]! })))
     },
 
-    async arrangeAll(space) {
+    async arrangeAll(space, mode = 'grid') {
+      checkMode(mode)
+      const blockColumns = ARRANGE_SPECS[mode].columns
       const s = loaded()
       const blocks = [...s.blocks.values()]
         .filter((b) => (b.space ?? 'notes') === space)
         .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
-      const notes = readingOrder([...s.notes.values()].filter((n) => n.space === space))
+      const notes = arrangeOrder(
+        [...s.notes.values()].filter((n) => n.space === space),
+        mode
+      )
       const taken = blockRects(space)
       const placed = new Set<Id>()
       const targets: NotePosition[] = []
@@ -651,10 +779,14 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       // Cada nota vai para o primeiro dos seus blocos (de cima para baixo, da esquerda para a direita).
       for (const block of blocks) {
         const group = notes.filter((n) => !placed.has(n.id) && n.categoryIds.includes(block.id))
-        put(group, belowBlock(block), BLOCK_COLUMNS)
+        put(group, belowBlock(block), blockColumns)
       }
       const loose = notes.filter((n) => !placed.has(n.id))
-      const columns = Math.max(BLOCK_COLUMNS, Math.ceil(Math.sqrt(loose.length)))
+      // As sem categoria seguem o jeito: em coluna e em duas colunas ficam estreitas também.
+      const columns =
+        blockColumns < BLOCK_COLUMNS
+          ? blockColumns
+          : Math.max(BLOCK_COLUMNS, Math.ceil(Math.sqrt(loose.length)))
       const origin =
         blocks.length === 0
           ? { x: 0, y: 0 }
@@ -870,7 +1002,14 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
 
     async emptyTrash() {
       const entries = await meta.trash.list()
-      for (const e of entries) await meta.trash.remove(e.id)
+      for (const e of entries) {
+        // Apagar de vez leva junto as versões antigas da nota: é o que o usuário pediu.
+        if (e.kind === 'note') {
+          await meta.history.removeAll(e.note.id)
+          latestVersion.delete(e.note.id)
+        }
+        await meta.trash.remove(e.id)
+      }
       return entries.length
     }
   }

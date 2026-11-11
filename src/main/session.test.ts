@@ -1550,3 +1550,418 @@ describe('createSession (updates)', () => {
     expect(updater.installs).toBe(1)
   })
 })
+
+describe('createSession (tags, duplicate, checklists, history, arrange modes)', () => {
+  const tempDir = useTempDir()
+  let clock: number
+
+  beforeEach(() => {
+    clock = new Date(2026, 10, 3, 10).getTime()
+  })
+
+  /** Pasta de verdade: o que vai para o disco é o que outra máquina (ou outro editor) vai ler. */
+  async function realSession() {
+    const root = await tempDir()
+    const notesDir = join(root, 'notas')
+    await mkdir(notesDir)
+    const clipboard: string[] = []
+    const study = memoryStudy()
+    let n = 0
+    const session = createSession({
+      config: new JsonLocalConfigStore(join(root, 'config', 'config.json')),
+      folderExists,
+      pickFolder: async () => notesDir,
+      openBoard: (folder) =>
+        createBoard({
+          notes: new FsNoteRepository(folder),
+          meta: fsMetadata(folder),
+          newId: createUlid(),
+          now: () => new Date(clock)
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher: { watch: () => () => {} },
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(clock),
+      writeClipboard: (text) => clipboard.push(text),
+      createStudy: () =>
+        createStudy({
+          repo: study,
+          scheduler: () => new FakeScheduler(),
+          newId: () => `R${++n}`,
+          now: () => new Date(clock),
+          installId: 'pc1'
+        })
+    })
+    await session.openFolder(notesDir)
+    const metaOf = async (id: string) =>
+      JSON.parse(await readFile(join(notesDir, '.noteplot', 'notes', `${id}.json`), 'utf8'))
+    const historyOf = (id: string) =>
+      readdir(join(notesDir, '.noteplot', 'history', id)).catch(() => [] as string[])
+    return { session, notesDir, clipboard, study, metaOf, historyOf }
+  }
+
+  describe('tags', () => {
+    it('are written to the metadata file, never to the .txt, and the search finds them', async () => {
+      const { session, notesDir, metaOf } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, title: 'A', text: 'corpo' })
+
+      const tagged = await session.setNoteTags(note.id, ['#Urgente', 'casa', 'urgente'])
+
+      expect(tagged.tags).toEqual(['Urgente', 'casa'])
+      expect((await metaOf(note.id)).tags).toEqual(['Urgente', 'casa'])
+      expect(await readFile(join(notesDir, note.fileName), 'utf8')).toBe('corpo')
+      const found = await session.search('tag:urgente')
+      expect(found.matches.map((m) => m.noteId)).toEqual([note.id])
+      expect((await session.search('tag:outra')).total).toBe(0)
+    })
+
+    it('removing every tag takes the note out of the tag search', async () => {
+      const { session } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+      await session.setNoteTags(note.id, ['x'])
+
+      await session.setNoteTags(note.id, [])
+
+      expect((await session.search('tag:x')).total).toBe(0)
+    })
+
+    it('reopening the folder brings the tags back', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, title: 'A' })
+      await session.setNoteTags(note.id, ['ideia'])
+
+      const reopened = await session.openFolder(notesDir)
+
+      expect(reopened.ok && reopened.snapshot.notes[0]?.tags).toEqual(['ideia'])
+    })
+  })
+
+  describe('duplicate', () => {
+    it('writes a second .txt with the same content and its own metadata', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Prompt',
+        text: 'Olá {{nome}}'
+      })
+
+      const copy = await session.duplicateNote(note.id)
+
+      expect(copy.title).toBe('Prompt (cópia)')
+      expect(copy.preview).toBe('Olá {{nome}}')
+      expect(await readFile(join(notesDir, copy.fileName), 'utf8')).toBe('Olá {{nome}}')
+      const txts = (await readdir(notesDir)).filter((f) => f.endsWith('.txt'))
+      expect(txts.sort()).toEqual([note.fileName, copy.fileName].sort())
+    })
+
+    it('the copy of a study card is a new card with no reviews', async () => {
+      const { session } = await realSession()
+      const card = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Mitose',
+        text: 'fases',
+        space: 'study'
+      })
+      await session.reviewCard(card.id, 3, 1000)
+
+      const copy = await session.duplicateNote(card.id)
+
+      expect(copy.space).toBe('study')
+      expect(copy.study).toMatchObject({ status: 'new' })
+      expect((await session.getStudyQueue()).map((q) => q.noteId)).toContain(copy.id)
+    })
+
+    it('the copy is searchable right away', async () => {
+      const { session } = await realSession()
+      const note = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Receita',
+        text: 'farinha'
+      })
+
+      const copy = await session.duplicateNote(note.id)
+
+      const found = (await session.search('farinha')).matches.map((m) => m.noteId)
+      expect(found.sort()).toEqual([note.id, copy.id].sort())
+    })
+  })
+
+  describe('checklists', () => {
+    it('ticking a task changes one character of the .txt and updates the progress', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Compras',
+        text: '- [ ] leite\n- [ ] pão'
+      })
+      expect(note.checks).toEqual({ done: 0, total: 2 })
+
+      const result = await session.toggleNoteCheck(note.id, 1, note.hash)
+
+      expect(result).toMatchObject({ ok: true, note: { checks: { done: 1, total: 2 } } })
+      expect(await readFile(join(notesDir, note.fileName), 'utf8')).toBe('- [ ] leite\n- [x] pão')
+    })
+
+    it('a file edited outside since the card was drawn is a conflict, and stays as it is', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+      await writeFile(join(notesDir, note.fileName), '[ ] b\n[ ] a')
+
+      const result = await session.toggleNoteCheck(note.id, 0, note.hash)
+
+      expect(result.ok).toBe(false)
+      expect(await readFile(join(notesDir, note.fileName), 'utf8')).toBe('[ ] b\n[ ] a')
+    })
+
+    it('tarefas:abertas follows the ticks', async () => {
+      const { session } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: '[ ] a' })
+      expect((await session.search('tarefas:abertas')).total).toBe(1)
+
+      await session.toggleNoteCheck(note.id, 0, note.hash)
+
+      expect((await session.search('tarefas:abertas')).total).toBe(0)
+      expect((await session.search('tarefas:feitas')).total).toBe(1)
+    })
+
+    it('a CRLF file from Windows is ticked and saved with LF', async () => {
+      const { session, notesDir } = await realSession()
+      await writeFile(join(notesDir, 'lista.txt'), '[ ] a\r\n[ ] b\r\n')
+      const reopened = await session.openFolder(notesDir)
+      const note = reopened.ok ? reopened.snapshot.notes[0]! : null
+
+      await session.toggleNoteCheck(note!.id, 0, note!.hash)
+
+      expect(await readFile(join(notesDir, 'lista.txt'), 'utf8')).toBe('[x] a\n[ ] b\n')
+    })
+  })
+
+  describe('version history', () => {
+    it('saving keeps the old text as a plain .txt inside .noteplot/history', async () => {
+      const { session, notesDir, historyOf } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'versão 1' })
+
+      await session.saveNote(note.id, 'versão 2', note.hash)
+
+      const [file] = await historyOf(note.id)
+      expect(file).toMatch(/^\d{4}-\d{2}-\d{2}T[\d-]+Z_[0-9a-f]+\.txt$/)
+      expect(await readFile(join(notesDir, '.noteplot', 'history', note.id, file!), 'utf8')).toBe(
+        'versão 1'
+      )
+      // O histórico não vira nota: a pasta continua com um .txt só.
+      expect((await readdir(notesDir)).filter((f) => f.endsWith('.txt'))).toEqual([note.fileName])
+    })
+
+    it('lists, reads and restores; restoring reaches the disk and the search', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'abacaxi' })
+      const saved = await session.saveNote(note.id, 'banana', note.hash)
+      clock += 1000
+
+      const versions = await session.listNoteVersions(note.id)
+      expect(versions).toHaveLength(1)
+      expect(await session.readNoteVersion(note.id, versions[0]!.id)).toBe('abacaxi')
+
+      const restored = await session.restoreNoteVersion(note.id, versions[0]!.id)
+
+      expect(restored.hash).toBe(note.hash)
+      expect(saved.ok && saved.note.hash).not.toBe(note.hash)
+      expect(await readFile(join(notesDir, note.fileName), 'utf8')).toBe('abacaxi')
+      expect((await session.search('abacaxi')).total).toBe(1)
+      expect((await session.search('banana')).total).toBe(0)
+      expect(await session.listNoteVersions(note.id)).toHaveLength(2)
+    })
+
+    it('a study card restored to an older text is flagged as changed since the last review', async () => {
+      const { session } = await realSession()
+      const card = await session.createNote({
+        position: { x: 0, y: 0 },
+        title: 'Mitose',
+        text: 'fases v1',
+        space: 'study'
+      })
+      const saved = await session.saveNote(card.id, 'fases v2', card.hash)
+      await session.reviewCard(card.id, 3, 1000)
+      expect(saved.ok).toBe(true)
+      clock += 1000
+
+      const [version] = await session.listNoteVersions(card.id)
+      const restored = await session.restoreNoteVersion(card.id, version!.id)
+
+      expect(restored.study?.changed).toBe(true)
+    })
+
+    it('emptying the trash removes the history folder of the deleted note', async () => {
+      const { session, notesDir, historyOf } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'v1' })
+      await session.saveNote(note.id, 'v2', note.hash)
+      await session.deleteNote(note.id)
+      expect(await historyOf(note.id)).toHaveLength(1)
+
+      await session.emptyTrash()
+
+      expect(await readdir(join(notesDir, '.noteplot', 'history'))).toEqual([])
+    })
+
+    it('refuses a forged version id instead of reading outside the history folder', async () => {
+      const { session, notesDir } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'v1' })
+      await writeFile(join(notesDir, 'segredo.txt'), 'não é versão')
+
+      await expect(session.readNoteVersion(note.id, '../../../segredo')).rejects.toThrow(/inválida/)
+      await expect(session.restoreNoteVersion(note.id, '../../../segredo')).rejects.toThrow(
+        /inválida/
+      )
+      expect(await readFile(join(notesDir, note.fileName), 'utf8')).toBe('v1')
+    })
+
+    it('many saves in a row (autosave) queue up without losing the first text', async () => {
+      const { session, historyOf } = await realSession()
+      const note = await session.createNote({ position: { x: 0, y: 0 }, text: 'original' })
+
+      await Promise.all(
+        ['a', 'ab', 'abc', 'abcd'].map((text) => session.saveNote(note.id, text, null))
+      )
+
+      expect(await historyOf(note.id)).toHaveLength(1)
+      expect((await session.readNote(note.id)).text).toBe('abcd')
+    })
+  })
+
+  describe('arrange modes', () => {
+    it('each mode moves the notes to different places, and the positions reach the disk', async () => {
+      const { session, metaOf } = await realSession()
+      const block = await session.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+      const notes = []
+      for (const title of ['C', 'A', 'B']) {
+        notes.push(await session.createNote({ categoryIds: [block.id], title }))
+      }
+
+      const column = await session.arrangeBlock(block.id, 'column')
+      expect(new Set(column.notes.map((n) => n.position.x))).toEqual(new Set([0]))
+      expect(column.previous).toHaveLength(column.notes.length)
+
+      const byTitle = await session.arrangeAll('notes', 'title')
+      const first = byTitle.notes.find((n) => n.title === 'A')!
+      expect(first.position).toEqual({ x: 0, y: 100 })
+      expect((await metaOf(first.id)).position).toEqual({ x: 0, y: 100 })
+    })
+
+    it('without a mode it is the grid, and an unknown mode is refused', async () => {
+      const { session } = await realSession()
+      const block = await session.createBlock({ name: 'Casa', position: { x: 0, y: 0 } })
+      await session.createNote({ categoryIds: [block.id], title: 'A' })
+      await session.arrangeBlock(block.id, 'column')
+
+      expect((await session.arrangeBlock(block.id)).notes).toEqual([])
+      await expect(session.arrangeBlock(block.id, 'espiral' as never)).rejects.toThrow(
+        /desconhecido/
+      )
+    })
+  })
+})
+
+describe('AI mode: tags, duplicate and arrange modes', () => {
+  async function aiSession() {
+    const channel = new MemoryAiChannel()
+    const watcher = new FakeWatcher()
+    const repo = new MemoryNoteRepository()
+    const meta = memoryMetadata()
+    const session = createSession({
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({ notes: repo, meta, newId: createUlid(), now: () => new Date() }),
+      appInfo: () => ({ name: 'note-plot', version: '9.9.9', platform: 'linux' }),
+      watcher,
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {},
+      createAiChannel: () => channel
+    })
+    await session.openFolder('/notas')
+    async function send(id: string, ops: unknown[]) {
+      channel.putCommands(JSON.stringify({ id, ops }), Date.now())
+      watcher.trigger({ kind: 'ai' })
+      await vi.waitFor(() => expect(channel.result()?.['id']).toBe(id))
+      return channel.result()!
+    }
+    await send('0', [{ op: 'begin', agent: 'Claude', task: 'Teste' }])
+    return { session, channel, send, repo, meta }
+  }
+
+  const notesOf = (channel: MemoryAiChannel) =>
+    channel.board()!['notes'] as { id: string; title: string; tags: string[] }[]
+
+  it('creates a note with tags, then replaces them', async () => {
+    const { channel, send } = await aiSession()
+
+    const created = await send('1', [
+      { op: 'createNote', ref: 'n', title: 'Bolo', text: 'x', tags: ['#Doce', 'receita'] }
+    ])
+    expect(created).toMatchObject({ ok: true })
+    expect(notesOf(channel)[0]?.tags).toEqual(['Doce', 'receita'])
+
+    const changed = await send('2', [{ op: 'setTags', id: 'n', tags: ['festa', 'FESTA'] }])
+    expect(changed).toMatchObject({ ok: true, results: [{ op: 'setTags', tags: ['festa'] }] })
+    expect(notesOf(channel)[0]?.tags).toEqual(['festa'])
+  })
+
+  it('refuses tags that are not a list of strings, leaving the note as it was', async () => {
+    const { channel, send } = await aiSession()
+    await send('1', [{ op: 'createNote', ref: 'n', title: 'Bolo', tags: ['doce'] }])
+
+    const bad = await send('2', [{ op: 'setTags', id: 'n', tags: 'festa' }])
+
+    expect(bad).toMatchObject({ ok: false })
+    expect(String(bad['error'])).toMatch(/tags/)
+    expect(notesOf(channel)[0]?.tags).toEqual(['doce'])
+  })
+
+  it('duplicates a note and can use the copy by its ref in the same batch', async () => {
+    const { channel, send, repo } = await aiSession()
+
+    const result = await send('1', [
+      { op: 'createNote', ref: 'a', title: 'Modelo', text: 'corpo' },
+      { op: 'duplicateNote', id: 'a', ref: 'b' },
+      { op: 'setTitle', id: 'b', title: 'Modelo 2' }
+    ])
+
+    expect(result).toMatchObject({ ok: true })
+    expect(
+      notesOf(channel)
+        .map((n) => n.title)
+        .sort()
+    ).toEqual(['Modelo', 'Modelo 2'])
+    expect([...repo.files.values()]).toEqual(['corpo', 'corpo'])
+  })
+
+  it('arranges in a chosen mode and refuses an unknown one', async () => {
+    const { send } = await aiSession()
+    await send('1', [
+      { op: 'createBlock', ref: 'b', name: 'Casa' },
+      { op: 'createNote', title: 'B', blocks: ['b'] },
+      { op: 'createNote', title: 'A', blocks: ['b'] }
+    ])
+
+    const ok = await send('2', [{ op: 'arrangeBlock', id: 'b', mode: 'title' }])
+    expect(ok).toMatchObject({ ok: true, results: [{ op: 'arrangeBlock', moved: 2 }] })
+
+    const bad = await send('3', [{ op: 'arrangeAll', mode: 'espiral' }])
+    expect(bad).toMatchObject({ ok: false })
+    expect(String(bad['error'])).toMatch(/arrange mode/)
+  })
+
+  it('setText through the AI keeps the previous text in the history', async () => {
+    const { send, meta } = await aiSession()
+    const created = await send('1', [{ op: 'createNote', title: 'Bolo', text: 'receita boa' }])
+    const id = (created['results'] as { id: string }[])[0]!.id
+
+    await send('2', [{ op: 'setText', id, text: 'apagado por engano' }])
+
+    expect(meta.history.texts(id)).toEqual(['receita boa'])
+  })
+})

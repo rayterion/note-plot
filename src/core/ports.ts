@@ -50,11 +50,34 @@ export interface TrashRepository {
   remove(id: Id): Promise<void>
 }
 
+/** Uma versão antiga do texto de uma nota (.noteplot/history/<noteId>/<id>.txt). */
+export interface NoteVersion {
+  /** Nome do arquivo sem a extensão: data da gravação + hash do texto. */
+  id: string
+  /** Quando a versão foi guardada (ISO). */
+  savedAt: string
+}
+
+/**
+ * Histórico de versões: o texto que ia ser sobrescrito é guardado antes, em .txt puro, legível fora
+ * do app. Cada versão é criada uma vez e nunca editada.
+ */
+export interface HistoryRepository {
+  add(noteId: Id, savedAt: Date, text: string): Promise<NoteVersion>
+  /** Versões da nota, da mais recente para a mais antiga. */
+  list(noteId: Id): Promise<NoteVersion[]>
+  read(noteId: Id, versionId: string): Promise<string | null>
+  remove(noteId: Id, versionId: string): Promise<void>
+  /** Apaga o histórico inteiro da nota (só ao esvaziar a lixeira). */
+  removeAll(noteId: Id): Promise<void>
+}
+
 export interface MetadataRepository {
   notes: EntityRepository<NoteMeta>
   blocks: EntityRepository<Block>
   links: EntityRepository<Link>
   trash: TrashRepository
+  history: HistoryRepository
 }
 
 export interface LocalConfigStore {

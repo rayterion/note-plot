@@ -209,6 +209,7 @@ describe('desempenho da tinta da memória (3 000 cards com histórico, FSRS de v
       text: 'x',
       hash: 'h',
       words: 1,
+      checks: null,
       position: { x: 0, y: 0 },
       categoryIds: [],
       tags: [],
