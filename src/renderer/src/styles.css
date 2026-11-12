@@ -2226,39 +2226,34 @@ body.resizing {
   display: flex;
   align-items: flex-start;
   gap: 6px;
-  width: 100%;
   padding: 1px 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
 .check-box {
   display: grid;
   flex: none;
   place-items: center;
-  width: 13px;
-  height: 13px;
-  margin-top: 2px;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  padding: 0;
   border: 1.5px solid #8a8f98;
   border-radius: 3px;
   background: var(--paper);
   color: #fff;
+  cursor: pointer;
 }
 
-.check-item:hover .check-box {
+.check-box:hover {
   border-color: var(--accent);
 }
 
-.check-item[aria-checked='true'] .check-box {
+.check-box[aria-checked='true'] {
   border-color: var(--accent);
   background: var(--accent);
 }
 
-.check-item[aria-checked='true'] .check-label {
+.check-item[data-checked] .check-label {
   color: var(--muted);
   text-decoration: line-through;
 }
@@ -2361,17 +2356,24 @@ button.primary:disabled {
 }
 
 /* Barra da seleção: ações em várias notas de uma vez */
+/* Ocupa a largura do canvas (só os filhos recebem cliques): centrar com left: 50% deixaria só
+   metade da largura para a barra, e os botões quebrariam de linha. */
 .selection-bar {
   position: absolute;
   z-index: 6;
-  bottom: 20px;
-  left: 50%;
+  right: 12px;
+  /* Acima do aviso (toast), que aparece embaixo depois de cada ação da barra. */
+  bottom: 72px;
+  left: 12px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 6px;
-  max-width: calc(100% - 24px);
-  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.selection-bar > * {
+  pointer-events: auto;
 }
 
 .selection-actions {

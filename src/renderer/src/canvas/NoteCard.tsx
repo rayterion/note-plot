@@ -62,24 +62,26 @@ function NoteBody({
             {line.text}
           </div>
         ) : (
-          <button
-            key={i}
-            type="button"
-            role="checkbox"
-            aria-checked={line.checked}
-            className="check-item nodrag"
-            title={line.checked ? 'Desmarcar' : 'Marcar como feita'}
-            onClick={(e) => {
-              e.stopPropagation()
-              onToggleCheck?.(line.index)
-            }}
-            onDoubleClick={(e) => e.stopPropagation()}
-          >
-            <span className="check-box" aria-hidden>
-              {line.checked && <Check size={10} strokeWidth={3} />}
-            </span>
+          // Só a caixinha é botão: o texto da tarefa continua parte do cartão (arrastar, duplo
+          // clique para abrir).
+          <div key={i} className="check-item" data-checked={line.checked || undefined}>
+            <button
+              type="button"
+              role="checkbox"
+              aria-checked={line.checked}
+              aria-label={line.label || 'Tarefa'}
+              className="check-box nodrag"
+              title={line.checked ? 'Desmarcar' : 'Marcar como feita'}
+              onClick={(e) => {
+                e.stopPropagation()
+                onToggleCheck?.(line.index)
+              }}
+              onDoubleClick={(e) => e.stopPropagation()}
+            >
+              {line.checked && <Check size={10} strokeWidth={3} aria-hidden />}
+            </button>
             <span className="check-label">{line.label}</span>
-          </button>
+          </div>
         )
       )}
     </div>

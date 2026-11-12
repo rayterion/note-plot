@@ -77,6 +77,7 @@ interface SeedNote {
   /** Dia do destaque (AAAA-MM-DD). */
   highlightDate?: string
   space?: 'notes' | 'study'
+  tags?: string[]
 }
 
 interface SeedBlock {
@@ -111,7 +112,7 @@ export async function seedFolder(
         ...(n.categoryIds ? { categoryIds: n.categoryIds } : {}),
         ...(n.highlightDate ? { highlightDate: n.highlightDate } : {}),
         ...(n.space ? { space: n.space } : {}),
-        tags: [],
+        tags: n.tags ?? [],
         createdAt: stamp,
         updatedAt: stamp
       })
@@ -186,4 +187,30 @@ export async function computedStyle(locator: Locator, property: string): Promise
     }
     return g.getComputedStyle(el).getPropertyValue(prop)
   }, property)
+}
+
+/** Shift+arrastar no fundo do canvas, de um canto a outro dos cartões: seleciona todos eles. */
+export async function boxSelect(win: Page, ids: string[]): Promise<void> {
+  const boxes = await Promise.all(
+    ids.map((id) => win.locator(`[data-note-id="${id}"]`).boundingBox())
+  )
+  const left = Math.min(...boxes.map((b) => b!.x)) - 30
+  const top = Math.min(...boxes.map((b) => b!.y)) - 30
+  const right = Math.max(...boxes.map((b) => b!.x + b!.width)) + 30
+  const bottom = Math.max(...boxes.map((b) => b!.y + b!.height)) + 30
+  await win.keyboard.down('Shift')
+  await win.mouse.move(left, top)
+  await win.mouse.down()
+  await win.mouse.move((left + right) / 2, (top + bottom) / 2, { steps: 5 })
+  await win.mouse.move(right, bottom, { steps: 5 })
+  await win.mouse.up()
+  await win.keyboard.up('Shift')
+}
+
+/** Versões guardadas de uma nota (.noteplot/history/<id>/), da mais antiga para a mais nova. */
+export async function historyFiles(folder: string, noteId: string): Promise<string[]> {
+  const names = await readdir(join(folder, '.noteplot', 'history', noteId)).catch(
+    () => [] as string[]
+  )
+  return names.filter((n) => n.endsWith('.txt')).sort()
 }

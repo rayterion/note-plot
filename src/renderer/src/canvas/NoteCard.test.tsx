@@ -224,7 +224,8 @@ describe('NoteCard checklist', () => {
     setup({ preview: list })
     const boxes = screen.getAllByRole('checkbox')
     expect(boxes.map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true'])
-    expect(boxes.map((b) => b.textContent)).toEqual(['leite', 'pão'])
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['leite', 'pão'])
+    expect(screen.getByTestId('note-body').textContent).toContain('leite')
     expect(screen.getByTestId('note-body').textContent).toContain('Mercado')
     // A marca crua não aparece: quem mostra o estado é a caixinha.
     expect(screen.getByTestId('note-body').textContent).not.toContain('[')
@@ -261,6 +262,24 @@ describe('NoteCard checklist', () => {
     cleanup()
     setup({ long: true, words: 900, checks: null })
     expect(screen.queryByTestId('note-checks')).toBeNull()
+  })
+
+  it('a double click on the text of a task opens the note, like the rest of the card', async () => {
+    const onToggleCheck = vi.fn()
+    const { user, onOpen } = setup({ preview: list, onToggleCheck })
+
+    await user.dblClick(screen.getByText('leite'))
+
+    expect(onOpen).toHaveBeenCalled()
+    expect(onToggleCheck).not.toHaveBeenCalled()
+  })
+
+  it('a task without text still has a named box', () => {
+    setup({ preview: '[ ]\n[x] feita' })
+    expect(screen.getAllByRole('checkbox').map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Tarefa',
+      'feita'
+    ])
   })
 
   it('the boxes do not start a drag of the card', () => {

@@ -339,7 +339,7 @@ test.describe('organizar', () => {
     await expect.poll(() => position('NB')).toEqual({ x: 0, y: 100 })
     expect(await position('NA')).toEqual({ x: 240, y: 100 })
     expect(await position('NT')).toEqual(before.NT)
-    await expect(win.getByRole('status')).toHaveText('2 notas organizadas')
+    await expect(win.getByRole('status')).toHaveText('2 notas organizadas em grade')
 
     await win.getByRole('button', { name: 'Desfazer' }).click()
 
