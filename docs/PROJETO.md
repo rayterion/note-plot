@@ -46,6 +46,16 @@ Dois usos, em duas abas (Fase 7):
 - O selo diz quando é a próxima revisão: "Nova · revisar hoje" para card novo e "Próxima · em 12 d" para card agendado.
 - "N apagando", no painel de estudos, acende esses cards pela busca. Shift+arrastar seleciona uma região, e "Revisar seleção" revisa só os vencidos dela.
 
+### Tags, tarefas e versões
+
+- **Tags:** cada nota tem tags livres, editadas no painel ou no menu da nota. Aparecem no cartão (clicar numa busca por ela) e valem para o filtro `tag:`.
+- **Listas de tarefas:** linhas do .txt que começam com `[ ]` ou `[x]` viram caixinhas no cartão. Clicar marca a tarefa no arquivo.
+- **Histórico de versões:** o texto de antes de cada sessão de edição fica guardado, e dá para ver e restaurar qualquer versão.
+- **Duplicar:** uma cópia da nota ao lado dela, para partir de um prompt ou template pronto.
+- **Seleção:** com várias notas selecionadas, uma barra muda a cor, a categoria ou a tag, move de aba ou exclui todas de uma vez.
+- **Organizar:** cada clique no botão organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
+- **Card com pergunta:** na aba Estudos, uma linha `---` separa a pergunta da resposta, e `{{c1::palavra}}` esconde a palavra até revelar.
+
 ### Modo IA
 
 - O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
@@ -95,6 +105,8 @@ notas/
     ├── study/<noteId>.json          # (Fase 7) card de estudo: adicionado em, pausado, adiado até
     ├── reviews/<noteId>/<id>.json   # (Fase 7) uma revisão por arquivo, nunca editada
     ├── settings/study.json          # (Fase 7) retenção desejada, virada do dia, limites opcionais
+    ├── history/<noteId>/<data>_<hash>.txt  # versões antigas do texto (decisão 60)
+    ├── trash/<id>/                  # lixeira da pasta (decisão 50)
     └── ai/                          # modo IA (decisão 53)
         ├── README.md                # manual para a IA, gravado pelo app
         ├── commands.json            # a IA grava: lote de comandos
@@ -463,3 +475,58 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Quem usa:** o número "para hoje" do painel, a barra "hoje" da previsão, o botão "Revisar agora (N)" e a contagem na aba Estudos. "Atrasadas" e "novas" continuam mostrando quantas dessas há.
     - **Limites diários:** antes, o botão somava tudo e ignorava os limites. Com limite de novas, ele prometia mais cards do que a sessão mostrava. Agora mostra só o que a sessão vai trazer.
     - **O aviso de atraso ao abrir** (decisão 46) continua contando tudo o que acumulou: o objetivo dele é não esconder nada.
+
+## Tags, duplicar, tarefas, histórico, seleção, card com pergunta e Organizar
+
+58. **Tags com tela.** O campo `tags` do metadado já existia e a busca já o lia; faltava onde editar.
+    - **Onde:** linha de tags no painel (botão de etiqueta no cabeçalho; aparece sozinha se a nota tem tags) e seção "Tags" no menu da nota. Enter, vírgula, ponto e vírgula ou espaço fecham a tag; Backspace no campo vazio tira a última.
+    - **Regras** (`src/core/tags.ts`): sem `#`, sem espaços (viram hífen), até 40 caracteres e 30 tags por nota. Duas tags que só diferem por acento ou caixa são a mesma, e fica a primeira como foi escrita. É a mesma comparação que a busca faz.
+    - **Sugestões:** as tags em uso na pasta (das duas abas), da mais usada para a menos usada, filtradas pelo que foi digitado.
+    - **No cartão:** até 3 tags e "+N", antes do texto (uma prévia comprida não as empurra para fora). Clicar numa tag preenche a busca com `tag:nome`.
+    - **Não conta como edição:** `updatedAt` não muda, como a cor e o destaque. As `#hashtags` no texto continuam valendo para a busca.
+    - **IA:** operação `setTags` e campo `tags` no `createNote`.
+
+59. **Duplicar nota.** Menu da nota, botão no painel e Ctrl+D (fora do texto, na nota selecionada ou aberta; dentro do editor o atalho é do CodeMirror).
+    - **O que copia:** texto, blocos que ainda existem, cor, ícone, tags e aba. **Não copia:** fios, data de destaque, histórico de revisões e de versões.
+    - **Onde nasce:** ao lado da original, na vaga livre mais próxima. O título ganha " (cópia)" e a cópia abre no painel com o cursor no título.
+    - **Com edição pendente,** a nota é salva antes: a cópia tem o que está no editor. Com um conflito sem resolver, não duplica.
+    - **Na aba Estudos,** a cópia é um card novo, sem revisões.
+
+60. **Histórico de versões.** Segue o princípio de nunca perder dados: uma edição ruim (do usuário, de uma IA, de um "manter a minha" num conflito) tem volta.
+    - **Onde fica:** `.noteplot/history/<noteId>/<data UTC>_<hash do texto>.txt`, em texto puro, legível fora do app. O nome não tem `:` (vale no Windows), ordena por data e é o mesmo nas duas máquinas para o mesmo texto no mesmo instante.
+    - **Quando guarda:** ao gravar um texto diferente, o texto que estava no disco vira versão se a última versão guardada tem 5 minutos ou mais (ou não existe). O painel grava a cada segundo; sem esse intervalo, cada tecla viraria um arquivo. Na prática, fica o texto de antes de cada sessão de edição.
+    - **Nunca guarda:** texto vazio, texto igual ao novo, nem o mesmo texto da última versão.
+    - **Limite:** 30 versões por nota; as mais antigas saem.
+    - **Restaurar** grava o texto antigo e, antes, guarda o atual (aqui o intervalo de 5 minutos não vale). O aviso oferece "Desfazer", que traz o texto de antes de volta.
+    - **O que entra:** salvar pelo painel, "manter a minha", marcar uma tarefa no cartão e o `setText` da IA. **O que não entra:** edição feita direto no .txt por fora (o app só vê o resultado) e mudanças de metadado.
+    - **Lixeira:** o histórico acompanha a nota excluída e volta com ela. "Apagar de vez" apaga também o histórico dessas notas.
+    - **Vigia da pasta:** os arquivos do histórico não geram releitura (só `.json` de `.noteplot` avisam).
+
+61. **Listas de tarefas no cartão.** O .txt continua texto puro; o cartão só desenha.
+    - **O que é tarefa** (`src/core/checklist.ts`): linha que começa com `[ ]` ou `[x]`, com ou sem `- `, `* ` ou `+ ` antes, seguida de espaço ou fim da linha. Colchetes no meio da linha, `[]` e `[link]` não contam.
+    - **Clicar na caixinha** troca só aquele caractere no arquivo. O pedido leva o hash que o cartão mostrava: se o arquivo mudou por fora nesse meio-tempo, nada é gravado e o app avisa. Com a nota aberta e texto ainda não salvo, o app salva antes e marca por cima.
+    - **Só a caixinha é botão.** O texto da tarefa continua parte do cartão: dá para arrastar e o duplo clique abre a nota.
+    - **Nota longa** (sem prévia) mostra o progresso no rodapé: "900 palavras · 2/7 tarefas".
+    - **Busca:** `tarefas:abertas` (ao menos uma por fazer), `tarefas:feitas` (todas feitas), `tarefas:sim` e `tarefas:não`.
+    - **O progresso não é gravado:** é calculado do texto a cada leitura.
+
+62. **Ações em lote na seleção.** Shift+arrastar e Ctrl+clique já selecionavam; a seleção só servia para "Revisar seleção".
+    - **A barra** aparece com 2 ou mais notas selecionadas, nas duas abas: Cor, Categoria (põe todas num bloco), Tag (acrescenta, sem tirar as que a nota tinha), Mover para a outra aba e Excluir. Na aba Estudos, o "Revisar seleção" fica na mesma barra.
+    - **Excluir** manda todas para a lixeira com um aviso só, e o "Desfazer" traz todas de volta. Se a nota aberta está na seleção, ela é salva e o painel fecha antes; com conflito sem resolver, nada é excluído.
+    - **Falha no meio:** o que já foi feito fica (e dá para desfazer), o resto não é tocado e o erro aparece.
+    - **Delete continua sem apagar notas** (decisão 8).
+
+63. **Card com pergunta e lacunas** (fecha a ideia futura da decisão 24). Regras em `src/core/card.ts`; o arquivo não muda.
+    - **`---`:** a primeira linha só com três ou mais hifens separa a pergunta (antes) da resposta (depois). Um `---` sem nada antes é enfeite, não separador.
+    - **Lacunas:** `{{c1::resposta}}` vira `[...]` na frente, e `{{c1::resposta::dica}}` vira `[dica]`. Não se confundem com as variáveis de template (`{{nome}}`), que não aceitam `::`.
+    - **Na revisão:** o título continua no alto. Com pergunta, ela aparece abaixo dele, e ao revelar o leitor mostra só a resposta. Card só de lacunas não tem verso: ao revelar, a própria pergunta aparece preenchida.
+    - **Nota sem `---` nem lacunas** segue como antes: título na frente, conteúdo inteiro atrás.
+    - O visual de card e as fórmulas ficam para "Cards bonitos e com fórmulas" ([PLANO.md](PLANO.md)).
+
+64. **"Organizar" em vários jeitos.** Antes, o botão só fazia a grade de 3 colunas.
+    - **Jeitos** (`src/core/arrange.ts`), nesta ordem: em grade, em coluna, em duas colunas, por título (A–Z) e pelas mais recentes (data de edição). Os três primeiros mantêm a ordem de leitura que as notas tinham.
+    - **Cada clique no mesmo botão** usa o jeito seguinte e o aviso diz qual ("5 notas organizadas em coluna"). Outro bloco, ou o "Organizar tudo", começa de novo pela grade.
+    - **Jeito que não mexeria em nada é pulado:** se as notas já estão em grade, o primeiro clique já organiza em coluna. Se nenhum jeito muda nada (uma nota só), o aviso diz que já estão organizadas.
+    - **Nenhum jeito é mais largo que a grade,** para as notas de um bloco não invadirem o bloco vizinho no "Organizar tudo".
+    - **"Desfazer"** devolve as posições de antes daquele clique.
+    - **IA:** `arrangeBlock` e `arrangeAll` aceitam `mode` (`grid`, `column`, `pairs`, `title`, `recent`).

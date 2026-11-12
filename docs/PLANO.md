@@ -144,9 +144,20 @@ Testes:
 - [x] Selos recalculados com o app aberto e `estado:aprendendo` corrigido (decisão 56)
 - [x] "Para hoje" no painel conta as novas que entram hoje, e o botão respeita os limites diários (decisão 57)
 
+## Tags, duplicar, tarefas, histórico, seleção, card com pergunta e Organizar
+
+- [x] Tags com tela: painel, menu da nota, cartão, sugestões e `setTags` da IA (decisão 58)
+- [x] Duplicar nota: menu, painel e Ctrl+D (decisão 59)
+- [x] Histórico de versões do texto em `.noteplot/history/`, com restaurar e desfazer (decisão 60)
+- [x] Listas de tarefas `[ ]` / `[x]` clicáveis no cartão e filtro `tarefas:` (decisão 61)
+- [x] Ações em lote na seleção: cor, categoria, tag, mover e excluir (decisão 62)
+- [x] Card com pergunta (`---`) e lacunas na revisão (decisão 63)
+- [x] "Organizar" passa por cinco jeitos a cada clique (decisão 64)
+- [ ] Plano para o celular: arquivos sincronizados e versão do app ([PLANO-CELULAR.md](PLANO-CELULAR.md)); decisões em aberto
+
 ## Cards bonitos e com fórmulas (LaTeX)
 
-Os cards serão escritos quase sempre por IA (modo IA por arquivos), às vezes à mão. Hoje a revisão mostra o título num `<h1>` e o verso no editor de código (com números de linha), e o `cardFaces` (`src/core/card.ts`: `---` e lacunas) ainda não chega à tela. O .txt continua texto puro: fórmula e formatação são só a forma de mostrar.
+Os cards serão escritos quase sempre por IA (modo IA por arquivos), às vezes à mão. Hoje a revisão mostra o título num `<h1>` e o verso no editor de código (com números de linha), e o `cardFaces` (`src/core/card.ts`: `---` e lacunas) já chega à tela de forma simples (decisão 63): a pergunta aparece num bloco de texto sob o título e o verso continua no editor de código. O .txt continua texto puro: fórmula e formatação são só a forma de mostrar.
 
 Perguntas a fechar antes (proposta entre parênteses):
 
@@ -171,7 +182,7 @@ Renderização (renderer):
 
 Visual da revisão:
 
-- [ ] Usar o `cardFaces`: título no alto, frente (pergunta/lacunas) abaixo, linha divisória, verso só depois de revelar
+- [ ] Usar o `cardFaces`: título no alto, frente (pergunta/lacunas) abaixo, linha divisória, verso só depois de revelar. _Em parte_ (decisão 63): a frente e as lacunas já aparecem na revisão; falta a linha divisória e o leitor de card
 - [ ] Verso num leitor "de card" (tipografia de leitura, sem números de linha nem cursor), com fórmulas; botão "Editar" abre o editor do painel como hoje
 - [ ] Lacunas como etiquetas `[…]` destacadas na frente e a resposta realçada depois de revelar
 - [ ] Superfície de card: centralizada, largura de leitura (~70 caracteres), sombra leve, cor do card na borda; virada curta ao revelar (desligada com `prefers-reduced-motion`)
@@ -202,7 +213,7 @@ Testes:
 - **Cartões legíveis de longe:** com zoom afastado, o título e o ícone crescem para compensar o zoom (e a cor ocupa o cartão inteiro), para dar para reconhecer cada caixa sem aproximar. _Feito_: abaixo do zoom 0,4 o cartão vira 200×160 (dentro do `NOTE_FOOTPRINT`), título até 3 linhas de 16–40 px com o ícone na mesma linha, cor no cartão inteiro; o tamanho vem de uma variável CSS posta uma vez no canvas (`farScale.ts`), sem re-renderizar os cartões
 
 - Variáveis em templates de prompt (`{{nome}}`): preencher numa caixa antes de copiar. _Feito_: botão direito → "Copiar preenchendo {{variáveis}}…" (o Copiar normal não mudou); o processo principal preenche e copia, o .txt fica como está
-- Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze. _Núcleo em andamento_ (`src/core/card.ts`); a tela entra em "Cards bonitos e com fórmulas"
+- Separador frente/verso dentro do .txt (`---`) e lacunas estilo cloze. _Feito_ (decisão 63): a revisão já mostra a pergunta e esconde as lacunas; o visual de card e as fórmulas entram em "Cards bonitos e com fórmulas"
 - Vários arquivos abertos em abas no painel
 - Busca por significado em notas longas dividindo o texto em pedaços
 - Compactação do histórico de revisões

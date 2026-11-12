@@ -3,6 +3,18 @@
 Notas em texto puro (`.txt`) organizadas num canvas infinito. Windows e Ubuntu.
 Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fases: [docs/PLANO.md](docs/PLANO.md). Releases e atualização automática: [docs/RELEASE.md](docs/RELEASE.md).
 
+## No dia a dia
+
+- **Tags:** botão de etiqueta no painel (ou botão direito na nota). Clicar numa `#tag` do cartão busca as notas com ela.
+- **Listas de tarefas:** linhas que começam com `[ ]` ou `[x]` viram caixinhas no cartão; `tarefas:abertas` na busca acha o que falta fazer.
+- **Histórico de versões:** botão do relógio no painel. O texto de antes de cada sessão de edição fica em `.noteplot/history/`, e dá para restaurar.
+- **Duplicar:** Ctrl+D na nota selecionada, ou botão direito → Duplicar.
+- **Várias notas de uma vez:** Shift+arrastar seleciona; a barra embaixo muda cor, categoria e tag, move de aba ou exclui.
+- **Organizar:** cada clique organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
+- **Cards de estudo:** uma linha `---` separa a pergunta da resposta; `{{c1::palavra}}` esconde a palavra até revelar.
+
+Detalhes nas decisões 58 a 64 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+
 ## Usar com uma IA
 
 O botão **Prompt para IA**, no topo, copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA e acompanha o que ela faz, inclusive de uma aba para a outra; quando termina, volta ao normal. O botão de mira no aviso para de acompanhar, e **Encerrar** interrompe a IA a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
