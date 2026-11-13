@@ -179,6 +179,91 @@ test('revisar só um bloco (baralho) da aba Estudos', async () => {
   )
 })
 
+test('escolher as seções da revisão: no painel, no meio da sessão e na tela de fim', async () => {
+  await seedFolder(folder, {
+    blocks: [
+      { id: 'QUI', name: 'Química', position: { x: 0, y: 600 }, space: 'study' },
+      { id: 'HIS', name: 'História', position: { x: 1200, y: 600 }, space: 'study' }
+    ],
+    notes: [
+      {
+        id: 'NQ',
+        text: 'Ligação iônica\nmetal + ametal',
+        position: { x: 0, y: 700 },
+        categoryId: 'QUI',
+        space: 'study'
+      },
+      {
+        id: 'NH1',
+        text: 'Revolução Francesa\n1789',
+        position: { x: 1200, y: 700 },
+        categoryId: 'HIS',
+        space: 'study'
+      },
+      {
+        id: 'NH2',
+        text: 'Queda de Constantinopla\n1453',
+        position: { x: 1500, y: 700 },
+        categoryId: 'HIS',
+        space: 'study'
+      },
+      {
+        id: 'NS',
+        text: 'Avulsa\nsem bloco',
+        position: { x: 2400, y: 700 },
+        categoryId: null,
+        space: 'study'
+      }
+    ]
+  })
+  let win = await start()
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  const dashboard = win.getByRole('region', { name: 'Painel de estudos' })
+  const chip = (scope: ReturnType<Page['locator']>, name: RegExp) =>
+    scope.getByRole('group', { name: 'Seções para revisar' }).getByRole('button', { name })
+
+  // Painel: cada seção com o que tem; escolher História promete só os 2 cards dela.
+  await expect(chip(dashboard, /^Todas$/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(chip(dashboard, /Química/)).toContainText('1')
+  await expect(chip(dashboard, /Sem bloco/)).toContainText('1')
+  await chip(dashboard, /História/).click()
+  await dashboard.getByRole('button', { name: 'Revisar agora (2)' }).click()
+
+  const session = win.getByTestId('review-session')
+  const front = session.getByRole('heading', { level: 1 })
+  await expect(win.getByTestId('review-progress')).toContainText('faltam 2')
+  await expect(front).toHaveText(/Revolução Francesa|Queda de Constantinopla/)
+  const historyCard = await front.textContent()
+
+  // No meio da sessão: somar Química mantém o card da tela; tirar História troca na hora.
+  await chip(session, /Química/).click()
+  await expect(win.getByTestId('review-progress')).toContainText('faltam 3')
+  await expect(front).toHaveText(historyCard!)
+  await chip(session, /História/).click()
+  await expect(front).toHaveText('Ligação iônica')
+  await expect(win.getByTestId('review-progress')).toContainText('faltam 1')
+
+  // Espaço ainda mostra a resposta (o chip não ficou com o foco).
+  await win.keyboard.press('Space')
+  await session.getByRole('button', { name: /^Bom/ }).click()
+  await expect(session.getByText(/nada mais nestas seções/i)).toBeVisible()
+
+  // Na tela de fim, escolher outra seção continua a revisão.
+  await chip(session, /Sem bloco/).click()
+  await expect(front).toHaveText('Avulsa')
+
+  // A escolha fica guardada para a pasta, nesta máquina.
+  await win.keyboard.press('Escape')
+  await Promise.all(open.splice(0).map((l) => l.app.close()))
+  win = await start()
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  const again = win.getByRole('region', { name: 'Painel de estudos' })
+  await expect(chip(again, /Química/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(chip(again, /Sem bloco/)).toHaveAttribute('aria-pressed', 'true')
+  await expect(chip(again, /História/)).toHaveAttribute('aria-pressed', 'false')
+  await expect(again.getByRole('button', { name: 'Revisar agora (1)' })).toBeVisible()
+})
+
 test('a busca fica na aba aberta; espaço:todos busca nas duas', async () => {
   const win = await start()
   await moveToStudy(win, 'NMIT')

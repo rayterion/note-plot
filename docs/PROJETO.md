@@ -279,7 +279,7 @@ Feito para prompts que se copiam várias vezes por dia.
 
 ### Sessão de revisão
 
-- **Onde começa:** botão "Revisar" na aba Estudos (tudo o que venceu) ou no bloco (só aquele baralho).
+- **Onde começa:** botão "Revisar" na aba Estudos (as seções escolhidas; ver decisão 66) ou no bloco (só aquele baralho).
 - **Fluxo:**
   1. Mostra a frente.
   2. "Mostrar resposta" (Espaço) abre o verso no mesmo leitor do painel lateral, só leitura até clicar em Editar.
@@ -553,3 +553,16 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Links** abrem no navegador do sistema, pelo canal `openExternal`, que só aceita `http`, `https` e `mailto`. A janela do app nunca navega (`will-navigate` e `window.open` bloqueados).
     - **IA:** o prompt ganhou a seção "Formatting", com a tabela do que é desenhado, o aviso das barras no JSON e um card de exemplo. As respostas de `createNote`, `setText` e `setTitle` trazem `warnings` quando uma fórmula não renderiza ou quando o texto tem um caractere de controle no lugar de um comando (`"\theta"` no JSON vira TAB + `heta`). A nota é gravada mesmo assim, e a IA corrige em seguida.
     - **Fica para depois:** modo escuro, tamanho de fonte da visão formatada, virada do card e medição de desempenho com milhares de fórmulas ([PLANO.md](PLANO.md)).
+
+## Escolher as seções da revisão
+
+66. **A revisão é das seções (blocos) que você escolher, e a escolha muda a qualquer momento.**
+    - **Onde:** chips com o nome e a contagem de cada bloco de Estudos, no painel de estudos (acima de "Revisar agora") e numa faixa logo abaixo do cabeçalho da sessão. "Todas" é o padrão. A partir de "Todas", um clique escolhe só aquele bloco; os seguintes somam ou tiram. Tirar o último volta a "Todas", então nunca fica uma escolha vazia.
+    - **Várias seções numa fila só,** na ordem de sempre (atrasadas, de hoje, novas). Um card em dois blocos escolhidos aparece uma vez. Os limites diários valem para a fila misturada.
+    - **"Sem bloco"** é uma seção também (id `NO_BLOCK` = `-`, que nunca colide com um ULID). Só aparece se há cards soltos ou se já estava escolhida.
+    - **Contagem:** cada chip mostra o que aquela seção revisaria agora, com os limites diários. Um card em dois blocos conta nos dois, então a soma pode passar do total. O botão "Revisar agora (N)" pede a fila das escolhidas, não a soma dos chips. Seção sem nada fica clicável, só mais apagada.
+    - **No meio da sessão:** a fila muda na hora. O card da tela fica, até revelado, se ainda estiver no recorte; senão vem o primeiro da nova fila. As respostas já dadas continuam contando. Na tela de fim, escolher outra seção continua a revisão. Uma resposta atrasada do processo principal não passa por cima de uma escolha mais nova.
+    - **Uma escolha só:** o painel e a sessão mostram a mesma. O "Revisar" do bloco é um atalho que escolhe só aquele bloco, e isso aparece nos chips. A revisão da seleção do canvas ignora as seções e não mostra os chips.
+    - **Guardada nesta máquina, por pasta** (localStorage, como a tinta). Ao reabrir, blocos apagados saem da escolha; se não sobra nenhum, volta a "Todas".
+    - **Teclado:** o chip solta o foco depois do clique, para Espaço e 1–4 continuarem valendo na sessão.
+    - **IPC:** `getStudyQueue(blockIds?)` recebe uma lista (conferida no processo principal) e `getStudySections()` devolve a contagem por seção.

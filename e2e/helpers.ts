@@ -85,6 +85,7 @@ interface SeedBlock {
   id: string
   name: string
   position: { x: number; y: number }
+  space?: 'notes' | 'study'
 }
 
 /** Cria a pasta já com notas e blocos em posições conhecidas. */
