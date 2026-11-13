@@ -50,7 +50,14 @@ export interface SessionDeps {
   notifyAiFocus?: (target: AiFocus) => void
   /** Pausa entre as operações da IA, para a janela acompanhar; ausente = sem pausa. */
   aiStepMs?: number
+  /** Abre um endereço no navegador do sistema; ausente = links não abrem. */
+  openExternal?: (url: string) => void | Promise<void>
+  /** Diz por que uma fórmula não renderiza (null = renderiza); ausente = a IA não é avisada. */
+  checkMath?: (tex: string, display: boolean) => string | null
 }
+
+/** Só endereços de navegador e e-mail: um link de nota nunca abre arquivo nem roda programa. */
+const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
 const NO_STUDY = 'A aba Estudos não está disponível'
 
@@ -178,6 +185,7 @@ export function createSession(deps: SessionDeps): Session {
       },
       onError: deps.onError,
       onFocus: (target) => deps.notifyAiFocus?.(target),
+      checkMath: deps.checkMath,
       stepMs: deps.aiStepMs
     })
     ai = bridge
@@ -392,6 +400,13 @@ export function createSession(deps: SessionDeps): Session {
       await ai?.prepare().catch((error) => deps.onError?.(error))
       deps.writeClipboard(text)
       return { words: countWords(text) }
+    },
+
+    async openExternal(url) {
+      if (typeof url !== 'string' || !SAFE_URL.test(url)) {
+        throw new Error('Este endereço não pode ser aberto pelo app')
+      }
+      await deps.openExternal?.(url)
     },
 
     getUpdateStatus: async () => deps.updates?.status() ?? { state: 'disabled' },

@@ -261,3 +261,170 @@ describe('SidePanel tags, history and duplicate', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 })
+
+describe('SidePanel — Visual and Texto', () => {
+  const RICH = '# Receita\n\n- [ ] farinha\n- [x] ovos\n\nÁrea: $\\pi r^2$'
+  const pressed = (name: string) =>
+    screen.getByRole('button', { name }).getAttribute('aria-pressed')
+
+  it('a note with formatting opens formatted, read-only', () => {
+    setup({ text: RICH })
+    const visual = screen.getByTestId('panel-visual')
+    expect(visual.querySelector('h1')?.textContent).toBe('Receita')
+    expect(visual.querySelector('[data-testid="math"] .katex')).not.toBeNull()
+    expect(screen.queryByLabelText('editor')).toBeNull()
+    expect(pressed('Visual')).toBe('true')
+    expect(pressed('Texto')).toBe('false')
+  })
+
+  it('a plain-text note opens in the editor, as always', () => {
+    setup({ text: 'só texto\nem duas linhas, R$ 5 e #tag' })
+    expect(screen.getByLabelText('editor')).toBeTruthy()
+    expect(screen.queryByTestId('panel-visual')).toBeNull()
+    expect(pressed('Texto')).toBe('true')
+  })
+
+  it('a new note opens in the editor even if it already has formatting', () => {
+    setup({ text: RICH, focusTitle: true })
+    expect(screen.getByLabelText('editor')).toBeTruthy()
+  })
+
+  it('"Texto" shows the raw file to edit, and "Visual" comes back with what was typed', async () => {
+    const { user } = setup({ text: RICH })
+
+    await user.click(screen.getByRole('button', { name: 'Texto' }))
+
+    expect((screen.getByLabelText('editor') as HTMLTextAreaElement).value).toBe(RICH)
+    expect(screen.queryByTestId('panel-visual')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Visual' }))
+    expect(screen.getByTestId('panel-visual').querySelector('h1')).not.toBeNull()
+  })
+
+  it('Ctrl+E switches both ways', async () => {
+    const { user } = setup({ text: RICH })
+
+    await user.keyboard('{Control>}e{/Control}')
+    expect(screen.getByLabelText('editor')).toBeTruthy()
+
+    await user.keyboard('{Control>}e{/Control}')
+    expect(screen.getByTestId('panel-visual')).toBeTruthy()
+  })
+
+  it('typing markup in the editor does not flip the view under the cursor', () => {
+    const base = {
+      noteId: 'N1',
+      baseHash: 'h',
+      status: 'dirty' as const,
+      revision: 1,
+      focusTitle: false
+    }
+    const handlers = {
+      onChange: vi.fn(),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+      onCopy: vi.fn(),
+      onResolve: vi.fn(),
+      onToggleMaximize: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onHighlightChange: vi.fn(),
+      onHighlightDismiss: vi.fn()
+    }
+    const props = {
+      title: 'T',
+      icon: null,
+      color: null,
+      maximized: false,
+      highlightDate: null,
+      today: '2026-11-04',
+      Editor: FakeEditor,
+      ...handlers
+    }
+    const { rerender } = render(<SidePanel panel={{ ...base, text: 'texto simples' }} {...props} />)
+    expect(screen.getByLabelText('editor')).toBeTruthy()
+
+    rerender(<SidePanel panel={{ ...base, text: '# agora com título' }} {...props} />)
+
+    expect(screen.getByLabelText('editor')).toBeTruthy()
+    expect(screen.queryByTestId('panel-visual')).toBeNull()
+  })
+
+  it('waits for the text to arrive before choosing the view', () => {
+    const { rerenderWith } = setupLoading()
+    expect(screen.queryByTestId('panel-visual')).toBeNull()
+    expect(screen.queryByLabelText('editor')).toBeNull()
+
+    rerenderWith({ text: RICH, status: 'saved' })
+
+    expect(screen.getByTestId('panel-visual')).toBeTruthy()
+  })
+
+  it('ticking a task in the formatted view asks to toggle it in the file', async () => {
+    const onToggleTask = vi.fn()
+    const { user } = setup({ text: RICH }, { onToggleTask })
+
+    await user.click(screen.getByRole('checkbox', { name: 'ovos' }))
+
+    expect(onToggleTask).toHaveBeenCalledExactlyOnceWith(1)
+  })
+
+  it('a formatted note that became empty explains how to write', async () => {
+    const { user } = setup({ text: '' })
+    await user.click(screen.getByRole('button', { name: 'Visual' }))
+    expect(screen.getByTestId('panel-visual').textContent).toMatch(/Nota vazia/)
+  })
+
+  it('the word count and the save state are the same in both views', async () => {
+    const { user } = setup({ text: RICH, status: 'saved' })
+    const words = screen.getByTestId('panel-words').textContent
+    await user.click(screen.getByRole('button', { name: 'Texto' }))
+    expect(screen.getByTestId('panel-words').textContent).toBe(words)
+    expect(screen.getByTestId('panel-status').textContent).toBe('Salvo')
+  })
+
+  it('a conflict is still shown above the formatted view', () => {
+    setup({ text: RICH, status: 'conflict', conflict: { text: 'outro', hash: 'x' } })
+    expect(screen.getByRole('alert').textContent).toMatch(/mudou fora do app/)
+    expect(screen.getByTestId('panel-visual')).toBeTruthy()
+  })
+
+  /** Painel ainda carregando; `rerenderWith` entrega o texto, como o store faz. */
+  function setupLoading() {
+    const handlers = {
+      onChange: vi.fn(),
+      onSave: vi.fn(),
+      onClose: vi.fn(),
+      onCopy: vi.fn(),
+      onResolve: vi.fn(),
+      onToggleMaximize: vi.fn(),
+      onRename: vi.fn(),
+      onDelete: vi.fn(),
+      onHighlightChange: vi.fn(),
+      onHighlightDismiss: vi.fn()
+    }
+    const base: PanelState = {
+      noteId: 'N1',
+      text: '',
+      baseHash: '',
+      status: 'loading',
+      revision: 1,
+      focusTitle: false
+    }
+    const view = (panel: PanelState) => (
+      <SidePanel
+        panel={panel}
+        title="T"
+        icon={null}
+        color={null}
+        maximized={false}
+        highlightDate={null}
+        today="2026-11-04"
+        Editor={FakeEditor}
+        {...handlers}
+      />
+    )
+    const { rerender } = render(view(base))
+    return { rerenderWith: (over: Partial<PanelState>) => rerender(view({ ...base, ...over })) }
+  }
+})

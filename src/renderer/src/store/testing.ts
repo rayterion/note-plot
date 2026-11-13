@@ -129,6 +129,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     getAiStatus: async () => ({ state: 'idle' }),
     stopAiMode: async () => {},
     copyAiPrompt: async () => ({ words: 1500 }),
+    openExternal: async () => {},
     on: (event, listener) => {
       if (event === 'boardChanged')
         emitters.emitBoardChanged = listener as FakeApi['emitBoardChanged']

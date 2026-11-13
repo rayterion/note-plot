@@ -18,6 +18,7 @@ import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
 import { folderExists } from './adapters/folderExists'
 import { useTempDir } from './adapters/testing'
 import { FsrsScheduler } from './adapters/FsrsScheduler'
+import { createMathChecker } from '../shared/math'
 import { createSession, type SessionDeps } from './session'
 
 class MemoryConfig implements LocalConfigStore {
@@ -1963,5 +1964,134 @@ describe('AI mode: tags, duplicate and arrange modes', () => {
     await send('2', [{ op: 'setText', id, text: 'apagado por engano' }])
 
     expect(meta.history.texts(id)).toEqual(['receita boa'])
+  })
+})
+
+describe('AI mode: formulas, formatting warnings and links', () => {
+  async function aiSession(opened: string[] = []) {
+    const channel = new MemoryAiChannel()
+    const watcher = new FakeWatcher()
+    const repo = new MemoryNoteRepository()
+    const session = createSession({
+      config: new MemoryConfig(),
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: repo,
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date()
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '9.9.9', platform: 'linux' }),
+      watcher,
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {},
+      createAiChannel: () => channel,
+      checkMath: createMathChecker(),
+      openExternal: (url) => void opened.push(url)
+    })
+    await session.openFolder('/notas')
+    /** `raw` é o arquivo como a IA o escreveria: aqui os escapes do JSON valem de verdade. */
+    async function sendRaw(id: string, raw: string) {
+      channel.putCommands(raw, Date.now())
+      watcher.trigger({ kind: 'ai' })
+      await vi.waitFor(() => expect(channel.result()?.['id']).toBe(id))
+      return channel.result()! as { ok: boolean; results: Record<string, unknown>[] }
+    }
+    await sendRaw('0', '{"id":"0","ops":[{"op":"begin","agent":"Claude","task":"Cards"}]}')
+    return { session, sendRaw, repo }
+  }
+
+  it('a card with correctly escaped LaTeX is stored as LaTeX, with no warnings', async () => {
+    const { sendRaw, repo } = await aiSession()
+
+    const result = await sendRaw(
+      '1',
+      '{"id":"1","ops":[{"op":"createNote","space":"study","title":"Área de $\\\\pi r^2$","text":"$$\\nA = \\\\frac{b \\\\cdot h}{2}\\n$$"}]}'
+    )
+
+    expect(result.ok).toBe(true)
+    expect(result.results[0]).not.toHaveProperty('warnings')
+    expect([...repo.files.values()]).toEqual(['$$\nA = \\frac{b \\cdot h}{2}\n$$'])
+  })
+
+  it('single backslashes (the usual mistake) save the note and come back as warnings', async () => {
+    const { sendRaw, repo } = await aiSession()
+
+    const result = await sendRaw(
+      '1',
+      '{"id":"1","ops":[{"op":"createNote","title":"Ângulo","text":"$\\theta = \\frac{a}{b}$"}]}'
+    )
+
+    expect(result.ok).toBe(true)
+    const warnings = result.results[0]!['warnings'] as string[]
+    expect(warnings.join('\n')).toMatch(/TAB character before "heta"/)
+    expect(warnings.join('\n')).toMatch(/form feed character before "rac"/)
+    // A nota foi gravada mesmo assim: nada é recusado, a IA corrige em seguida.
+    expect([...repo.files.values()]).toHaveLength(1)
+  })
+
+  it('a formula that does not render is reported with the reason, for text and for title', async () => {
+    const { sendRaw } = await aiSession()
+    const created = await sendRaw(
+      '1',
+      '{"id":"1","ops":[{"op":"createNote","ref":"n","title":"Soma","text":"ok $x^2$ e ruim $\\\\frac{1}{$"}]}'
+    )
+    const warnings = created.results[0]!['warnings'] as string[]
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toMatch(/^text: the formula "\\frac\{1\}\{" does not render/)
+
+    const fixed = await sendRaw(
+      '2',
+      '{"id":"2","ops":[{"op":"setText","id":"n","text":"ok $x^2$ e boa $\\\\frac{1}{2}$"}]}'
+    )
+    expect(fixed.results[0]).not.toHaveProperty('warnings')
+
+    const title = await sendRaw(
+      '3',
+      '{"id":"3","ops":[{"op":"setTitle","id":"n","title":"Soma $\\\\naoexiste$"}]}'
+    )
+    expect((title.results[0]!['warnings'] as string[])[0]).toMatch(/^title: the formula/)
+  })
+
+  it('ordinary notes with money, tabs and markup never get warnings', async () => {
+    const { sendRaw } = await aiSession()
+    const result = await sendRaw(
+      '1',
+      JSON.stringify({
+        id: '1',
+        ops: [
+          {
+            op: 'createNote',
+            title: 'Orçamento',
+            text: '# Custos\n\n| item | valor |\n|---|--:|\n| pão | R$ 5 |\n\ncol1\tcol2\n- [ ] pagar US$10'
+          }
+        ]
+      })
+    )
+    expect(result.results[0]).not.toHaveProperty('warnings')
+  })
+
+  it('opens web and mail links outside the app, and refuses everything else', async () => {
+    const opened: string[] = []
+    const { session } = await aiSession(opened)
+
+    await session.openExternal('https://exemplo.com/a')
+    await session.openExternal('mailto:alguem@exemplo.com')
+    for (const bad of [
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+      'C:\\Windows\\cmd.exe',
+      '',
+      ' https://x'
+    ]) {
+      await expect(session.openExternal(bad)).rejects.toThrow(/não pode ser aberto/)
+    }
+    await expect(session.openExternal(undefined as never)).rejects.toThrow(/não pode ser aberto/)
+
+    expect(opened).toEqual(['https://exemplo.com/a', 'mailto:alguem@exemplo.com'])
   })
 })

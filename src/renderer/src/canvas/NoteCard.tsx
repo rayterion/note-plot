@@ -1,10 +1,12 @@
 // Cartão de nota no canvas. Não edita: abrir leva ao painel lateral (arquivos podem ser enormes).
 
-import { Bell, Check, Copy } from 'lucide-react'
-import { checklistLines, type CheckProgress } from '../../../core/checklist'
+import { Bell, Copy } from 'lucide-react'
+import { cardSources } from '../../../core/card'
+import type { CheckProgress } from '../../../core/checklist'
 import { formatDay } from '../../../core/highlight'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
+import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
 import { badgeLabel, badgeTitle } from '../study/badge'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
@@ -38,53 +40,30 @@ const CARD_TAGS = 3
 const tasksLabel = ({ done, total }: CheckProgress) =>
   `${done}/${total} ${total === 1 ? 'tarefa' : 'tarefas'}`
 
-/** O corpo de uma nota curta: texto comum, ou linha a linha quando há tarefas para marcar. */
+/**
+ * O corpo de uma nota curta, com a formatação (títulos, listas, fórmulas, tarefas). Num card de
+ * estudo com pergunta, o cartão mostra só a frente, com as lacunas escondidas: o canvas não entrega
+ * a resposta.
+ */
 function NoteBody({
   preview,
+  isCard,
   onToggleCheck
 }: {
   preview: string
+  isCard: boolean
   onToggleCheck?: (index: number) => void
 }): React.JSX.Element {
-  const lines = checklistLines(preview)
-  if (!lines.some((l) => l.kind === 'check')) {
-    return (
-      <div className="note-body" data-testid="note-body">
-        {preview}
-      </div>
-    )
-  }
+  const front = isCard ? cardSources(preview).front : null
   return (
-    <div className="note-body checklist" data-testid="note-body">
-      {lines.map((line, i) =>
-        line.kind === 'text' ? (
-          <div key={i} className="check-text">
-            {line.text}
-          </div>
-        ) : (
-          // Só a caixinha é botão: o texto da tarefa continua parte do cartão (arrastar, duplo
-          // clique para abrir).
-          <div key={i} className="check-item" data-checked={line.checked || undefined}>
-            <button
-              type="button"
-              role="checkbox"
-              aria-checked={line.checked}
-              aria-label={line.label || 'Tarefa'}
-              className="check-box nodrag"
-              title={line.checked ? 'Desmarcar' : 'Marcar como feita'}
-              onClick={(e) => {
-                e.stopPropagation()
-                onToggleCheck?.(line.index)
-              }}
-              onDoubleClick={(e) => e.stopPropagation()}
-            >
-              {line.checked && <Check size={10} strokeWidth={3} aria-hidden />}
-            </button>
-            <span className="check-label">{line.label}</span>
-          </div>
-        )
-      )}
-    </div>
+    <RichText
+      className="note-body"
+      testId="note-body"
+      source={front ?? preview}
+      cloze={isCard ? 'hide' : 'show'}
+      // Só com o texto inteiro o número da tarefa bate com o do arquivo.
+      onToggleTask={front === null ? onToggleCheck : undefined}
+    />
   )
 }
 
@@ -139,7 +118,7 @@ export function NoteCard({
       <div className="note-head">
         {icon && <NoteIconView icon={icon} />}
         <span className={title ? 'note-title' : 'note-title untitled'}>
-          {title || 'Sem título'}
+          {title ? hasInlineMath(title) ? <RichInline source={title} /> : title : 'Sem título'}
         </span>
         <button
           type="button"
@@ -180,7 +159,9 @@ export function NoteCard({
           )}
         </div>
       )}
-      {!long && preview && <NoteBody preview={preview} onToggleCheck={onToggleCheck} />}
+      {!long && preview && (
+        <NoteBody preview={preview} isCard={Boolean(study)} onToggleCheck={onToggleCheck} />
+      )}
       {long && (
         <div className="note-size" data-testid="note-size">
           {wordsLabel(words)}

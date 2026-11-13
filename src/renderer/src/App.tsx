@@ -388,6 +388,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onTagsChange={(tags) => void state.setNoteTags(panel.noteId, tags)}
                   onHistory={() => void state.openHistory(panel.noteId)}
                   onDuplicate={() => void state.duplicateNote(panel.noteId)}
+                  onToggleTask={(index) => void state.toggleCheck(panel.noteId, index)}
                 />
               )
             }

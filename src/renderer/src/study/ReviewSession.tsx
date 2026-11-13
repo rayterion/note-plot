@@ -1,9 +1,10 @@
 // Sessão de revisão: frente (título) → resposta (conteúdo no leitor) → Errei / Difícil / Bom / Fácil.
 // Com `---` ou lacunas no texto, a frente ganha a pergunta (ver core/card.ts).
 
-import { Copy, PauseCircle, Pencil, SkipForward, Undo2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef } from 'react'
-import { cardFaces } from '../../../core/card'
+import { Copy, Eye, FileText, PauseCircle, Pencil, SkipForward, Undo2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { cardFaces, cardSources } from '../../../core/card'
+import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
 import type { Rating } from '../../../core/model'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
@@ -83,8 +84,11 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
   const current = review.current
   const text = current?.text
   const faces = useMemo(() => (text === undefined ? null : cardFaces(text)), [text])
+  const sources = useMemo(() => (text === undefined ? null : cardSources(text)), [text])
   // Card só de lacunas: a resposta é a própria frente preenchida, sem verso para o leitor.
   const hasBack = faces !== null && (faces.front === null || faces.back.trim() !== '')
+  // Texto cru em vez do card formatado: para quando algo não desenha direito.
+  const [raw, setRaw] = useState(false)
   return (
     <section className="review-session" data-testid="review-session" aria-label="Revisão">
       <header className="review-header">
@@ -102,6 +106,18 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
               </button>
               <button type="button" onClick={onSuspend} title="Tira da fila até reativar">
                 <PauseCircle size={15} /> Pausar
+              </button>
+              <button
+                type="button"
+                aria-pressed={raw}
+                title={
+                  raw
+                    ? 'Voltar a mostrar o card formatado'
+                    : 'Mostrar o texto cru do card, sem formatação nem fórmulas'
+                }
+                onClick={() => setRaw(!raw)}
+              >
+                {raw ? <Eye size={15} /> : <FileText size={15} />} {raw ? 'Visual' : 'Texto'}
               </button>
               <button type="button" onClick={onEdit}>
                 <Pencil size={15} /> Editar
@@ -124,36 +140,60 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
 
       {current ? (
         <div className="review-card">
-          <h1 className="review-front">{title || 'Sem título'}</h1>
+          <h1 className="review-front">
+            {title ? (
+              hasInlineMath(title) && !raw ? (
+                <RichInline source={title} />
+              ) : (
+                title
+              )
+            ) : (
+              'Sem título'
+            )}
+          </h1>
           {current.badge?.changed && (
             <p className="review-changed">Esta nota mudou desde a última revisão.</p>
           )}
-          {faces?.front != null && (
-            <pre
-              className="review-question"
-              data-testid="review-question"
-              data-revealed={review.revealed || undefined}
-            >
-              {review.revealed ? (faces.frontRevealed ?? faces.front) : faces.front}
-            </pre>
-          )}
+          {faces?.front != null &&
+            (raw ? (
+              <pre
+                className="review-question"
+                data-testid="review-question"
+                data-revealed={review.revealed || undefined}
+              >
+                {review.revealed ? (faces.frontRevealed ?? faces.front) : faces.front}
+              </pre>
+            ) : (
+              <div className="review-question" data-revealed={review.revealed || undefined}>
+                <RichText
+                  testId="review-question"
+                  source={sources?.front ?? ''}
+                  cloze={review.revealed ? 'show' : 'hide'}
+                />
+              </div>
+            ))}
           {!review.revealed ? (
             <button type="button" className="review-reveal" onClick={onReveal}>
               Mostrar resposta <kbd>Espaço</kbd>
             </button>
           ) : (
             <>
-              {hasBack && (
-                <div className="review-back">
-                  <Reader
-                    value={faces.back}
-                    revision={0}
-                    onChange={() => {}}
-                    onSave={() => {}}
-                    autoFocus={false}
-                  />
-                </div>
-              )}
+              {hasBack &&
+                (raw ? (
+                  <div className="review-back">
+                    <Reader
+                      value={faces.back}
+                      revision={0}
+                      onChange={() => {}}
+                      onSave={() => {}}
+                      autoFocus={false}
+                    />
+                  </div>
+                ) : (
+                  <div className="review-back review-back-visual">
+                    <RichText testId="review-answer" source={sources?.back ?? ''} cloze="show" />
+                  </div>
+                ))}
               <div className="review-answers">
                 {ANSWERS.map(({ rating, label }) => (
                   <button

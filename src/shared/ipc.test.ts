@@ -69,7 +69,8 @@ const handlers: IpcHandlers = {
   installUpdate: unused,
   getAiStatus: unused,
   stopAiMode: unused,
-  copyAiPrompt: unused
+  copyAiPrompt: unused,
+  openExternal: unused
 }
 
 describe('createApi', () => {

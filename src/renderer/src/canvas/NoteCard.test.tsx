@@ -287,3 +287,79 @@ describe('NoteCard checklist', () => {
     for (const box of screen.getAllByRole('checkbox')) expect(box.className).toContain('nodrag')
   })
 })
+
+describe('NoteCard formatting', () => {
+  it('draws the formatting of a short note instead of the markup', () => {
+    setup({ preview: '## Lista\n- **um**\n- dois e $x^2$' })
+    const body = screen.getByTestId('note-body')
+    expect(body.querySelector('h2')?.textContent).toBe('Lista')
+    expect(body.querySelectorAll('li')).toHaveLength(2)
+    expect(body.querySelector('strong')?.textContent).toBe('um')
+    expect(body.querySelector('.katex')).not.toBeNull()
+    expect(body.textContent).not.toContain('**')
+  })
+
+  it('a formula in the title is drawn; an ordinary title is left alone', () => {
+    setup({ title: 'Área: $\\pi r^2$' })
+    expect(document.querySelector('.note-title .katex')).not.toBeNull()
+    cleanup()
+    setup({ title: 'Custa R$ 5' })
+    expect(document.querySelector('.note-title')?.textContent).toBe('Custa R$ 5')
+    expect(document.querySelector('.note-title .katex')).toBeNull()
+  })
+
+  it('a study card with a question shows only the front: the canvas does not give the answer away', () => {
+    const study = {
+      status: 'new' as const,
+      phase: 'new' as const,
+      due: '',
+      overdueDays: 0,
+      changed: false,
+      nextIn: null
+    }
+    setup({ preview: 'Qual a capital?\n---\nParis', study })
+    expect(screen.getByTestId('note-body').textContent).toBe('Qual a capital?')
+    cleanup()
+
+    setup({ preview: 'A capital é {{c1::Paris}}', study })
+    expect(screen.getByTestId('note-body').textContent).toBe('A capital é …')
+    expect(document.body.textContent).not.toContain('Paris')
+  })
+
+  it('the same text in the Notes tab is shown whole (there is nothing to hide there)', () => {
+    setup({ preview: 'A capital é {{c1::Paris}}', study: null })
+    expect(screen.getByTestId('note-body').textContent).toBe('A capital é Paris')
+  })
+
+  it('a plain study card (no question, no blanks) still shows its content', () => {
+    setup({
+      preview: 'prófase, metáfase',
+      study: {
+        status: 'new',
+        phase: 'new',
+        due: '',
+        overdueDays: 0,
+        changed: false,
+        nextIn: null
+      }
+    })
+    expect(screen.getByTestId('note-body').textContent).toBe('prófase, metáfase')
+  })
+
+  it('tasks on the front of a card with a question are read-only (their number would not match the file)', () => {
+    const onToggleCheck = vi.fn()
+    setup({
+      preview: '- [ ] passo\n---\nresposta',
+      onToggleCheck,
+      study: {
+        status: 'new',
+        phase: 'new',
+        due: '',
+        overdueDays: 0,
+        changed: false,
+        nextIn: null
+      }
+    })
+    expect((screen.getByRole('checkbox') as HTMLButtonElement).disabled).toBe(true)
+  })
+})

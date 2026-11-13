@@ -14,9 +14,11 @@ import {
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { formatDay, isHighlighted } from '../../../core/highlight'
+import { hasRichMarkup } from '../../../core/rich'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import { HighlightDateField } from '../components/HighlightDateField'
 import { TagEditor } from '../components/TagEditor'
+import { RichText } from '../rich/RichText'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
 import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
 
@@ -62,7 +64,12 @@ export interface SidePanelProps {
   /** Abre o histórico de versões do texto. */
   onHistory?: () => void
   onDuplicate?: () => void
+  /** Caixinha de uma tarefa marcada na visão formatada. */
+  onToggleTask?: (index: number) => void
 }
+
+/** Como o texto aparece no painel: formatado (só leitura) ou cru, no editor. */
+export type PanelView = 'visual' | 'raw'
 
 function HighlightRow({
   date,
@@ -181,8 +188,32 @@ export function SidePanel({
   knownTags = [],
   onTagsChange,
   onHistory,
-  onDuplicate
+  onDuplicate,
+  onToggleTask
 }: SidePanelProps): React.JSX.Element {
+  // A visão é decidida uma vez, quando o texto chega: nota com formatação abre formatada; nota em
+  // texto puro (e nota nova) abre no editor, como sempre. Depois disso só o usuário troca: digitar
+  // um `#` no editor não pode virar a tela no meio da frase.
+  const [view, setView] = useState<PanelView | null>(null)
+  if (view === null && panel.status !== 'loading') {
+    setView(!panel.focusTitle && hasRichMarkup(panel.text) ? 'visual' : 'raw')
+  }
+  const visual = view === 'visual'
+  const latestView = useRef(view)
+  useEffect(() => {
+    latestView.current = view
+  })
+  useEffect(() => {
+    // Ctrl+E alterna Visual/Texto, de qualquer lugar do painel.
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'e') return
+      if (latestView.current === null) return
+      e.preventDefault()
+      setView(latestView.current === 'visual' ? 'raw' : 'visual')
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   // A linha da data só ocupa espaço do editor se a nota tem data ou se foi pedida.
   const [askingDate, setAskingDate] = useState(false)
   // O mesmo para as tags: a linha aparece se a nota tem alguma ou se o botão foi clicado.
@@ -197,12 +228,6 @@ export function SidePanel({
       <header className="panel-header">
         {icon && <NoteIconView icon={icon} size={16} />}
         <TitleField title={title} autoFocus={panel.focusTitle} onRename={onRename} />
-        <span className="panel-words" data-testid="panel-words">
-          {wordsLabel(countWords(panel.text))}
-        </span>
-        <span className={`panel-status ${panel.status}`} data-testid="panel-status">
-          {STATUS_LABEL[panel.status]}
-        </span>
         <button
           type="button"
           title="Data de destaque da nota"
@@ -273,6 +298,32 @@ export function SidePanel({
           <X size={15} />
         </button>
       </header>
+      <div className="panel-meta">
+        <span className="panel-words" data-testid="panel-words">
+          {wordsLabel(countWords(panel.text))}
+        </span>
+        <span className={`panel-status ${panel.status}`} data-testid="panel-status">
+          {STATUS_LABEL[panel.status]}
+        </span>
+        <span className="panel-view" role="group" aria-label="Como mostrar o texto">
+          <button
+            type="button"
+            aria-pressed={visual}
+            title="Texto formatado: títulos, listas, tabelas e fórmulas (Ctrl+E)"
+            onClick={() => setView('visual')}
+          >
+            Visual
+          </button>
+          <button
+            type="button"
+            aria-pressed={!visual}
+            title="Texto cru do arquivo, para editar (Ctrl+E)"
+            onClick={() => setView('raw')}
+          >
+            Texto
+          </button>
+        </span>
+      </div>
       {(askingDate || highlightDate !== null) && (
         <HighlightRow
           date={highlightDate}
@@ -321,15 +372,26 @@ export function SidePanel({
         </div>
       )}
       <div className="panel-editor">
-        {panel.status !== 'loading' && (
-          <Editor
-            value={panel.text}
-            revision={panel.revision}
-            onChange={onChange}
-            onSave={onSave}
-            autoFocus={!panel.focusTitle}
-          />
-        )}
+        {panel.status !== 'loading' &&
+          (visual ? (
+            <div className="panel-visual" data-testid="panel-visual" tabIndex={0}>
+              {panel.text.trim() === '' ? (
+                <p className="panel-visual-empty">
+                  Nota vazia. Passe para <strong>Texto</strong> para escrever.
+                </p>
+              ) : (
+                <RichText source={panel.text} cloze="show" onToggleTask={onToggleTask} />
+              )}
+            </div>
+          ) : (
+            <Editor
+              value={panel.text}
+              revision={panel.revision}
+              onChange={onChange}
+              onSave={onSave}
+              autoFocus={!panel.focusTitle}
+            />
+          ))}
       </div>
     </aside>
   )

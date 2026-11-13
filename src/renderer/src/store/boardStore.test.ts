@@ -110,6 +110,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     getAiStatus: async () => ({ state: 'idle' }),
     stopAiMode: fail,
     copyAiPrompt: fail,
+    openExternal: fail,
     on: (event, listener) => {
       if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged
       else if (event === 'semanticStatus') emitSemantic = listener as typeof emitSemantic

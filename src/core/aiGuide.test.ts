@@ -1,3 +1,7 @@
+import { textWarnings } from './aiChecks'
+import { cardSources } from './card'
+import { mathFormulas, parseRich } from './rich'
+import { createMathChecker } from '../shared/math'
 import { describe, expect, it } from 'vitest'
 import { AI_OPS } from './aiBridge'
 import { aiGuide, aiPrompt } from './aiGuide'
@@ -73,5 +77,80 @@ describe('aiGuide', () => {
 
   it('has no absolute path: the folder may be shared between systems', () => {
     expect(guide).not.toMatch(/[A-Z]:\\|\/home\//)
+  })
+})
+
+describe('aiGuide — formatting and flashcards', () => {
+  const guide = aiGuide()
+  const section = guide.slice(guide.indexOf('## Formatting'))
+
+  it('teaches the formatting the app draws, formulas included', () => {
+    for (const piece of [
+      '# Title',
+      '**bold**',
+      '- [ ] task',
+      '[!NOTE]',
+      '$x^2$',
+      '$$',
+      '\\ce{',
+      '---'
+    ]) {
+      expect(section, piece).toContain(piece)
+    }
+    expect(section).toMatch(/switch to the raw text/i)
+  })
+
+  it('every callout type it lists is one the app draws as a box', () => {
+    const listed = [...section.matchAll(/`(NOTE|TIP|IMPORTANT|WARNING|CAUTION|EXAMPLE)`/g)].map(
+      (m) => m[1]!
+    )
+    expect(new Set(listed).size).toBe(6)
+    for (const type of listed) {
+      expect(parseRich(`> [!${type}]\n> x`)[0]).toMatchObject({
+        t: 'quote',
+        kind: expect.any(String)
+      })
+    }
+  })
+
+  it('warns about doubling backslashes in JSON, and says a .txt is not JSON', () => {
+    expect(section).toMatch(/every LaTeX backslash must be doubled/)
+    expect(section).toContain('"$\\\\frac{a}{b}$"')
+    expect(section).toMatch(/single backslashes/)
+    expect(section).toMatch(/`warnings`/)
+  })
+
+  it('the example card in JSON stores exactly the card text shown above it', () => {
+    const shown = /as it is stored in the \.txt file:\n\n```\n([\s\S]*?)\n```/.exec(section)![1]!
+    const command = [...section.matchAll(/```json\n([\s\S]*?)```/g)]
+      .map((m) => JSON.parse(m[1]!) as { op: string; text: string; space: string })
+      .find((c) => c.op === 'createNote')!
+    expect(command.text).toBe(shown)
+    expect(command.space).toBe('study')
+  })
+
+  it('the example card really works: a question, an answer, a box, and formulas that render', () => {
+    const shown = /as it is stored in the \.txt file:\n\n```\n([\s\S]*?)\n```/.exec(section)![1]!
+    const { front, back } = cardSources(shown)
+    expect(front).toBe('What is the area of a triangle with base $b$ and height $h$?')
+    const blocks = parseRich(back)
+    expect(blocks.map((b) => b.t)).toEqual(['math', 'paragraph', 'quote'])
+    expect(blocks[2]).toMatchObject({ kind: 'warning' })
+    const check = createMathChecker()
+    const formulas = mathFormulas(shown)
+    expect(formulas.length).toBeGreaterThanOrEqual(4)
+    for (const f of formulas) expect(check(f.tex, f.display), f.tex).toBeNull()
+    expect(textWarnings('text', shown, check)).toEqual([])
+  })
+
+  it('the blank example hides a formula with braces', () => {
+    const example = /A card with blanks: `(.+)`/.exec(section)![1]!
+    expect(cardSources(example).blanks).toBe(1)
+    expect(mathFormulas(example).map((f) => f.tex)).toEqual(['x^n', 'n x^{n-1}'])
+  })
+
+  it('the formatting table itself is a table the app can draw', () => {
+    const table = parseRich(section).find((b) => b.t === 'table')
+    expect(table?.t === 'table' && table.rows.length).toBeGreaterThanOrEqual(12)
   })
 })

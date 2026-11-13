@@ -18,6 +18,91 @@ const SYSTEM_NAMES: Record<string, string> = {
   darwin: 'macOS'
 }
 
+/**
+ * O que a visão formatada desenha (core/rich.ts) e como escrever bons cards. Em linhas de aspas
+ * simples: o texto tem muita barra e muita crase, e num template seria ilegível.
+ */
+const FORMATTING = [
+  '## Formatting',
+  '',
+  'Notes are plain .txt files, and the app shows them formatted: headings, lists, tables, boxes and',
+  'LaTeX formulas. The user can always switch to the raw text. Use formatting to make notes and',
+  'flashcards easy to read. Only what is listed here is formatted; anything else is shown as typed.',
+  '',
+  '| Write | The user sees |',
+  '| --- | --- |',
+  '| `# Title`, `## Section`, down to `######` | Headings. A space after the `#` is required: `#word` is a hashtag. |',
+  '| `**bold**`, `*italic*`, `~~struck~~`, `==highlighted==` | Emphasis. |',
+  '| `` `code` `` | Inline code, shown literally. |',
+  '| `- item` or `1. item`; indent two spaces to nest | Bullet and numbered lists. |',
+  '| `- [ ] task`, `- [x] done` | Checkboxes the user can tick. |',
+  '| `> text` | Quote. |',
+  '| `> [!NOTE]` as the first line of a quote | A colored box. Types: `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`, `EXAMPLE`. Text after the `]` becomes the title of the box. |',
+  '| A line of three backticks, optionally followed by a language, then code, then three backticks | Code block. |',
+  '| `| a | b |` over `| --- | --- |` | Table. `:--`, `:-:` and `--:` in the second line align a column. |',
+  '| `---` alone on a line | Horizontal rule. In a flashcard, the first one separates question from answer. |',
+  '| `[text](https://example.com)` | Link, opened in the browser. Only http, https and mailto. |',
+  '| `$x^2$` or `\\(x^2\\)` | Formula inside a sentence. |',
+  '| `$$` on its own line, the formula, `$$` on its own line (or `\\[` and `\\]`) | Centered formula. |',
+  '',
+  '- Line breaks are kept as written. A blank line starts a new paragraph.',
+  '- Formulas are LaTeX rendered by KaTeX: fractions, roots, sums, integrals, limits, vectors,',
+  '  matrices (`pmatrix`, `bmatrix`), `cases`, `aligned`, and `\\text{words}`. Chemistry works with',
+  '  `\\ce{H2O + CO2 -> H2CO3}`. There are no packages, no `\\newcommand`, no TikZ and no images.',
+  '- Money is safe: `R$ 50` and `US$5` are not formulas. To show a character that would otherwise',
+  '  format, put a backslash before it: `\\$`, `\\*`, `\\_`, `\\#`.',
+  '- No HTML: tags are shown as text.',
+  '- A title may contain a formula (`Derivative of $x^2$`), and nothing else is formatted in it.',
+  '',
+  '### Backslashes in commands.json',
+  '',
+  'In commands.json every LaTeX backslash must be doubled, because it is JSON: write',
+  '`"$\\\\frac{a}{b}$"` to store `$\\frac{a}{b}$`. A single backslash does not fail: JSON silently turns',
+  '`\\t`, `\\f`, `\\b`, `\\r` and `\\n` into control characters, so `"\\theta"` is stored as a TAB followed',
+  'by `heta`, and `\\frac`, `\\beta`, `\\rho` and `\\neq` break the same way. When you edit a .txt file',
+  'directly, it is not JSON: write single backslashes there.',
+  '',
+  'The answers to `createNote`, `setText` and `setTitle` carry a `warnings` list when a formula does',
+  'not render or when the text has one of those control characters. The note was saved anyway: read',
+  'the warnings, fix the text and send it again with `setText` or `setTitle`.',
+  '',
+  '### Writing good flashcards',
+  '',
+  'In the study tab each note is a card. The title is always shown. What comes next decides the rest:',
+  '',
+  '- Only text: the title is the question and the whole text is the answer.',
+  '- Text, a line with only `---`, more text: the first part is the question, shown under the title;',
+  '  the second is the answer, shown when the user reveals it.',
+  '- `{{c1::answer}}` hides a word or a formula until the card is revealed. `{{c1::answer::hint}}`',
+  '  shows the hint in its place. A card made only of blanks needs no `---`.',
+  '',
+  'Good cards ask one thing. Put the answer first and the explanation after it. Use a centered',
+  'formula for the result, a `[!TIP]` box for a mnemonic, a `[!WARNING]` box for the usual mistake,',
+  'and a table when the card compares things. Keep the title short: it is what the canvas shows.',
+  '',
+  'The text of a card, as it is stored in the .txt file:',
+  '',
+  '```',
+  'What is the area of a triangle with base $b$ and height $h$?',
+  '---',
+  '$$',
+  'A = \\frac{b \\cdot h}{2}$$',
+  '',
+  'Half of the rectangle with the same base and height.',
+  '',
+  '> [!WARNING] Usual mistake',
+  '> $h$ is measured at a right angle to the base, not along a side.',
+  '```',
+  '',
+  'The same card in a command (note the doubled backslashes):',
+  '',
+  '```json',
+  '{ "op": "createNote", "space": "study", "title": "Area of a triangle", "text": "What is the area of a triangle with base $b$ and height $h$?\\n---\\n$$\\nA = \\\\frac{b \\\\cdot h}{2}$$\\n\\nHalf of the rectangle with the same base and height.\\n\\n> [!WARNING] Usual mistake\\n> $h$ is measured at a right angle to the base, not along a side." }',
+  '```',
+  '',
+  'A card with blanks: `The derivative of $x^n$ is {{c1::$n x^{n-1}$::power rule}}.`'
+].join('\n')
+
 export function aiGuide(): string {
   return `# Note Plot: guide for AI assistants
 
@@ -187,13 +272,13 @@ Details:
   \`recent\` puts the last edited first).
 - Checklists: a line starting with \`[ ]\` or \`[x]\` (optionally after \`- \`) is a task the user can
   tick on the card. \`search\` finds notes with open ones with \`tarefas:abertas\`.
-- Flashcards with a question longer than the title: put the question in the text, then a line with
-  only \`---\`, then the answer. \`{{c1::answer}}\` (or \`{{c1::answer::hint}}\`) hides a word until
-  the user reveals it.
+- Formatting, formulas and flashcards: see "Formatting" below.
 - Every text change keeps the previous version in the note's history, so the user can go back.
 - Search filters, combinable with text: \`cat:name\` (block; \`cat:nenhuma\` = none), \`tag:name\`,
   \`data:2026-11\` (modified; also \`>X\`, \`<X\`, \`X..Y\`, \`hoje\`, \`ontem\`, \`7d\`), \`ligada:title\` (wired to),
   \`cor:azul\`, \`icone:prompt\`, \`estado:novo\`, \`vence:hoje\`, \`tarefas:abertas\`. Without \`space\`, it searches both tabs.
+
+${FORMATTING}
 
 Left out on purpose, because they belong to the user: emptying the trash, and answering flashcards
 (reviews are the record of what they remember).

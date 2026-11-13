@@ -2,6 +2,7 @@
 // .noteplot/ai/commands.json, o app executa pelos mesmos caminhos da janela (lixeira, sem
 // sobreposição, cards de estudo) e responde em result.json. Protocolo completo em aiGuide.ts.
 
+import { textWarnings, type MathChecker } from './aiChecks'
 import { isArrangeMode, type ArrangeMode } from './arrange'
 import type { CreateNoteInput, NoteHighlight, NoteSummary, NoteText, TrashItem } from './board'
 import { isDay } from './highlight'
@@ -127,6 +128,8 @@ export interface AiBridgeDeps {
   onError?: (error: unknown) => void
   /** Pede à janela para mostrar o que a IA está fazendo. Sempre depois do board que o contém. */
   onFocus?: (target: AiFocus) => void
+  /** Diz por que uma fórmula não renderiza; ausente = as fórmulas não são conferidas. */
+  checkMath?: MathChecker
   /** Pausa por operação, para dar tempo de ver; sem ela, o lote roda de uma vez. */
   stepMs?: number
   wait?: (ms: number) => Promise<void>
@@ -332,7 +335,13 @@ function idOfResult(raw: string | null): string | null {
 }
 
 export function createAiBridge(deps: AiBridgeDeps): AiBridge {
-  const { channel, ops, view, now, onStatus, onBoardChanged, onError, onFocus } = deps
+  const { channel, ops, view, now, onStatus, onBoardChanged, onError, onFocus, checkMath } = deps
+
+  /** Avisos sobre o que acabou de ser gravado (fórmula que não renderiza, barra não duplicada). */
+  const warned = (answer: Answer, parts: [where: string, text: string][]): Answer => {
+    const warnings = parts.flatMap(([where, text]) => textWarnings(where, text, checkMath))
+    return warnings.length > 0 ? { ...answer, warnings } : answer
+  }
   const { stepMs = 0, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms)) } = deps
 
   let status: AiStatus = { state: 'idle' }
@@ -393,7 +402,10 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
       if (Object.keys(style).length > 0) await ops.setNoteStyle(note.id, style)
       if (tags.length > 0) await ops.setNoteTags(note.id, tags)
       if (highlightDate) await ops.setNoteHighlights([{ id: note.id, date: highlightDate }])
-      return { id: note.id, fileName: note.fileName }
+      return warned({ id: note.id, fileName: note.fileName }, [
+        ['title', str(a, 'title')],
+        ['text', optionalText(a, 'text') ?? '']
+      ])
     },
     async setText(a) {
       const noteId = id(a, 'id')
@@ -402,7 +414,11 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
         optionalText(a, 'text') ?? '',
         optionalText(a, 'baseHash') ?? null
       )
-      if (result.ok) return { id: noteId, hash: result.note.hash }
+      if (result.ok) {
+        return warned({ id: noteId, hash: result.note.hash }, [
+          ['text', optionalText(a, 'text') ?? '']
+        ])
+      }
       throw new Error(
         result.disk
           ? `The note changed on disk (current hash ${result.disk.hash}): read it again.`
@@ -412,7 +428,7 @@ export function createAiBridge(deps: AiBridgeDeps): AiBridge {
     async setTitle(a) {
       const noteId = id(a, 'id')
       const { fileName } = await ops.setNoteTitle(noteId, str(a, 'title'))
-      return { id: noteId, fileName }
+      return warned({ id: noteId, fileName }, [['title', str(a, 'title')]])
     },
     async moveNote(a) {
       await ops.moveNote(id(a, 'id'), point(a['position']))

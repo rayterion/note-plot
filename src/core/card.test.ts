@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { cardFaces, fillClozes, hideClozes, splitAtSeparator } from './card'
+import {
+  cardFaces,
+  cardSources,
+  fillClozes,
+  findClozes,
+  hideClozes,
+  splitAtSeparator
+} from './card'
 import { findTemplateVars } from './template'
 
 describe('splitAtSeparator', () => {
@@ -117,5 +124,71 @@ describe('cardFaces', () => {
 
   it('empty content', () => {
     expect(cardFaces('')).toEqual({ front: null, frontRevealed: null, back: '', blanks: 0 })
+  })
+})
+
+describe('blanks with LaTeX inside', () => {
+  it('braces of a formula do not end the blank early', () => {
+    const text = 'A área é {{c1::$\\frac{b \\cdot h}{2}$}}.'
+    expect(hideClozes(text)).toEqual({ text: 'A área é [...].', blanks: 1 })
+    expect(fillClozes(text)).toBe('A área é $\\frac{b \\cdot h}{2}$.')
+  })
+
+  it('a formula ending in a brace, right before the closing braces', () => {
+    expect(fillClozes('{{c1::\\sqrt{x}}}')).toBe('\\sqrt{x}')
+    expect(fillClozes('{{c1::$x^{2}$::potência}} e {{c2::$e^{i\\pi}$}}')).toBe(
+      '$x^{2}$ e $e^{i\\pi}$'
+    )
+  })
+
+  it('the hint separator inside braces belongs to the answer', () => {
+    expect(findClozes('{{c1::\\text{a::b}::dica}}')).toEqual([
+      { start: 0, end: 25, answer: '\\text{a::b}', hint: 'dica' }
+    ])
+  })
+
+  it('escaped braces are text, not grouping', () => {
+    expect(fillClozes('{{c1::\\{1, 2\\}}}')).toBe('\\{1, 2\\}')
+  })
+
+  it('a blank that never closes is left as written, and later ones still work', () => {
+    expect(hideClozes('{{c1::aberta e {{c2::ok}}')).toEqual({
+      text: '{{c1::aberta e [...]',
+      blanks: 1
+    })
+    expect(hideClozes('{{c1::sem fim')).toEqual({ text: '{{c1::sem fim', blanks: 0 })
+  })
+
+  it('reports where each blank is', () => {
+    const text = 'a {{c1::b}} c {{c2::d::e}}'
+    const found = findClozes(text)
+    expect(found.map((c) => text.slice(c.start, c.end))).toEqual(['{{c1::b}}', '{{c2::d::e}}'])
+    expect(found.map((c) => c.hint)).toEqual([null, 'e'])
+  })
+})
+
+describe('cardSources (raw text of each side, to be drawn with formatting)', () => {
+  it('a plain note: no front, the whole text behind', () => {
+    expect(cardSources('# Título\ntexto')).toEqual({
+      front: null,
+      back: '# Título\ntexto',
+      blanks: 0
+    })
+  })
+
+  it('with a separator, each side keeps its own markup, blanks included', () => {
+    expect(cardSources('**P** {{c1::x}}\n---\n- R')).toEqual({
+      front: '**P** {{c1::x}}',
+      back: '- R',
+      blanks: 1
+    })
+  })
+
+  it('only blanks: the whole text is the front and there is no back', () => {
+    expect(cardSources('A {{c1::$x^{2}$}}\n')).toEqual({
+      front: 'A {{c1::$x^{2}$}}',
+      back: '',
+      blanks: 1
+    })
   })
 })

@@ -33,6 +33,11 @@ export const SHORTCUTS: Shortcut[] = [
     action: 'duplicateNote'
   },
   { keys: 'Ctrl+S', description: 'Salvar agora (o painel também salva sozinho)' },
+  {
+    keys: 'Ctrl+E no painel',
+    description:
+      'Alternar entre Visual (títulos, listas, tabelas, fórmulas) e Texto (o arquivo cru, para editar)'
+  },
   { keys: 'Ctrl+F no painel', description: 'Localizar e substituir no texto' },
   {
     keys: 'Ctrl+= / Ctrl+- no painel',

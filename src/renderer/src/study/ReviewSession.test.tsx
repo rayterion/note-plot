@@ -69,7 +69,7 @@ describe('ReviewSession', () => {
 
   it('revealed: shows the content and the four answers with the next interval', () => {
     setup({ review: review({ revealed: true }) })
-    expect(screen.getByTestId('reader').textContent).toContain('Profase')
+    expect(screen.getByTestId('review-answer').textContent).toContain('Profase')
     expect(
       screen
         .getAllByRole('button', { name: /^(Errei|Difícil|Bom|Fácil)/ })
@@ -143,7 +143,7 @@ describe('ReviewSession — question and answer inside the note (--- and blanks)
   it('a plain note has no question under the title, and reveals the whole content', () => {
     setup({ review: card('explicação inteira', true) })
     expect(screen.queryByTestId('review-question')).toBeNull()
-    expect(screen.getByTestId('reader').textContent).toBe('explicação inteira')
+    expect(screen.getByTestId('review-answer').textContent).toBe('explicação inteira')
   })
 
   it('shows what comes before --- as the question, hiding the answer', () => {
@@ -156,18 +156,25 @@ describe('ReviewSession — question and answer inside the note (--- and blanks)
   it('after revealing, keeps the question and shows only the answer in the reader', () => {
     setup({ review: card('Qual a capital da França?\n---\nParis', true) })
     expect(screen.getByTestId('review-question').textContent).toBe('Qual a capital da França?')
-    expect(screen.getByTestId('reader').textContent).toBe('Paris')
+    expect(screen.getByTestId('review-answer').textContent).toBe('Paris')
   })
 
   it('hides the blanks in front and fills them in when revealed, with no empty reader', () => {
     const text = 'A {{c1::mitocôndria}} produz {{c2::ATP::energia}}.'
     setup({ review: card(text) })
-    expect(screen.getByTestId('review-question').textContent).toBe('A [...] produz [energia].')
+    // Lacuna escondida: reticências, ou a dica.
+    expect(screen.getByTestId('review-question').textContent).toBe('A … produz energia.')
+    expect(screen.getAllByTestId('blank')).toHaveLength(2)
     expect(document.body.textContent).not.toContain('mitocôndria')
     cleanup()
 
     setup({ review: card(text, true) })
     expect(screen.getByTestId('review-question').textContent).toBe('A mitocôndria produz ATP.')
+    expect(screen.getAllByTestId('answer').map((a) => a.textContent)).toEqual([
+      'mitocôndria',
+      'ATP'
+    ])
+    expect(screen.queryByTestId('review-answer')).toBeNull()
     expect(screen.queryByTestId('reader')).toBeNull()
     // Sem verso para ler, as respostas continuam ali para dar a nota.
     expect(screen.getByRole('button', { name: /Bom/ })).toBeTruthy()
@@ -175,13 +182,14 @@ describe('ReviewSession — question and answer inside the note (--- and blanks)
 
   it('the question keeps its line breaks', () => {
     setup({ review: card('linha 1\nlinha 2\n---\nresposta') })
-    expect(screen.getByTestId('review-question').tagName).toBe('PRE')
-    expect(screen.getByTestId('review-question').textContent).toBe('linha 1\nlinha 2')
+    const question = screen.getByTestId('review-question')
+    expect(question.textContent).toBe('linha 1linha 2')
+    expect(question.querySelectorAll('br')).toHaveLength(1)
   })
 
-  it('an empty note still reveals an (empty) reader, as before', () => {
+  it('an empty note still reveals an (empty) answer, as before', () => {
     setup({ review: card('', true) })
-    expect(screen.getByTestId('reader').textContent).toBe('')
+    expect(screen.getByTestId('review-answer').textContent).toBe('')
   })
 
   it('Space still reveals and the keys still answer on a card with a question', async () => {
@@ -193,5 +201,80 @@ describe('ReviewSession — question and answer inside the note (--- and blanks)
     const revealed = setup({ review: card('P\n---\nR', true) })
     await revealed.user.keyboard('3')
     expect(revealed.onAnswer).toHaveBeenCalledWith(3)
+  })
+})
+
+describe('ReviewSession — formatted card, with the raw text one click away', () => {
+  const card = (text: string, revealed = false) =>
+    review({ current: { ...review().current!, text }, revealed })
+  const rich = '## Definição\n\nA área é $\\frac{b \\cdot h}{2}$.\n\n- **base**\n- altura'
+
+  it('draws headings, lists and formulas in the answer instead of the markup', () => {
+    setup({ review: card(rich, true) })
+    const answer = screen.getByTestId('review-answer')
+    expect(answer.querySelector('h2')?.textContent).toBe('Definição')
+    expect(answer.querySelectorAll('li')).toHaveLength(2)
+    expect(answer.querySelector('strong')?.textContent).toBe('base')
+    expect(answer.querySelector('[data-testid="math"] .katex')).not.toBeNull()
+    expect(answer.textContent).not.toContain('**')
+    expect(answer.textContent).not.toContain('##')
+  })
+
+  it('"Texto" shows the raw file in the reader; "Visual" brings the card back', async () => {
+    const h = setup({ review: card(rich, true) })
+
+    await h.user.click(screen.getByRole('button', { name: /Texto/ }))
+
+    expect(screen.getByTestId('reader').textContent).toBe(rich)
+    expect(screen.queryByTestId('review-answer')).toBeNull()
+
+    await h.user.click(screen.getByRole('button', { name: /Visual/ }))
+
+    expect(screen.queryByTestId('reader')).toBeNull()
+    expect(screen.getByTestId('review-answer')).toBeTruthy()
+  })
+
+  it('the raw view of the question still hides the blanks before revealing', async () => {
+    const h = setup({ review: card('A {{c1::zebra}} tem listras\n---\nresposta') })
+
+    await h.user.click(screen.getByRole('button', { name: /Texto/ }))
+
+    expect(screen.getByTestId('review-question').tagName).toBe('PRE')
+    expect(screen.getByTestId('review-question').textContent).toBe('A [...] tem listras')
+    expect(document.body.textContent).not.toContain('zebra')
+  })
+
+  it('a formula in the title is drawn in the heading', () => {
+    setup({ title: 'Derivada de $x^2$' })
+    const heading = screen.getByRole('heading', { level: 1 })
+    expect(heading.querySelector('.katex')).not.toBeNull()
+    expect(heading.textContent).toContain('Derivada de')
+  })
+
+  it('a broken formula shows its source, marked, and the rest of the card still renders', () => {
+    setup({ review: card('antes $\\frac{1}{$ depois\n\n- item', true) })
+    const answer = screen.getByTestId('review-answer')
+    const error = screen.getByTestId('math-error')
+    expect(error.textContent).toBe('$\\frac{1}{$')
+    expect(error.getAttribute('title')).toMatch(/Fórmula inválida/)
+    expect(answer.textContent).toContain('antes')
+    expect(answer.querySelectorAll('li')).toHaveLength(1)
+  })
+
+  it('a formula hidden in a blank is not in the page before revealing', () => {
+    setup({ review: card('A área é {{c1::$\\pi r^{2}$}}') })
+    expect(screen.queryByTestId('math')).toBeNull()
+    expect(document.body.innerHTML).not.toContain('pi r')
+    cleanup()
+
+    setup({ review: card('A área é {{c1::$\\pi r^{2}$}}', true) })
+    expect(screen.getByTestId('answer').querySelector('.katex')).not.toBeNull()
+  })
+
+  it('tasks inside a card are shown but cannot be ticked during the review', () => {
+    setup({ review: card('- [ ] passo um\n- [x] passo dois', true) })
+    const boxes = screen.getAllByRole('checkbox') as HTMLButtonElement[]
+    expect(boxes.map((b) => b.disabled)).toEqual([true, true])
+    expect(boxes.map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true'])
   })
 })

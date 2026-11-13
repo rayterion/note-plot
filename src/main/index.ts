@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppImageUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
@@ -10,6 +10,7 @@ import { createStudy } from '../core/studyService'
 import { createUlid } from '../core/ulid'
 import { createUpdates, updateMode, type UpdateMode } from '../core/update'
 import { eventChannel, registerHandlers } from '../shared/ipc'
+import { createMathChecker } from '../shared/math'
 import { ChokidarFolderWatcher } from './adapters/ChokidarFolderWatcher'
 import { ElectronUpdater, updateConfigYml } from './adapters/ElectronUpdater'
 import { FsAiChannel } from './adapters/FsAiChannel'
@@ -149,7 +150,9 @@ const session = createSession({
   createAiChannel: (folder) => new FsAiChannel(folder),
   notifyAi: (status) => mainWindow?.webContents.send(eventChannel('aiStatus'), status),
   notifyAiFocus: (target) => mainWindow?.webContents.send(eventChannel('aiFocus'), target),
-  aiStepMs: AI_STEP_MS
+  aiStepMs: AI_STEP_MS,
+  openExternal: (url) => shell.openExternal(url),
+  checkMath: createMathChecker()
 })
 
 function createWindow(): void {
@@ -171,6 +174,9 @@ function createWindow(): void {
     scheduleUpdateChecks()
   })
   mainWindow.on('closed', () => (mainWindow = null))
+  // A janela é só o app: um link de nota abre no navegador (canal openExternal), nunca aqui dentro.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault())
 
   if (process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])

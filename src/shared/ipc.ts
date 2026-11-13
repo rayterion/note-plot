@@ -153,6 +153,8 @@ export interface IpcHandlers {
   stopAiMode: () => Promise<void>
   /** Copia o prompt com a pasta aberta e o protocolo inteiro. */
   copyAiPrompt: () => Promise<{ words: number }>
+  /** Abre um link de uma nota no navegador do sistema (só http, https e mailto). */
+  openExternal: (url: string) => Promise<void>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -214,7 +216,8 @@ export const IPC_CHANNELS = [
   'installUpdate',
   'getAiStatus',
   'stopAiMode',
-  'copyAiPrompt'
+  'copyAiPrompt',
+  'openExternal'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.

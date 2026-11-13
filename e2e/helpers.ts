@@ -167,8 +167,14 @@ export async function closePanel(win: Page): Promise<void> {
   await win.getByTestId('side-panel').waitFor({ state: 'detached' })
 }
 
+/** Abre a nota e garante a visão "Texto" (o editor): nota com formatação abre na visão formatada. */
 export async function openNoteInPanel(win: Page, noteId: string): Promise<void> {
   await win.locator(`[data-note-id="${noteId}"]`).getByTestId('note-card').dblclick()
+  const visual = win.getByTestId('panel-visual')
+  await panelEditor(win).or(visual).waitFor()
+  if ((await visual.count()) > 0) {
+    await win.getByTestId('side-panel').getByRole('button', { name: 'Texto' }).click()
+  }
   await panelEditor(win).waitFor()
 }
 
