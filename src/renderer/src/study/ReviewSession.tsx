@@ -22,6 +22,8 @@ export interface ReviewSessionProps {
   onEdit: () => void
   onCopy: () => void
   onClose: () => void
+  /** Seletor das seções (blocos), para trocar o recorte a qualquer momento. */
+  sections?: React.ReactNode
 }
 
 const ANSWERS: { rating: Rating; label: string }[] = [
@@ -50,7 +52,8 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
     onSuspend,
     onEdit,
     onCopy,
-    onClose
+    onClose,
+    sections
   } = props
   const latest = useRef(props)
   useEffect(() => {
@@ -137,6 +140,7 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
           </button>
         </div>
       </header>
+      {sections && <div className="review-sections">{sections}</div>}
 
       {current ? (
         <div className="review-card">
@@ -214,6 +218,7 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
       ) : (
         <div className="review-done">
           <h1>Tudo revisado por agora!</h1>
+          {review.blockIds && <p>Nada mais nestas seções. Escolha outras acima para continuar.</p>}
           <p>
             {review.done} {review.done === 1 ? 'revisão' : 'revisões'} nesta sessão.
           </p>

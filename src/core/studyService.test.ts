@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { NoteView } from './board'
 import { contentHash } from './hash'
 import type { CardState } from './model'
+import { NO_BLOCK } from './study'
 import { createStudy, type StudyDeps } from './studyService'
 import { FakeScheduler, memoryStudy } from './testing/memory'
 
@@ -76,6 +77,41 @@ describe('cards', () => {
     await study.sync([note('A')])
 
     expect(repo.cards.items.has('A')).toBe(true)
+  })
+})
+
+describe('sections (blocks) to review', () => {
+  const notes = [
+    note('A', { categoryIds: ['BIO'] }),
+    note('B', { categoryIds: ['BIO', 'HIS'] }),
+    note('C', { categoryIds: ['HIS'] }),
+    note('SOLTA'),
+    note('OUTRA', { space: 'notes', categoryIds: ['BIO'] })
+  ]
+
+  it('the queue mixes the chosen sections; none chosen is everything', async () => {
+    const study = createStudy(deps())
+    await study.load(notes)
+
+    expect(study.queue(notes, ['HIS']).map((q) => q.noteId)).toEqual(['B', 'C'])
+    expect(study.queue(notes, ['BIO', NO_BLOCK]).map((q) => q.noteId)).toEqual(['A', 'B', 'SOLTA'])
+    expect(study.queue(notes)).toHaveLength(4)
+  })
+
+  it('counts what each section has to review now, only with Estudos cards', async () => {
+    const study = createStudy(deps())
+    await study.load(notes)
+
+    expect(study.sectionCounts(notes)).toEqual({ BIO: 2, HIS: 2, [NO_BLOCK]: 1 })
+  })
+
+  it('a reviewed card leaves the count of every section it is in', async () => {
+    const study = createStudy(deps())
+    await study.load(notes)
+
+    await study.review(notes[1]!, 3, 1000)
+
+    expect(study.sectionCounts(notes)).toEqual({ BIO: 1, HIS: 1, [NO_BLOCK]: 1 })
   })
 })
 

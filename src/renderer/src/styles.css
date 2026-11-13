@@ -1227,6 +1227,61 @@ body.resizing {
   font-weight: 600;
 }
 
+/* Seções (blocos) a revisar: chips no painel de estudos e no topo da sessão */
+.section-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 10px;
+  max-height: 96px;
+  overflow-y: auto;
+}
+
+.section-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.section-chip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.section-chip[data-empty='true']:not([aria-pressed='true']) {
+  color: var(--muted);
+}
+
+.section-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+.review-sections {
+  padding: 0 16px 8px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.review-sections .section-picker {
+  margin-top: 8px;
+  max-height: 64px;
+}
+
 .study-review:disabled {
   background: var(--line);
   color: var(--muted);

@@ -22,6 +22,7 @@ import { Toast } from './components/Toast'
 import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
 import { ReviewSession } from './study/ReviewSession'
+import { SectionPicker, sectionOptions } from './study/SectionPicker'
 import { SelectionReviewBar } from './study/SelectionReviewBar'
 import { StudyDashboard } from './study/StudyDashboard'
 import { StudySettingsDialog } from './study/StudySettingsDialog'
@@ -173,6 +174,13 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const stats = state.studyStats
   const pending = stats?.today ?? 0
   const reviewNote = state.review?.current ? state.notes[state.review.current.noteId] : undefined
+  const sectionPicker = (
+    <SectionPicker
+      options={sectionOptions(state.blocks, state.sectionCounts, state.reviewSections)}
+      selected={state.reviewSections}
+      onChange={(ids) => void state.setReviewSections(ids)}
+    />
+  )
 
   return (
     <div className="app">
@@ -332,6 +340,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onToggleInk={state.setInkEnabled}
                     fading={countFading(state.memory)}
                     onShowFading={() => void state.setSearchQuery(FADING_QUERY)}
+                    sections={sectionPicker}
+                    sectionPending={state.sectionPending}
                   />
                 )}
                 {state.review && (
@@ -351,6 +361,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                       state.review?.current && void state.copyNote(state.review.current.noteId)
                     }
                     onClose={state.endReview}
+                    sections={state.review.noteIds ? undefined : sectionPicker}
                   />
                 )}
               </div>

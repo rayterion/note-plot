@@ -3,9 +3,10 @@
 import type { NoteSummary } from '../../../core/board'
 import type { InkLevel } from '../../../core/ink'
 import { loadInkEnabled, saveInkEnabled } from '../study/inkPrefs'
+import { loadSections, saveSections } from '../study/sectionPrefs'
 import type { BoardSummary } from '../../../core/board'
 import type { Id, Rating, Space, StudySettings } from '../../../core/model'
-import type { StudyStats } from '../../../core/study'
+import { NO_BLOCK, type StudyStats } from '../../../core/study'
 import type { PreviewOption, StudyBadge } from '../../../core/studyService'
 import type { NotePlotApi } from '../../../shared/ipc'
 import type { BoardState } from './boardStore'
@@ -18,8 +19,8 @@ export interface ReviewCardState {
 }
 
 export interface ReviewState {
-  /** Revisão limitada a um bloco (baralho). */
-  blockId?: Id
+  /** Seções (blocos) desta revisão, misturadas; ausente = todas. NO_BLOCK = cards sem bloco. */
+  blockIds?: Id[]
   /** Revisão dos cards selecionados no canvas (só os vencidos). */
   noteIds?: Id[]
   /** null = fila acabou (tela de fim). */
@@ -73,7 +74,22 @@ export interface StudySlice {
   afterFolderOpened(): Promise<void>
   dismissBanner(): void
   moveToSpace(noteId: Id, space: Space): Promise<void>
+  /**
+   * Começa a revisão das seções escolhidas. Com blockId (botão do bloco), escolhe só aquele bloco
+   * antes, e a escolha aparece no seletor.
+   */
   startReview(blockId?: Id): Promise<void>
+  /** Seções escolhidas para revisar (null = todas); vale para o painel e para a sessão aberta. */
+  reviewSections: Id[] | null
+  /** Quanto cada seção tem para revisar agora (blocos de Estudos e NO_BLOCK). */
+  sectionCounts: Record<Id, number>
+  /** Tamanho da fila das seções escolhidas; null quando são todas (vale studyStats.today). */
+  sectionPending: number | null
+  /**
+   * Troca as seções a qualquer momento. Lista vazia volta a todas. Na sessão aberta, a fila muda na
+   * hora; o card da tela fica se ainda estiver no recorte. A revisão da seleção do canvas ignora.
+   */
+  setReviewSections(blockIds: Id[] | null): Promise<void>
   reveal(): void
   answer(rating: Rating): Promise<void>
   undoAnswer(): Promise<void>
@@ -108,10 +124,40 @@ export function createStudySlice({
   let memorySeq = 0
   let selectionSeq = 0
   let badgeSeq = 0
+  let sectionsSeq = 0
 
-  /** A fila de uma sessão: da seleção, do bloco ou geral. */
-  const queueOf = (review: Pick<ReviewState, 'blockId' | 'noteIds'>) =>
-    review.noteIds ? api.getStudySelection(review.noteIds) : api.getStudyQueue(review.blockId)
+  /** A fila de uma sessão: da seleção, das seções escolhidas ou geral. */
+  const queueOf = (review: Pick<ReviewState, 'blockIds' | 'noteIds'>) =>
+    review.noteIds ? api.getStudySelection(review.noteIds) : api.getStudyQueue(review.blockIds)
+
+  const folderOf = () => {
+    const screen = get().screen
+    return screen.kind === 'board' ? screen.folder : null
+  }
+
+  /** Só seções que existem: blocos de Estudos da pasta e NO_BLOCK. Nada sobrando = todas. */
+  function validSections(ids: Id[] | null): Id[] | null {
+    if (!ids) return null
+    const blocks = get().blocks
+    const kept = [...new Set(ids)].filter((id) => id === NO_BLOCK || blocks[id]?.space === 'study')
+    return kept.length > 0 ? kept : null
+  }
+
+  /** Contagem por seção e a fila das escolhidas. Sem aviso de erro: é só informação. */
+  async function refreshSections(): Promise<void> {
+    const seq = ++sectionsSeq
+    const chosen = get().reviewSections
+    try {
+      const [counts, queue] = await Promise.all([
+        api.getStudySections(),
+        chosen ? api.getStudyQueue(chosen) : Promise.resolve(null)
+      ])
+      if (seq !== sectionsSeq) return
+      set({ sectionCounts: counts, sectionPending: queue ? queue.length : null })
+    } catch {
+      // Ficam os números que já estão na tela; o próximo pedido tenta de novo.
+    }
+  }
 
   async function refreshSelection(): Promise<void> {
     const seq = ++selectionSeq
@@ -147,7 +193,8 @@ export function createStudySlice({
     const queue = await queueOf(review)
     const next = queue[0]
     const current = next ? await loadCard(next.noteId) : null
-    if (!get().review) return
+    // Fim da sessão ou troca de seções no meio do caminho: esta resposta ficou velha.
+    if (get().review?.blockIds !== review.blockIds) return
     set({
       review: {
         ...get().review!,
@@ -253,6 +300,33 @@ export function createStudySlice({
     studyStats: null,
     awayBanner: null,
     review: null,
+    reviewSections: null,
+    sectionCounts: {},
+    sectionPending: null,
+
+    async setReviewSections(ids) {
+      const chosen = validSections(ids)
+      const folder = folderOf()
+      if (folder) saveSections(folder, chosen)
+      set({ reviewSections: chosen })
+      const review = get().review
+      if (review && !review.noteIds) {
+        const blockIds = chosen ?? undefined
+        const updated = { ...review, blockIds }
+        set({ review: updated })
+        await attempt(async () => {
+          const queue = await api.getStudyQueue(blockIds)
+          if (get().review?.blockIds !== blockIds) return
+          const current = review.current
+          if (current && queue.some((q) => q.noteId === current.noteId)) {
+            patchReview({ remaining: queue.length })
+          } else {
+            await showNext()
+          }
+        })
+      }
+      await refreshSections()
+    },
 
     setTab(tab) {
       if (get().tab === tab) return
@@ -269,10 +343,12 @@ export function createStudySlice({
     refreshStudy: () =>
       attempt(async () => {
         set({ studyStats: await api.getStudyStats() })
-        await get().refreshMemory()
+        await Promise.all([get().refreshMemory(), refreshSections()])
       }),
 
     async afterFolderOpened() {
+      const folder = folderOf()
+      set({ reviewSections: validSections(folder ? loadSections(folder) : null) })
       await get().refreshStudy()
       const stats = get().studyStats
       if (!stats || stats.overdue === 0) return
@@ -304,7 +380,14 @@ export function createStudySlice({
 
     startReview: (blockId) =>
       attempt(async () => {
-        const queue = await api.getStudyQueue(blockId)
+        if (blockId) {
+          const folder = folderOf()
+          if (folder) saveSections(folder, [blockId])
+          set({ reviewSections: [blockId] })
+          void refreshSections()
+        }
+        const blockIds = get().reviewSections ?? undefined
+        const queue = await api.getStudyQueue(blockIds)
         if (queue.length === 0) {
           set({ toast: { message: 'Nada para revisar agora', seq: (get().toast?.seq ?? 0) + 1 } })
           return
@@ -312,7 +395,7 @@ export function createStudySlice({
         set({
           awayBanner: null,
           review: {
-            blockId,
+            blockIds,
             current: null,
             revealed: false,
             remaining: queue.length,
@@ -335,6 +418,7 @@ export function createStudySlice({
         putNote(await api.reviewCard(review.current.noteId, rating, durationMs))
         patchReview({ done: review.done + 1 })
         void get().refreshMemory()
+        void refreshSections()
         await showNext()
       }),
 

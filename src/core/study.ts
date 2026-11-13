@@ -75,6 +75,17 @@ export function cardStatus(card: StudyCard, now: Date, settings: StudySettings):
 
 export type QueueStatus = 'overdue' | 'due' | 'new'
 
+/**
+ * Seção dos cards que não estão em bloco nenhum. Ids de bloco são ULIDs, então não há colisão.
+ */
+export const NO_BLOCK = '-'
+
+/** O card entra no recorte se está em algum dos blocos (ou sem bloco, com NO_BLOCK na lista). */
+function inSections(card: StudyCard, sections: ReadonlySet<Id>): boolean {
+  if (card.categoryIds.length === 0) return sections.has(NO_BLOCK)
+  return card.categoryIds.some((id) => sections.has(id))
+}
+
 export interface QueueItem {
   noteId: Id
   status: QueueStatus
@@ -91,7 +102,11 @@ export function buildQueue(
   settings: StudySettings,
   scheduler: Scheduler,
   options: {
-    blockId?: Id
+    /**
+     * Seções (blocos) a revisar, misturadas numa fila só; NO_BLOCK traz os cards sem bloco.
+     * Ausente = todas. Lista vazia = fila vazia.
+     */
+    blockIds?: readonly Id[]
     /**
      * Seleção no canvas: só esses cards, e só os vencidos (os novos ficam de fora: não venceram e
      * não têm tinta). Como só entram vencidos, responder tira o card da fila, como nas outras sessões.
@@ -99,10 +114,11 @@ export function buildQueue(
     noteIds?: readonly Id[]
   } = {}
 ): QueueItem[] {
-  const { blockId, noteIds } = options
+  const { blockIds, noteIds } = options
   const selected = noteIds ? new Set(noteIds) : null
+  const sections = blockIds ? new Set(blockIds) : null
   const scoped = cards.filter(
-    (c) => (!blockId || c.categoryIds.includes(blockId)) && (!selected || selected.has(c.noteId))
+    (c) => (!sections || inSections(c, sections)) && (!selected || selected.has(c.noteId))
   )
   const today = dayKey(now, settings.dayStartHour)
   const withStatus = scoped.map((c) => ({ card: c, status: cardStatus(c, now, settings) }))
@@ -146,6 +162,26 @@ export function buildQueue(
       .map((x) => ({ noteId: x.card.noteId, status: x.status as QueueStatus })),
     ...fresh.slice(0, newAllowed).map((x) => ({ noteId: x.card.noteId, status: 'new' as const }))
   ]
+}
+
+/**
+ * Quantos cards cada seção revisaria agora (a fila dela, com os limites diários). Um card em dois
+ * blocos conta nos dois, então a soma pode passar da fila geral. NO_BLOCK conta os cards sem bloco.
+ */
+export function sectionCounts(
+  cards: StudyCard[],
+  now: Date,
+  settings: StudySettings,
+  scheduler: Scheduler
+): Record<Id, number> {
+  const ids = new Set(
+    cards.flatMap((c) => (c.categoryIds.length === 0 ? [NO_BLOCK] : c.categoryIds))
+  )
+  const counts: Record<Id, number> = {}
+  for (const id of ids) {
+    counts[id] = buildQueue(cards, now, settings, scheduler, { blockIds: [id] }).length
+  }
+  return counts
 }
 
 export interface StudyStats {

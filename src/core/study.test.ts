@@ -2,11 +2,13 @@ import { describe, expect, it } from 'vitest'
 import type { Review, StudyCardMeta } from './model'
 import {
   DEFAULT_STUDY_SETTINGS,
+  NO_BLOCK,
   buildQueue,
   cardStatus,
   dayKey,
   formatInterval,
   replay,
+  sectionCounts,
   studyDayBounds,
   studyStats,
   type StudyCard
@@ -223,16 +225,51 @@ describe('buildQueue', () => {
       card('B', [], {}, { categoryIds: ['HIS'] })
     ]
     expect(
-      buildQueue(cards, at(10), settings, scheduler, { blockId: 'BIO' }).map((q) => q.noteId)
+      buildQueue(cards, at(10), settings, scheduler, { blockIds: ['BIO'] }).map((q) => q.noteId)
     ).toEqual(['A'])
   })
 
   it('a card in two blocks is in both decks', () => {
     const cards = [card('A', [], {}, { categoryIds: ['BIO', 'HIS'] })]
     const deck = (blockId: string) =>
-      buildQueue(cards, at(10), settings, scheduler, { blockId }).map((q) => q.noteId)
+      buildQueue(cards, at(10), settings, scheduler, { blockIds: [blockId] }).map((q) => q.noteId)
     expect(deck('BIO')).toEqual(['A'])
     expect(deck('HIS')).toEqual(['A'])
+  })
+
+  it('can mix several sections, without repeating a card that is in two of them', () => {
+    const cards = [
+      card('A', [], {}, { categoryIds: ['BIO', 'HIS'] }),
+      card('B', [], {}, { categoryIds: ['HIS'] }),
+      card('C', [], {}, { categoryIds: ['GEO'] })
+    ]
+    const ids = buildQueue(cards, at(10), settings, scheduler, { blockIds: ['BIO', 'HIS'] }).map(
+      (q) => q.noteId
+    )
+    expect(ids).toEqual(['A', 'B'])
+  })
+
+  it('NO_BLOCK picks the cards that are in no block', () => {
+    const cards = [card('A', [], {}, { categoryIds: ['BIO'] }), card('SOLTA', [])]
+    const deck = (blockIds: string[]) =>
+      buildQueue(cards, at(10), settings, scheduler, { blockIds }).map((q) => q.noteId)
+    expect(deck([NO_BLOCK])).toEqual(['SOLTA'])
+    expect(deck([NO_BLOCK, 'BIO'])).toEqual(['A', 'SOLTA'])
+  })
+
+  it('an empty list of sections is an empty queue; no list is every card', () => {
+    const cards = [card('A', [], {}, { categoryIds: ['BIO'] }), card('B', [])]
+    expect(buildQueue(cards, at(10), settings, scheduler, { blockIds: [] })).toEqual([])
+    expect(buildQueue(cards, at(10), settings, scheduler)).toHaveLength(2)
+  })
+
+  it('keeps the usual order (overdue, today, new) across the mixed sections', () => {
+    const cards = [
+      card('NOVO', [], {}, { categoryIds: ['BIO'] }),
+      card('ATRASADO', [review('ATRASADO', at(1), 3)], {}, { categoryIds: ['HIS'] })
+    ]
+    const queue = buildQueue(cards, at(10), settings, scheduler, { blockIds: ['BIO', 'HIS'] })
+    expect(queue.map((q) => q.noteId)).toEqual(['ATRASADO', 'NOVO'])
   })
 
   it('no daily limit by default; optional limits cap new cards and reviews', () => {
@@ -257,6 +294,38 @@ describe('buildQueue', () => {
     // N0 foi introduzido hoje (primeira revisão hoje): sobra 1 dos 2 novos permitidos.
     const queue = buildQueue(cards, at(10, 10), { ...settings, newPerDay: 2 }, scheduler)
     expect(queue.filter((q) => q.status === 'new').map((q) => q.noteId)).toEqual(['N1'])
+  })
+})
+
+describe('sectionCounts', () => {
+  it('counts what each section would review now, a card counting in each of its blocks', () => {
+    const cards = [
+      card('A', [], {}, { categoryIds: ['BIO', 'HIS'] }),
+      card('B', [], {}, { categoryIds: ['HIS'] }),
+      card('SOLTA', []),
+      card('PAUSADA', [], { suspended: true }, { categoryIds: ['GEO'] })
+    ]
+    expect(sectionCounts(cards, at(10), settings, scheduler)).toEqual({
+      BIO: 1,
+      HIS: 2,
+      GEO: 0,
+      [NO_BLOCK]: 1
+    })
+  })
+
+  it('agrees with the queue of the section, daily limits included', () => {
+    const cards = Array.from({ length: 4 }, (_, i) =>
+      card(`N${i}`, [], {}, { categoryIds: ['BIO'] })
+    )
+    const limited = { ...settings, newPerDay: 2 }
+    expect(sectionCounts(cards, at(10), limited, scheduler).BIO).toBe(
+      buildQueue(cards, at(10), limited, scheduler, { blockIds: ['BIO'] }).length
+    )
+    expect(sectionCounts(cards, at(10), limited, scheduler).BIO).toBe(2)
+  })
+
+  it('no cards, no sections', () => {
+    expect(sectionCounts([], at(10), settings, scheduler)).toEqual({})
   })
 })
 

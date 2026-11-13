@@ -59,6 +59,25 @@ describe('StudyDashboard', () => {
     expect(h.onReview).toHaveBeenCalledOnce()
   })
 
+  it('with sections chosen, the button promises what those sections have', () => {
+    setup({ sectionPending: 7 })
+    expect(screen.getByRole('button', { name: /revisar agora \(7\)/i })).toBeTruthy()
+  })
+
+  it('chosen sections with nothing to review: the button is disabled', () => {
+    setup({ sectionPending: 0 })
+    expect(
+      (screen.getByRole('button', { name: /revisar agora/i }) as HTMLButtonElement).disabled
+    ).toBe(true)
+  })
+
+  it('shows the section picker it is given, above the button', () => {
+    setup({ sections: <div data-testid="picker" /> })
+    const picker = screen.getByTestId('picker')
+    const button = screen.getByRole('button', { name: /revisar agora/i })
+    expect(picker.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('nothing pending: the button is disabled', () => {
     setup({ stats: emptyStats({ total: 3 }) })
     expect(

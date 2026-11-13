@@ -336,8 +336,19 @@ export function createSession(deps: SessionDeps): Session {
       })
     },
 
-    getStudyQueue: (blockId) =>
-      exclusive(async () => (study && board ? study.queue(board.snapshot().notes, blockId) : [])),
+    getStudyQueue: (blockIds) =>
+      exclusive(async () => {
+        if (
+          blockIds !== undefined &&
+          !(Array.isArray(blockIds) && blockIds.every((id) => typeof id === 'string'))
+        ) {
+          throw new Error('As seções precisam ser uma lista de blocos')
+        }
+        return study && board ? study.queue(board.snapshot().notes, blockIds) : []
+      }),
+
+    getStudySections: () =>
+      exclusive(async () => (study && board ? study.sectionCounts(board.snapshot().notes) : {})),
 
     getStudyStats: () => exclusive(async () => currentStudy().stats(current().snapshot().notes)),
 

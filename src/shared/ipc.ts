@@ -122,8 +122,13 @@ export interface IpcHandlers {
   listTrash: () => Promise<TrashItem[]>
   /** Apaga de vez o que está na lixeira (a janela pede confirmação antes). */
   emptyTrash: () => Promise<{ removed: number }>
-  /** Fila do momento; com blockId, só daquele bloco (baralho). */
-  getStudyQueue: (blockId?: Id) => Promise<QueueItem[]>
+  /**
+   * Fila do momento; com blockIds, só dessas seções (blocos), misturadas. NO_BLOCK traz os cards
+   * sem bloco; lista vazia = fila vazia.
+   */
+  getStudyQueue: (blockIds?: Id[]) => Promise<QueueItem[]>
+  /** Quanto cada seção (bloco de Estudos, ou NO_BLOCK) tem para revisar agora. */
+  getStudySections: () => Promise<Record<Id, number>>
   /** Fila dos cards selecionados no canvas: só os vencidos, na ordem de sempre. */
   getStudySelection: (noteIds: Id[]) => Promise<QueueItem[]>
   getStudyStats: () => Promise<StudyStats>
@@ -199,6 +204,7 @@ export const IPC_CHANNELS = [
   'listTrash',
   'emptyTrash',
   'getStudyQueue',
+  'getStudySections',
   'getStudySelection',
   'getStudyStats',
   'getStudyCard',

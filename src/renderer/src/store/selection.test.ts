@@ -176,7 +176,7 @@ describe('selection in the Estudos tab', () => {
     const { api } = selectionApi(['A'])
     const { store } = await openStore({ ...api, getStudyQueue })
     await store.getState().startReview('BLOCO')
-    expect(getStudyQueue).toHaveBeenCalledWith('BLOCO')
+    expect(getStudyQueue).toHaveBeenCalledWith(['BLOCO'])
     expect(api.getStudySelection).not.toHaveBeenCalled()
   })
 })

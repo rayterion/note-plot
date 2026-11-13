@@ -16,6 +16,10 @@ interface StudyDashboardProps {
   fading: number
   /** Acende esses cards no canvas (pela busca). */
   onShowFading: () => void
+  /** Seletor das seções a revisar (fica acima do botão). */
+  sections?: React.ReactNode
+  /** Fila das seções escolhidas; null/ausente = todas (vale stats.today). */
+  sectionPending?: number | null
 }
 
 const WEEKDAY = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
@@ -29,10 +33,13 @@ export function StudyDashboard({
   inkEnabled,
   onToggleInk,
   fading,
-  onShowFading
+  onShowFading,
+  sections,
+  sectionPending = null
 }: StudyDashboardProps): React.JSX.Element {
   // A fila de hoje, com os limites diários: o botão só promete o que a sessão vai mostrar.
-  const pending = stats.today
+  // Com seções escolhidas, a fila delas; sem escolha, a de tudo.
+  const pending = sectionPending ?? stats.today
   const peak = Math.max(1, ...stats.forecast.map((f) => f.count))
   return (
     <section className="study-dashboard" aria-label="Painel de estudos">
@@ -69,6 +76,7 @@ export function StudyDashboard({
           <strong>{stats.new}</strong> novas
         </div>
       </div>
+      {sections}
       <button type="button" className="study-review" disabled={pending === 0} onClick={onReview}>
         Revisar agora ({pending})
       </button>

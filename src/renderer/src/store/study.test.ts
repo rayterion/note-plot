@@ -172,14 +172,14 @@ describe('review session', () => {
     expect(s.api.reviewCard).not.toHaveBeenCalled()
   })
 
-  it('a review limited to one block asks the queue of that block', async () => {
+  it('a review started from a block asks the queue of that block only', async () => {
     const s = studyApi([{ noteId: 'A', status: 'new' }])
     const { store } = await openStore(s.api)
 
     await store.getState().startReview('BIO')
 
-    expect(s.api.getStudyQueue).toHaveBeenCalledWith('BIO')
-    expect(store.getState().review?.blockId).toBe('BIO')
+    expect(s.api.getStudyQueue).toHaveBeenCalledWith(['BIO'])
+    expect(store.getState().review?.blockIds).toEqual(['BIO'])
   })
 
   it('finishing the queue shows the end of the session', async () => {

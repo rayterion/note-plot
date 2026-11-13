@@ -136,6 +136,27 @@ describe('ReviewSession', () => {
   })
 })
 
+describe('ReviewSession — sections', () => {
+  it('shows the section picker it is given, on the card and on the end screen', () => {
+    setup({ sections: <div data-testid="picker" /> })
+    expect(screen.getByTestId('picker')).toBeTruthy()
+    cleanup()
+    setup({ review: review({ current: null }), sections: <div data-testid="picker" /> })
+    expect(screen.getByTestId('picker')).toBeTruthy()
+  })
+
+  it('at the end of a review of some sections, it says others can be chosen', () => {
+    setup({ review: review({ current: null, blockIds: ['BIO'] }) })
+    expect(screen.getByText(/nada mais nestas seções/i)).toBeTruthy()
+  })
+
+  it('at the end of a review of every section, the usual message', () => {
+    setup({ review: review({ current: null }) })
+    expect(screen.getByRole('heading', { name: /tudo revisado/i })).toBeTruthy()
+    expect(screen.queryByText(/nada mais nestas seções/i)).toBeNull()
+  })
+})
+
 describe('ReviewSession — question and answer inside the note (--- and blanks)', () => {
   const card = (text: string, revealed = false) =>
     review({ current: { ...review().current!, text }, revealed })

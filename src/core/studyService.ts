@@ -20,6 +20,7 @@ import {
   dayKey,
   formatInterval,
   replay,
+  sectionCounts,
   sortReviews,
   studyDayBounds,
   studyStats,
@@ -56,7 +57,10 @@ export interface StudyService {
   reload(notes: NoteView[]): Promise<boolean>
   /** Cria o card das notas que entraram no espaço Estudos. */
   sync(notes: NoteView[]): Promise<void>
-  queue(notes: NoteView[], blockId?: Id): QueueItem[]
+  /** Fila do momento; com blockIds, só dessas seções (NO_BLOCK = cards sem bloco). */
+  queue(notes: NoteView[], blockIds?: readonly Id[]): QueueItem[]
+  /** Quanto cada seção (bloco) tem para revisar agora. */
+  sectionCounts(notes: NoteView[]): Record<Id, number>
   /** Fila dos cards selecionados no canvas: só os vencidos. */
   selectionQueue(notes: NoteView[], noteIds: readonly Id[]): QueueItem[]
   stats(notes: NoteView[]): StudyStats
@@ -235,7 +239,10 @@ export function createStudy({
       fingerprint = currentFingerprint()
     },
 
-    queue: (notes, blockId) => buildQueue(cardsOf(notes), now(), settings, scheduler, { blockId }),
+    queue: (notes, blockIds) =>
+      buildQueue(cardsOf(notes), now(), settings, scheduler, { blockIds }),
+
+    sectionCounts: (notes) => sectionCounts(cardsOf(notes), now(), settings, scheduler),
 
     selectionQueue: (notes, noteIds) =>
       buildQueue(cardsOf(notes), now(), settings, scheduler, { noteIds }),

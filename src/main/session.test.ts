@@ -7,6 +7,7 @@ import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { FakeScheduler, FakeUpdater, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
 import { createUpdates } from '../core/update'
+import { NO_BLOCK } from '../core/study'
 import { createStudy } from '../core/studyService'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
@@ -1378,7 +1379,51 @@ describe('createSession (study, Fase 7)', () => {
     await session.createNote({ position: { x: 900, y: 0 }, title: 'Avulsa', space: 'study' })
 
     await expect(session.getStudyStats()).resolves.toMatchObject({ new: 2, total: 2 })
-    await expect(session.getStudyQueue(bio.id)).resolves.toEqual([{ noteId: a.id, status: 'new' }])
+    await expect(session.getStudyQueue([bio.id])).resolves.toEqual([
+      { noteId: a.id, status: 'new' }
+    ])
+  })
+
+  it('the queue of several sections, and how much each section has now', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    const bio = await session.createBlock({ name: 'Bio', position: { x: 0, y: 0 }, space: 'study' })
+    const his = await session.createBlock({
+      name: 'História',
+      position: { x: 3000, y: 0 },
+      space: 'study'
+    })
+    const a = await session.createNote({ categoryIds: [bio.id], title: 'Mitose' })
+    const b = await session.createNote({ categoryIds: [his.id], title: 'Revolução' })
+    const solta = await session.createNote({
+      position: { x: 900, y: 0 },
+      title: 'Avulsa',
+      space: 'study'
+    })
+
+    const ids = async (blockIds?: string[]) =>
+      (await session.getStudyQueue(blockIds)).map((q) => q.noteId).sort()
+    expect(await ids([bio.id, his.id])).toEqual([a.id, b.id].sort())
+    expect(await ids([NO_BLOCK])).toEqual([solta.id])
+    expect(await ids([])).toEqual([])
+    expect(await ids()).toHaveLength(3)
+    await expect(session.getStudySections()).resolves.toEqual({
+      [bio.id]: 1,
+      [his.id]: 1,
+      [NO_BLOCK]: 1
+    })
+  })
+
+  it('refuses sections that are not a list of ids (input from the window)', async () => {
+    const session = createSession(deps())
+    await session.openFolder('/notas')
+    await expect(session.getStudyQueue('BIO' as unknown as string[])).rejects.toThrow(/lista/)
+    await expect(session.getStudyQueue([1] as unknown as string[])).rejects.toThrow(/lista/)
+  })
+
+  it('without a folder, no sections', async () => {
+    const session = createSession(deps())
+    await expect(session.getStudySections()).resolves.toEqual({})
   })
 
   it('after 15 days away, everything that piled up is pending and days away is reported', async () => {
