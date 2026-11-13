@@ -5,6 +5,7 @@ Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fa
 
 ## No dia a dia
 
+- **Visual e Texto:** notas e cards aparecem formatados (títulos, listas, tabelas, quadros `> [!TIP]`, fórmulas `$x^2$`). No painel, **Texto** (ou Ctrl+E) mostra o arquivo cru para editar; na revisão, o botão **Texto** faz o mesmo.
 - **Tags:** botão de etiqueta no painel (ou botão direito na nota). Clicar numa `#tag` do cartão busca as notas com ela.
 - **Listas de tarefas:** linhas que começam com `[ ]` ou `[x]` viram caixinhas no cartão; `tarefas:abertas` na busca acha o que falta fazer.
 - **Histórico de versões:** botão do relógio no painel. O texto de antes de cada sessão de edição fica em `.noteplot/history/`, e dá para restaurar.
@@ -13,7 +14,7 @@ Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fa
 - **Organizar:** cada clique organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
 - **Cards de estudo:** uma linha `---` separa a pergunta da resposta; `{{c1::palavra}}` esconde a palavra até revelar.
 
-Detalhes nas decisões 58 a 64 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+Detalhes nas decisões 58 a 65 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
 
 ## Usar com uma IA
 

@@ -56,6 +56,12 @@ Dois usos, em duas abas (Fase 7):
 - **Organizar:** cada clique no botão organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
 - **Card com pergunta:** na aba Estudos, uma linha `---` separa a pergunta da resposta, e `{{c1::palavra}}` esconde a palavra até revelar.
 
+### Visão formatada
+
+- Notas e cards aparecem formatados: títulos, listas, tarefas, tabelas, quadros de destaque, código e fórmulas LaTeX.
+- **Visual | Texto:** no painel (Ctrl+E) e na revisão, um botão mostra o texto cru do arquivo, para editar ou quando algo não desenha direito.
+- Nota em texto puro continua igual e abre direto no editor.
+
 ### Modo IA
 
 - O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
@@ -530,3 +536,20 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Nenhum jeito é mais largo que a grade,** para as notas de um bloco não invadirem o bloco vizinho no "Organizar tudo".
     - **"Desfazer"** devolve as posições de antes daquele clique.
     - **IA:** `arrangeBlock` e `arrangeAll` aceitam `mode` (`grid`, `column`, `pairs`, `title`, `recent`).
+
+## Visão formatada e fórmulas
+
+65. **Notas e cards formatados, com fórmulas LaTeX, e o texto cru a um clique.**
+    - **Só exibição.** O .txt continua texto puro e é a fonte da verdade. Busca, cópia, histórico e sync não mudam.
+    - **O que é desenhado** (`src/core/rich.ts`): títulos `#` a `######`, **negrito**, _itálico_, ~~riscado~~, `==marca-texto==`, código, listas (com níveis), tarefas, citações, quadros (`> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`, `EXAMPLE`, também em português), blocos de código, tabelas, linha horizontal, links e fórmulas (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`).
+    - **Texto puro continua igual.** As quebras de linha valem como estão. `#tag` não é título (título pede espaço depois do `#`), `snake_case` não vira itálico, e `R$ 50`, `US$5` e `$5 e $10` não abrem fórmula: o `$` que abre não vem colado em letra ou número, e o que fecha não é seguido de dígito.
+    - **Por que um interpretador próprio, e não uma biblioteca de Markdown:** o app já tem sintaxe própria que precisa conviver com a formatação (o `---` do card, as lacunas, as tarefas numeradas pelo arquivo, `#tag`, `R$`). O que sai é uma árvore de dados, sem DOM, conferida por testes.
+    - **Fórmulas:** KaTeX, com mhchem (`\ce{H2O}`), atrás da interface `MathRenderer` (`src/shared/math.ts`). Fontes e CSS vão dentro do app: funciona sem rede. `trust` desligado, tamanho e expansão de macros limitados. Fórmula inválida aparece como o próprio código, marcado, com o motivo na dica; o resto da nota aparece normal.
+    - **Nunca HTML da nota.** O texto vira elementos pela árvore; uma tag escrita na nota aparece como texto. O único HTML inserido é o que o KaTeX gera.
+    - **Painel: Visual | Texto** (Ctrl+E). A visão é escolhida uma vez, quando o texto chega: nota com formatação abre em Visual; nota em texto puro e nota nova abrem em Texto, como sempre. Depois só o usuário troca: digitar um `#` no editor não vira a tela. Visual é só leitura, mas as caixinhas de tarefa funcionam.
+    - **Revisão:** pergunta e resposta aparecem como card, sem números de linha. O botão "Texto" mostra o arquivo cru (com as lacunas ainda escondidas antes de revelar) e "Visual" volta.
+    - **Cartão do canvas:** o corpo da nota curta aparece formatado. Na aba Estudos, um card com pergunta mostra só a frente, com as lacunas escondidas: o canvas não entrega a resposta. De longe, o cartão continua só com o título.
+    - **Lacunas com fórmula:** `{{c1::$\frac{a}{b}$}}` funciona. O fim da lacuna é achado contando chaves, e a fórmula escondida nem chega à página.
+    - **Links** abrem no navegador do sistema, pelo canal `openExternal`, que só aceita `http`, `https` e `mailto`. A janela do app nunca navega (`will-navigate` e `window.open` bloqueados).
+    - **IA:** o prompt ganhou a seção "Formatting", com a tabela do que é desenhado, o aviso das barras no JSON e um card de exemplo. As respostas de `createNote`, `setText` e `setTitle` trazem `warnings` quando uma fórmula não renderiza ou quando o texto tem um caractere de controle no lugar de um comando (`"\theta"` no JSON vira TAB + `heta`). A nota é gravada mesmo assim, e a IA corrige em seguida.
+    - **Fica para depois:** modo escuro, tamanho de fonte da visão formatada, virada do card e medição de desempenho com milhares de fórmulas ([PLANO.md](PLANO.md)).

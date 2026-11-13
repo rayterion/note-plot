@@ -124,3 +124,15 @@ describe('titleFromFileName', () => {
     expect(titleFromFileName('Reunião Março.TXT')).toBe('Reunião Março')
   })
 })
+
+describe('file name of a note whose title has a formula', () => {
+  it('keeps only letters and digits of the LaTeX: never a backslash, a dollar or a brace', () => {
+    expect(slugify('Área: $\\frac{a}{b}$')).toBe('area-frac-a-b')
+    expect(appFileName('ID1', 'Derivada de $x^2$ e \\(e^{i\\pi}\\)')).toBe(
+      'ID1-derivada-de-x-2-e-e-i-pi.txt'
+    )
+    for (const title of ['$$', '\\(\\)', '$\\$$', '{{c1::$x$}}']) {
+      expect(appFileName('ID1', title)).toMatch(/^ID1-[a-z0-9-]+\.txt$/)
+    }
+  })
+})
