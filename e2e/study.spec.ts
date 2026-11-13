@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
+import { answerAll, launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
 
 // A aba Estudos de ponta a ponta, com o FSRS de verdade. O relógio do app é adiantado com
 // NOTE_PLOT_CLOCK_OFFSET_DAYS para simular dias sem abrir o app.
@@ -65,10 +65,7 @@ async function moveToStudy(win: Page, id: string) {
 async function reviewAll(win: Page, answer: 'Errei' | 'Difícil' | 'Bom' | 'Fácil') {
   await win.getByRole('button', { name: /revisar agora/i }).click()
   const session = win.getByTestId('review-session')
-  while (!(await session.getByText(/tudo revisado por agora/i).isVisible())) {
-    await win.keyboard.press(' ')
-    await session.getByRole('button', { name: new RegExp(`^${answer}`) }).click()
-  }
+  await answerAll(win, new RegExp(`^${answer}`))
   await session.getByRole('button', { name: /voltar/i }).click()
 }
 
@@ -98,10 +95,11 @@ test('revisão: frente → resposta → nota; o histórico vira arquivos, um por
   await expect(session.getByRole('heading', { level: 1 })).toHaveText(
     /Fases da mitose|Ciclo de Krebs/
   )
-  await expect(session.locator('.cm-content')).toHaveCount(0)
+  await expect(session.getByTestId('review-answer')).toHaveCount(0)
 
   await win.keyboard.press(' ')
-  await expect(session.locator('.cm-content')).toBeVisible()
+  // A resposta aparece como card formatado (o editor só volta pelo botão "Texto").
+  await expect(session.getByTestId('review-answer')).toBeVisible()
   await expect(session.getByRole('button', { name: /^Bom/ })).toContainText(/min|d|m/)
   await win.keyboard.press('4')
   await expect(session.getByTestId('review-progress')).toHaveText('1 revisada · faltam 1')

@@ -1,5 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { computedStyle, launch, pickFolder, seedFolder, tempDir, type Launched } from './helpers'
+import {
+  answerAll,
+  computedStyle,
+  launch,
+  pickFolder,
+  seedFolder,
+  tempDir,
+  type Launched
+} from './helpers'
 
 // Tinta da memória: os cartões da aba Estudos desbotam conforme a chance de lembrar cai. FSRS de
 // verdade; o relógio do app é adiantado com NOTE_PLOT_CLOCK_OFFSET_DAYS.
@@ -71,10 +79,7 @@ async function studyTab(win: Page) {
 async function reviewAll(win: Page, answer: 'Errei' | 'Bom') {
   await win.getByRole('button', { name: /revisar agora/i }).click()
   const session = win.getByTestId('review-session')
-  while (!(await session.getByText(/tudo revisado por agora/i).isVisible())) {
-    await win.keyboard.press(' ')
-    await session.getByRole('button', { name: new RegExp(`^${answer}`) }).click()
-  }
+  await answerAll(win, new RegExp(`^${answer}`))
   await session.getByRole('button', { name: /voltar/i }).click()
 }
 
@@ -285,13 +290,7 @@ test('Shift+arrastar sobre os cartões revisa só os vencidos da seleção', asy
   await expect(win.locator('[data-note-id]')).toHaveCount(3)
 
   await bar.getByRole('button').click()
-  let answered = 0
-  while (!(await session.getByText(/tudo revisado por agora/i).isVisible())) {
-    answered++
-    await win.keyboard.press(' ')
-    await session.getByRole('button', { name: /^Bom/ }).click()
-  }
-  expect(answered).toBe(2)
+  expect(await answerAll(win, /^Bom/)).toBe(2)
   await session.getByRole('button', { name: /voltar/i }).click()
 
   await expect(win.locator('[data-ink]')).toHaveCount(0)

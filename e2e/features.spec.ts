@@ -252,7 +252,10 @@ test.describe('listas de tarefas', () => {
   test('duplo clique no texto de uma tarefa abre a nota, sem marcar nada', async () => {
     await card('NLISTA').getByText('leite').dblclick()
 
-    await expect(panelEditor(win)).toContainText('[ ] leite')
+    // Nota com tarefas abre na visão formatada, com a tarefa ainda desmarcada.
+    await expect(
+      panel().getByTestId('panel-visual').getByRole('checkbox', { name: 'leite' })
+    ).toHaveAttribute('aria-checked', 'false')
     expect(await txt('NLISTA-seed.txt')).toBe('[ ] leite\n- [x] pão\nobs: passar no caixa rápido')
   })
 
@@ -619,7 +622,9 @@ test.describe('frente e verso dentro da nota (aba Estudos)', () => {
     await startReview()
     const question = win.getByTestId('review-session').getByTestId('review-question')
 
-    await expect(question).toHaveText('A [...] tem [padrão].')
+    // Lacuna escondida: uma etiqueta com reticências, ou com a dica.
+    await expect(question).toHaveText('A … tem padrão.')
+    await expect(question.getByTestId('blank')).toHaveText(['…', 'padrão'])
 
     await win.keyboard.press(' ')
 

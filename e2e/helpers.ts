@@ -1,5 +1,6 @@
 import {
   _electron as electron,
+  expect,
   type ElectronApplication,
   type Locator,
   type Page
@@ -219,4 +220,22 @@ export async function historyFiles(folder: string, noteId: string): Promise<stri
     () => [] as string[]
   )
   return names.filter((n) => n.endsWith('.txt')).sort()
+}
+
+/**
+ * Responde todos os cards da sessão aberta. Espera cada card chegar ("Mostrar resposta" ou o fim)
+ * antes de apertar Espaço: apertar antes perde a revelação e o teste fica esperando para sempre.
+ */
+export async function answerAll(win: Page, answer: RegExp): Promise<number> {
+  const session = win.getByTestId('review-session')
+  const done = session.getByText(/tudo revisado por agora/i)
+  const reveal = session.getByRole('button', { name: /mostrar resposta/i })
+  let answered = 0
+  for (;;) {
+    await expect(reveal.or(done)).toBeVisible()
+    if (await done.isVisible()) return answered
+    await win.keyboard.press(' ')
+    await session.getByRole('button', { name: answer }).click()
+    answered++
+  }
 }
