@@ -138,7 +138,9 @@ describe('studyGuide', () => {
 
   it('only mentions operations the app accepts', () => {
     const named = [...guide.matchAll(/`([a-z][A-Za-z]+)`/g)].map((m) => m[1]!)
-    const ops = named.filter((n) => /^(create|set|arrange|link|suspend|delete|search|begin|end)/.test(n))
+    const ops = named.filter((n) =>
+      /^(create|set|arrange|link|suspend|delete|search|begin|end)/.test(n)
+    )
     expect(ops.length).toBeGreaterThan(5)
     for (const op of ops) expect(AI_OPS as readonly string[], op).toContain(op)
   })

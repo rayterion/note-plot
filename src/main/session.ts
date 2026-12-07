@@ -1,7 +1,7 @@
 // Liga config local, pasta aberta e NoteBoard aos canais IPC. Sem Electron aqui: tudo vem por deps.
 
 import { createAiBridge, type AiBridge, type AiFocus, type AiStatus } from '../core/aiBridge'
-import { aiPrompt } from '../core/aiGuide'
+import { promptFor } from '../core/aiGuide'
 import {
   summarizeNote,
   type ArrangeResult,
@@ -404,10 +404,11 @@ export function createSession(deps: SessionDeps): Session {
     getAiStatus: async () => ai?.status() ?? { state: 'idle' },
     stopAiMode: async () => ai?.stop(),
 
-    async copyAiPrompt() {
+    async copyAiPrompt(space) {
       if (!folder) throw new Error('Nenhuma pasta de notas aberta')
       const { platform, version } = deps.appInfo()
-      const text = aiPrompt({ folder, platform, version })
+      // Vem da janela sem garantia: só 'study' troca o prompt.
+      const text = promptFor(space === 'study' ? 'study' : 'notes', { folder, platform, version })
       await ai?.prepare().catch((error) => deps.onError?.(error))
       deps.writeClipboard(text)
       return { words: countWords(text) }

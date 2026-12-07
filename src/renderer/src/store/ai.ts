@@ -27,6 +27,7 @@ export interface AiSlice {
   followAi(target: AiFocus): void
   /** O usuário está movendo o canvas ou uma nota: a câmera não disputa com ele. */
   setUserNavigating(active: boolean): void
+  /** Copia o prompt da aba aberta: Notas ou Estudos (flashcards). */
   copyAiPrompt(): Promise<void>
   stopAiMode(): Promise<void>
 }
@@ -112,8 +113,13 @@ export function createAiSlice({ api, set, get, attempt }: Ctx): AiSlice {
 
     copyAiPrompt: () =>
       attempt(async () => {
-        await api.copyAiPrompt()
-        toast('Prompt copiado: cole na sua IA e diga o que você quer')
+        const space = get().tab
+        await api.copyAiPrompt(space)
+        toast(
+          space === 'study'
+            ? 'Prompt de flashcards copiado: cole na sua IA e diga a disciplina e o capítulo'
+            : 'Prompt copiado: cole na sua IA e diga o que você quer'
+        )
       }),
 
     stopAiMode: () => attempt(() => api.stopAiMode())

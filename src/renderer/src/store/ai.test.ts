@@ -328,6 +328,26 @@ describe('AI mode in the window', () => {
     expect(store.getState().toast?.message).toMatch(/copiado.*cole/i)
   })
 
+  it('copying asks for the prompt of the open tab', async () => {
+    const copyAiPrompt = vi.fn(async () => ({ words: 4000 }))
+    const store = await openStore(fakeApi({ copyAiPrompt }))
+
+    await store.getState().copyAiPrompt()
+    store.getState().setTab('study')
+    await store.getState().copyAiPrompt()
+
+    expect(copyAiPrompt.mock.calls).toEqual([['notes'], ['study']])
+  })
+
+  it('the study prompt tells the user to name the subject and the chapter', async () => {
+    const store = await openStore(fakeApi({ copyAiPrompt: async () => ({ words: 4000 }) }))
+    store.getState().setTab('study')
+
+    await store.getState().copyAiPrompt()
+
+    expect(store.getState().toast?.message).toMatch(/flashcards.*copiado.*disciplina.*capítulo/i)
+  })
+
   it('a failed copy becomes an error message', async () => {
     const copyAiPrompt = async () => {
       throw new Error('sem acesso')

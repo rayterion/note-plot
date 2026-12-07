@@ -19,7 +19,13 @@ export interface CardType {
 
 export const CARD_TYPES: readonly CardType[] = [
   { name: 'Map', perChapter: '1', icon: 'mapa', color: 'azul', tag: 'mapa' },
-  { name: 'Diagnostic', perChapter: '3 to 4', icon: 'pergunta', color: 'laranja', tag: 'diagnostico' },
+  {
+    name: 'Diagnostic',
+    perChapter: '3 to 4',
+    icon: 'pergunta',
+    color: 'laranja',
+    tag: 'diagnostico'
+  },
   { name: 'Why', perChapter: '1 to 2', icon: 'ideia', color: 'roxo', tag: 'porque' },
   { name: 'Generative', perChapter: '1', icon: 'raio', color: 'verde', tag: 'gerativo' }
 ]
@@ -121,9 +127,11 @@ function typeTable(): string {
   const rows = CARD_TYPES.map(
     (t) => `| ${t.name} | ${t.perChapter} | \`${t.icon}\` | \`${t.color}\` | \`#${t.tag}\` |`
   )
-  return ['| Type | Per chapter | Icon | Color | Tag |', '| --- | --- | --- | --- | --- |', ...rows].join(
-    '\n'
-  )
+  return [
+    '| Type | Per chapter | Icon | Color | Tag |',
+    '| --- | --- | --- | --- | --- |',
+    ...rows
+  ].join('\n')
 }
 
 export function studyGuide(): string {

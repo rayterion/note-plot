@@ -65,6 +65,7 @@ Dois usos, em duas abas (Fase 7):
 ### Modo IA
 
 - O botão "Prompt para IA", no topo, copia um prompt com o caminho da pasta aberta e tudo o que uma IA precisa saber. O usuário cola na IA dele e diz o que quer.
+- Na aba Estudos, o mesmo botão vira "Prompt de flashcards": copia o mesmo protocolo mais um guia para a IA criar e revisar baralhos no padrão do app (ver decisão 67).
 - Enquanto uma IA mexe na pasta, a janela fica em modo IA: luz nos cantos com as cores daquela IA, aviso com o nome e a tarefa, e notas que acendem ao serem mudadas. Quando ela termina, a janela volta ao normal sozinha.
 - A câmera acompanha a IA: o canvas desliza até o que ela está fazendo, e a aba muda junto se ela for para a outra.
 
@@ -566,3 +567,16 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Guardada nesta máquina, por pasta** (localStorage, como a tinta). Ao reabrir, blocos apagados saem da escolha; se não sobra nenhum, volta a "Todas".
     - **Teclado:** o chip solta o foco depois do clique, para Espaço e 1–4 continuarem valendo na sessão.
     - **IPC:** `getStudyQueue(blockIds?)` recebe uma lista (conferida no processo principal) e `getStudySections()` devolve a contagem por seção.
+
+## Prompt de flashcards da aba Estudos
+
+67. **Na aba Estudos, o botão do topo copia um prompt para a IA montar e revisar baralhos.**
+    - **Montagem:** cabeçalho (variante Notas ou Estudos) + o protocolo de `aiGuide()` + o guia de flashcards (`src/core/aiStudyGuide.ts`), só no de estudos. O protocolo existe num lugar só; os dois cabeçalhos compartilham as linhas dos caminhos e o parágrafo da checagem de acesso. O prompt de Notas saiu idêntico, byte a byte, e um snapshot (`src/core/__snapshots__/aiPrompt.notes.txt`) guarda isso.
+    - **O guia fica só no prompt, sem `STUDY.md`.** O README.md da pasta continua sendo só o protocolo. Assim a regra 4 não muda: a IA não escreve em `.noteplot` fora do `commands.json`, e o app não ganha mais um arquivo para manter em pastas sincronizadas.
+    - **Padrão dos cards:** cerca de 6 por capítulo, em quatro tipos com ícone, cor e tag fixos: mapa (`mapa`, `azul`, `#mapa`), diagnóstico (`pergunta`, `laranja`, `#diagnostico`), por quê (`ideia`, `roxo`, `#porque`) e gerativo (`raio`, `verde`, `#gerativo`). As tags ficam na última linha do verso, como hashtags, e não mudam com o idioma.
+    - **Fórmulas em LaTeX (`$...$`), nunca Unicode:** cards renderizam KaTeX, no título (só fórmula na linha) e no verso.
+    - **Título = frente, numa linha:** sem limite rígido no app, mas o campo de título é de uma linha; o guia pede até ~120 caracteres e manda o resto da frente para antes de um `---` no texto.
+    - **Rubrica do mapa com os botões de verdade** (Errei / Difícil / Bom / Fácil). Os nomes passaram a viver em `RATING_LABELS` (`src/core/model.ts`), usados pela tela de revisão e pelo guia.
+    - **A IA propõe antes de criar** e espera o usuário cortar ou editar a lista. No modo auditoria, propõe reescritas (`setText` com `baseHash`), fusões e pausas; nunca apaga sem aprovação e nunca responde cards.
+    - **Fica para depois:** o card gerativo de verdade (a IA do app escrevendo um enunciado novo na revisão). Hoje é um card comum; a tag `#gerativo` é o que a função futura vai procurar.
+    - **IPC:** `copyAiPrompt(space?)`; só `'study'` troca o prompt, qualquer outro valor copia o de Notas.

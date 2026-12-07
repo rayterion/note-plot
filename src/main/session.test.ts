@@ -251,6 +251,36 @@ describe('AI mode through the session', () => {
     expect(words).toBeGreaterThan(500)
   })
 
+  it('copyAiPrompt from the study tab copies the flashcard prompt, same folder', async () => {
+    const { session, clipboard } = await aiSession()
+
+    const { words } = await session.copyAiPrompt('study')
+
+    expect(clipboard[0]).toContain('C:\\NOTES\\.noteplot\\ai\\commands.json')
+    expect(clipboard[0]).toContain('# Note Plot: flashcard guide')
+    expect(clipboard[0]).toContain('# Note Plot: guide for AI assistants')
+    expect(words).toBeGreaterThan(3000)
+  })
+
+  it('copyAiPrompt from the notes tab, or with no tab, copies the notes prompt', async () => {
+    const { session, clipboard } = await aiSession()
+
+    await session.copyAiPrompt('notes')
+    await session.copyAiPrompt()
+
+    for (const copied of clipboard) {
+      expect(copied).toContain('You are helping the user with their notes')
+      expect(copied).not.toContain('flashcard guide')
+    }
+    expect(clipboard[0]).toBe(clipboard[1])
+  })
+
+  it('copyAiPrompt treats anything other than study as the notes tab', async () => {
+    const { session, clipboard } = await aiSession()
+    await session.copyAiPrompt('qualquer' as never)
+    expect(clipboard[0]).not.toContain('flashcard guide')
+  })
+
   it('copyAiPrompt still copies when the folder cannot be written', async () => {
     const { session, channel, clipboard } = await aiSession()
     channel.writeGuide = async () => {

@@ -73,6 +73,24 @@ test('the copied prompt names the open folder and the guide lands in it', async 
   await expect(readFile(aiFile('README.md'), 'utf8')).resolves.toContain('Note Plot')
 })
 
+test('in the study tab the button copies the flashcard prompt, and the notes tab keeps its own', async () => {
+  const win = await open()
+
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await win.getByRole('button', { name: 'Prompt de flashcards' }).click()
+  await expect(win.getByText(/Prompt de flashcards copiado/)).toBeVisible()
+  const study = await launched.app.evaluate(({ clipboard }) => clipboard.readText())
+  expect(study).toContain(aiFile('commands.json'))
+  expect(study).toContain('# Note Plot: flashcard guide')
+  expect(study).toContain('`space: "study"`')
+
+  await win.getByRole('tab', { name: /Notas/ }).click()
+  await win.getByRole('button', { name: 'Prompt para IA' }).click()
+  await expect
+    .poll(() => launched.app.evaluate(({ clipboard }) => clipboard.readText()))
+    .not.toContain('flashcard guide')
+})
+
 test('a whole AI session, as the prompt describes it', async () => {
   await seedFolder(folder, {
     notes: [{ id: 'N1', text: 'Comprar pão', position: { x: 0, y: 0 }, categoryId: null }]

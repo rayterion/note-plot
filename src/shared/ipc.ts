@@ -156,8 +156,8 @@ export interface IpcHandlers {
   getAiStatus: () => Promise<AiStatus>
   /** O usuário encerrou o modo IA: a IA é recusada no próximo comando. */
   stopAiMode: () => Promise<void>
-  /** Copia o prompt com a pasta aberta e o protocolo inteiro. */
-  copyAiPrompt: () => Promise<{ words: number }>
+  /** Copia o prompt da aba (Notas, ou Estudos com o guia de flashcards) com a pasta aberta. */
+  copyAiPrompt: (space?: Space) => Promise<{ words: number }>
   /** Abre um link de uma nota no navegador do sistema (só http, https e mailto). */
   openExternal: (url: string) => Promise<void>
 }

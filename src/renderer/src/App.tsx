@@ -229,11 +229,15 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
             <button
               type="button"
               className="ai-prompt-button"
-              title="Copia um prompt com tudo o que uma IA precisa saber para mexer nesta pasta. Cole na sua IA e diga o que você quer."
+              title={
+                state.tab === 'study'
+                  ? 'Copia um prompt para uma IA criar e revisar flashcards nesta pasta, no padrão do app. Cole na sua IA e diga a disciplina e o capítulo.'
+                  : 'Copia um prompt com tudo o que uma IA precisa saber para mexer nesta pasta. Cole na sua IA e diga o que você quer.'
+              }
               onClick={() => void state.copyAiPrompt()}
             >
               <Sparkles size={14} aria-hidden="true" />
-              Prompt para IA
+              {state.tab === 'study' ? 'Prompt de flashcards' : 'Prompt para IA'}
             </button>
           </>
         )}
