@@ -5,7 +5,7 @@ import { Copy, Eye, FileText, PauseCircle, Pencil, SkipForward, Undo2, X } from 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardFaces, cardSources } from '../../../core/card'
 import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
-import type { Rating } from '../../../core/model'
+import { RATING_LABELS, type Rating } from '../../../core/model'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
 
@@ -26,12 +26,10 @@ export interface ReviewSessionProps {
   sections?: React.ReactNode
 }
 
-const ANSWERS: { rating: Rating; label: string }[] = [
-  { rating: 1, label: 'Errei' },
-  { rating: 2, label: 'Difícil' },
-  { rating: 3, label: 'Bom' },
-  { rating: 4, label: 'Fácil' }
-]
+const ANSWERS: { rating: Rating; label: string }[] = ([1, 2, 3, 4] as const).map((rating) => ({
+  rating,
+  label: RATING_LABELS[rating]
+}))
 
 function isTyping(target: EventTarget | null): boolean {
   return (

@@ -1,9 +1,13 @@
-// O texto que ensina uma IA a mexer na pasta de notas. Vai inteiro no prompt copiado (aiPrompt) e
-// fica também em .noteplot/ai/README.md (aiGuide), para quem chegar à pasta sem o prompt.
+// O texto que ensina uma IA a mexer na pasta de notas. O protocolo (aiGuide) existe só aqui: vai
+// inteiro nos dois prompts copiados (aiPrompt, da aba Notas, e studyPrompt, da aba Estudos) e fica
+// também em .noteplot/ai/README.md, para quem chegar à pasta sem o prompt. O guia de flashcards
+// (aiStudyGuide.ts) só vai no prompt de estudos: a IA não precisa de outro arquivo na pasta.
 // Está em inglês de propósito: é lido por modelos, não pelo usuário, e vale para qualquer idioma.
 
+import { studyGuide } from './aiStudyGuide'
 import { ARRANGE_MODES } from './arrange'
 import { NOTE_FOOTPRINT } from './layout'
+import type { Space } from './model'
 import { NOTE_COLORS, NOTE_ICONS } from './style'
 
 export interface AiPromptInput {
@@ -321,28 +325,68 @@ function inside(folder: string, ...parts: string[]): string {
   return [base, ...parts].join(sep)
 }
 
-export function aiPrompt({ folder, platform, version }: AiPromptInput): string {
+/** Onde está tudo: as mesmas linhas nos dois prompts. */
+function pathLines({ folder, platform }: AiPromptInput): string {
   const file = (name: string) => inside(folder, '.noteplot', 'ai', name)
-  return `You are helping the user with their notes in Note Plot ${version}, a desktop app.
-
-Open notes folder: ${folder}
+  return `Open notes folder: ${folder}
 Operating system: ${SYSTEM_NAMES[platform] ?? platform}
 Command file: ${file('commands.json')}
 Answer file: ${file('result.json')}
-Map of the notes: ${file('board.json')}
+Map of the notes: ${file('board.json')}`
+}
+
+const ACCESS_CHECK = `Before anything else, check that you can use this folder. If you cannot read and write files at
+the paths above, stop and tell the user. Explain that their AI app needs file access to that exact
+folder (in Claude Desktop, for example, a filesystem connector or Claude Code) and that the paths
+must be the ones of the computer where Note Plot runs. Never pretend that a change was made.`
+
+const REPLY = `Reply to them in their own language. When you finish, tell them briefly what changed.`
+
+/** Prompt da aba Notas: cabeçalho + protocolo. */
+export function aiPrompt(input: AiPromptInput): string {
+  return `You are helping the user with their notes in Note Plot ${input.version}, a desktop app.
+
+${pathLines(input)}
 
 Everything you need to work on this folder is in the guide below. In short: write \`begin\` to the
 command file, wait for the answer, do the work, and write \`end\` when you are done.
 
-Before anything else, check that you can use this folder. If you cannot read and write files at
-the paths above, stop and tell the user. Explain that their AI app needs file access to that exact
-folder (in Claude Desktop, for example, a filesystem connector or Claude Code) and that the paths
-must be the ones of the computer where Note Plot runs. Never pretend that a change was made.
+${ACCESS_CHECK}
 
 If the user has not yet said what they want, ask them, and do not send \`begin\` until they answer.
-Reply to them in their own language. When you finish, tell them briefly what changed.
+${REPLY}
 
 ---
 
 ${aiGuide()}`
+}
+
+/** Prompt da aba Estudos: cabeçalho próprio + o mesmo protocolo + o guia de flashcards. */
+export function studyPrompt(input: AiPromptInput): string {
+  return `You are helping the user build and review flashcards in Note Plot ${input.version}, a desktop app.
+
+${pathLines(input)}
+
+You work in the study tab (\`space: "study"\`, spaced repetition). The goal is to build and keep
+decks of short flashcards that follow the flashcard guide at the end of this prompt. The protocol
+guide below explains the folder and the commands. In short: write \`begin\` to the command file,
+wait for the answer, do the work, and write \`end\` when you are done.
+
+${ACCESS_CHECK}
+
+If the user has not yet said which subject and chapter they want to work on, and what material or
+mistakes they have, ask them, and do not send \`begin\` until they answer.
+${REPLY}
+
+---
+
+${aiGuide()}
+---
+
+${studyGuide()}`
+}
+
+/** O prompt do botão, conforme a aba aberta. */
+export function promptFor(space: Space, input: AiPromptInput): string {
+  return space === 'study' ? studyPrompt(input) : aiPrompt(input)
 }

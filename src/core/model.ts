@@ -73,6 +73,14 @@ export interface LocalConfig {
 /** 1 Errei · 2 Difícil · 3 Bom · 4 Fácil */
 export type Rating = 1 | 2 | 3 | 4
 
+/** O nome de cada botão da revisão. O guia de flashcards da IA usa os mesmos nomes. */
+export const RATING_LABELS: Readonly<Record<Rating, string>> = {
+  1: 'Errei',
+  2: 'Difícil',
+  3: 'Bom',
+  4: 'Fácil'
+}
+
 export type CardPhase = 'new' | 'learning' | 'review' | 'relearning'
 
 /** Estado de agendamento de um card; sempre recalculável a partir do histórico de revisões. */
