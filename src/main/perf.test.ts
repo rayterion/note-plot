@@ -82,6 +82,20 @@ async function time<T>(fn: () => Promise<T> | T): Promise<[T, number]> {
   return [r, performance.now() - t0]
 }
 
+/**
+ * O menor tempo de algumas rodadas, para operações que podem se repetir sem efeito. No CI, outro
+ * arquivo de teste roda ao lado e um pico de disputa pode multiplicar uma medida isolada; o mínimo
+ * mostra o custo da operação, e uma regressão de verdade deixa todas as rodadas lentas.
+ */
+async function fastest<T>(runs: number, fn: () => Promise<T> | T): Promise<[T, number]> {
+  let best = await time(fn)
+  for (let i = 1; i < runs; i++) {
+    const next = await time(fn)
+    if (next[1] < best[1]) best = next
+  }
+  return best
+}
+
 describe(`desempenho com ${NOTES} notas`, () => {
   it('abre, relê, busca e move dentro do orçamento', async () => {
     const folder = await tempDir()
@@ -94,7 +108,7 @@ describe(`desempenho com ${NOTES} notas`, () => {
     })
 
     const [snapshot, loadMs] = await time(() => board.load())
-    const [, reloadMs] = await time(() => board.reload())
+    const [, reloadMs] = await fastest(3, () => board.reload())
     const search = createSearch(new MiniSearchIndex())
     const [, firstSearchMs] = await time(() => search.query('lamp', snapshot, new Date()))
     const queries = [
@@ -165,7 +179,7 @@ describe('desempenho com arquivos grandes (3 000 pequenas + 200 de ~5 mil palavr
     })
 
     const [snapshot, loadMs] = await time(() => board.load())
-    const [reload, reloadMs] = await time(() => board.reload())
+    const [reload, reloadMs] = await fastest(3, () => board.reload())
     const summary = summarizeSnapshot(snapshot)
     const summaryBytes = JSON.stringify(summary).length
     const fullBytes = snapshot.notes.reduce((n, note) => n + note.text.length, 0)
