@@ -38,6 +38,10 @@ describe('aiPrompt', () => {
     expect(linux).toMatch(/cannot read and write files/i)
     expect(linux).toMatch(/never pretend/i)
   })
+
+  it('stays byte for byte the prompt users already paste', async () => {
+    await expect(linux).toMatchFileSnapshot('./__snapshots__/aiPrompt.notes.txt')
+  })
 })
 
 describe('aiGuide', () => {
