@@ -135,8 +135,13 @@ describe('AreaCard', () => {
     expect(onReview).toHaveBeenCalledOnce()
   })
 
-  it('the big name (seen from far away) takes you to the area', async () => {
-    const { user, onFocus, view } = setup()
+  it('an open area has no big name inside it (on the map it is drawn above the notes)', () => {
+    const { view } = setup()
+    expect(view.container.querySelector('.area-label')).toBeNull()
+  })
+
+  it('the big name of a collapsed area takes you to the area', async () => {
+    const { user, onFocus, view } = setup({ collapsed: true })
     const label = view.container.querySelector('.area-label') as HTMLElement
     expect(label.textContent).toContain('Biologia')
     await user.click(label)

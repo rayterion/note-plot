@@ -51,13 +51,17 @@ describe('what each zoom tier shows', () => {
     expect(rule('.far-glyph')).toMatch(/display:\s*none/)
   })
 
-  it('the big area name shows on the map tier and when collapsed, unless it would cover another', () => {
+  it('the big area name: inside the collapsed area up close; above the notes on the map tier', () => {
     expect(rule('.area-label')).toMatch(/display:\s*none/)
-    expect(rule(".canvas[data-tier='map'] .area-label")).toMatch(/display:\s*flex/)
     expect(rule('.area-card.collapsed .area-label')).toMatch(/display:\s*flex/)
-    expect(rule(".canvas[data-tier='map'] .np-area-node[data-label-hidden] .area-label")).toMatch(
-      /display:\s*none/
-    )
+    // No mapa o nome sai do nó (que fica embaixo das notas) e vai para uma camada por cima.
+    expect(rule(".canvas[data-tier='map'] .area-card .area-label")).toMatch(/display:\s*none/)
+    expect(rule('.area-map-label')).toMatch(/pointer-events:\s*all/)
+    expect(rule('.area-map-labels')).toMatch(/pointer-events:\s*none/)
+  })
+
+  it('the tab steps aside on the map tier (the big name takes its place)', () => {
+    expect(rule(".canvas[data-tier='map'] .area-tab")).toMatch(/visibility:\s*hidden/)
   })
 
   it('block names float when far or map, and hide when culled', () => {
@@ -83,6 +87,9 @@ describe('what each zoom tier shows', () => {
     expect(rule('.np-far-label')).toMatch(/var\(--np-label/)
     expect(rule('.np-landmark')).toMatch(/var\(--np-label/)
     expect(rule('.area-label')).toMatch(/var\(--np-label/)
+    // A camada dos nomes de área fica fora do canvas com zoom: tamanho em px de tela, sem --np-label.
+    expect(rule('.area-map-label')).not.toMatch(/--np-label/)
+    expect(rule('.area-map-label')).toMatch(/font-size:\s*28px/)
   })
 })
 

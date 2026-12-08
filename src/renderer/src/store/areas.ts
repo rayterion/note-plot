@@ -193,6 +193,14 @@ export function createAreasSlice({ api, set, get, attempt }: Ctx): AreasSlice {
             blocks: { ...get().blocks, ...byId(moved.blocks) },
             areas: { ...get().areas, ...byId(moved.areas) }
           })
+          // Quem estava fora e agora ficou embaixo da área passa a ser dela: ela cresce para caber.
+          const now = get().areas[id]
+          if (!now) return
+          const wereInside = new Set(members.map((m) => m.id))
+          const newcomers = deepMembersOf(now, itemsOf(now.space))
+            .filter((m) => m.kind !== 'area' && !wereInside.has(m.id))
+            .map((m) => m.id)
+          if (newcomers.length > 0) await get().growAreasAround(newcomers)
         },
         () => {
           // Só o que esta ação mexeu volta; o resto pode ter mudado enquanto isso.

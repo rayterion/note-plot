@@ -3039,9 +3039,13 @@ pre.review-question {
 
 /* De longe, a aba cresce no canvas para continuar do mesmo tamanho na tela: dá para arrastar a área
    em qualquer zoom. */
-.canvas[data-tier='far'] .area-tab,
-.canvas[data-tier='map'] .area-tab {
+.canvas[data-tier='far'] .area-tab {
   transform: scale(var(--np-scale, 1));
+}
+
+/* No mapa, o nome grande por cima das notas faz o papel da aba (clique enquadra a área). */
+.canvas[data-tier='map'] .area-tab {
+  visibility: hidden;
 }
 
 .area-name {
@@ -3164,13 +3168,54 @@ pre.review-question {
   cursor: zoom-in;
 }
 
-.canvas[data-tier='map'] .area-label,
 .area-card.collapsed .area-label {
   display: flex;
 }
 
-.canvas[data-tier='map'] .np-area-node[data-label-hidden] .area-label {
+/* No mapa o nome sai do nó (que fica embaixo das notas) e vai para .area-map-label, por cima. */
+.canvas[data-tier='map'] .area-card .area-label {
   display: none;
+}
+
+.area-map-labels {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  overflow: hidden;
+}
+
+.area-map-label {
+  pointer-events: all;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.15em 0.5em;
+  border: 0;
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  transform: translate(-50%, -50%);
+  color: color-mix(in srgb, var(--area-color) var(--area-label-mix), var(--ink));
+  /* Já está na tela (fora do canvas com zoom): o dobro de LABEL_SCREEN_PX, fixo. */
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: zoom-in;
+}
+
+.area-map-label:hover {
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+}
+
+.area-map-label .area-label-count {
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .area-label-count {
@@ -3203,6 +3248,10 @@ pre.review-question {
 
 .area-resize-handle {
   pointer-events: all;
+}
+
+/* Dois seletores de classe: passa por cima do quadradinho azul padrão do React Flow. */
+.react-flow__resize-control.area-resize-handle {
   width: 12px;
   height: 12px;
   border: 2px solid color-mix(in srgb, var(--area-color, #7fb4ec) 70%, var(--ink));

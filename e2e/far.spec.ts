@@ -49,7 +49,7 @@ test('de longe: título maior, ícone e cor no cartão inteiro; de perto volta a
   expect(titlePx).toBeGreaterThan(16)
   // Na tela, o título fica perto de 12 px (o cartão encolhe com o zoom, a letra não tanto).
   expect(titlePx * z).toBeGreaterThan(9)
-  await expect(card('NAZUL').locator('[data-icon="estrela"]')).toHaveCount(1)
+  await expect(card('NAZUL').locator('.far-title [data-icon="estrela"]')).toHaveCount(1)
   await expect(card('NAZUL')).toHaveText('Prompt de revisão')
   // A cor no cartão inteiro: o fundo deixa de ser o papel.
   const farBg = await computedStyle(card('NAZUL'), 'background-color')

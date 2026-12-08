@@ -196,6 +196,36 @@ describe('moving an area', () => {
     expect(moveArea).toHaveBeenCalledWith('A1', { x: 100, y: 0 })
   })
 
+  it('cards the area now sits on become members, and the area grows to hold them', async () => {
+    const growAreas = vi.fn(async () => [area({ rect: { x: 4600, y: 4600, w: 1200, h: 1000 } })])
+    const moveArea = vi.fn(async () => ({
+      areas: [area({ rect: { x: 4600, y: 4600, w: 1000, h: 800 } })],
+      notes: [],
+      blocks: []
+    }))
+    const { store } = await openStore({ moveArea, growAreas })
+
+    // A área vai para cima da nota OUT (em 5000, 5000).
+    await store.getState().moveArea('A1', { x: 4600, y: 4600 })
+
+    expect(growAreas).toHaveBeenCalledWith(['OUT'])
+    expect(store.getState().areas.A1!.rect.w).toBe(1200)
+  })
+
+  it('a move that lands on nothing new does not ask to grow', async () => {
+    const growAreas = vi.fn(async () => [])
+    const { store } = await openStore({
+      growAreas,
+      moveArea: async () => ({
+        areas: [area({ rect: { x: 0, y: 3000, w: 1000, h: 800 } })],
+        notes: [],
+        blocks: []
+      })
+    })
+    await store.getState().moveArea('A1', { x: 0, y: 3000 })
+    expect(growAreas).not.toHaveBeenCalled()
+  })
+
   it('a move that fails puts everything back', async () => {
     const { store } = await openStore({
       moveArea: async () => {

@@ -212,22 +212,25 @@ export function AreaCard({
           />
         )}
       </div>
-      <button
-        type="button"
-        className="area-label nodrag nopan"
-        title={collapsed ? 'Duplo clique para expandir' : 'Ir para esta área'}
-        onClick={onFocus}
-        onDoubleClick={(e) => {
-          e.stopPropagation()
-          if (collapsed) onToggleCollapse()
-        }}
-      >
-        <span className="area-label-name">{name}</span>
-        <span className="area-label-count">
-          {notesLabel(noteCount)}
-          {reviewable && dueCount > 0 && ` · ${dueCount} para revisar`}
-        </span>
-      </button>
+      {/* Recolhida, o nome aparece grande no meio. No zoom de mapa quem mostra é o canvas, por cima das notas. */}
+      {collapsed && (
+        <button
+          type="button"
+          className="area-label nodrag nopan"
+          title={collapsed ? 'Duplo clique para expandir' : 'Ir para esta área'}
+          onClick={onFocus}
+          onDoubleClick={(e) => {
+            e.stopPropagation()
+            if (collapsed) onToggleCollapse()
+          }}
+        >
+          <span className="area-label-name">{name}</span>
+          <span className="area-label-count">
+            {notesLabel(noteCount)}
+            {reviewable && dueCount > 0 && ` · ${dueCount} para revisar`}
+          </span>
+        </button>
+      )}
     </div>
   )
 }

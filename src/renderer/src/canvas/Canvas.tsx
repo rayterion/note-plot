@@ -340,17 +340,21 @@ const BlockNodeView = memo(function BlockNodeView({
   const actions = useActions()
   const match = useMatch(id)
   const labelHidden = useLabelHidden(id)
+  const far = useFlowStore(isFar)
   return (
     <div data-block-id={id} className="np-node" data-match={match}>
-      {/* De longe, o nome flutua em tamanho fixo na tela; some se cobrir um rótulo mais importante. */}
-      <span
-        className="np-far-label"
-        aria-hidden="true"
-        data-hidden={labelHidden ? '' : undefined}
-        style={{ '--block-color': data.color } as React.CSSProperties}
-      >
-        {data.name}
-      </span>
+      {/* De longe, o nome flutua em tamanho fixo na tela; some se cobrir um rótulo mais importante.
+          Só existe de longe: de perto o nome já está no cartão. */}
+      {far && (
+        <span
+          className="np-far-label"
+          aria-hidden="true"
+          data-hidden={labelHidden ? '' : undefined}
+          style={{ '--block-color': data.color } as React.CSSProperties}
+        >
+          {data.name}
+        </span>
+      )}
       <BlockCard
         name={data.name}
         color={data.color}
@@ -384,6 +388,7 @@ const AreaNodeView = memo(function AreaNodeView({
       data-area-id={id}
       className="np-area-node"
       data-label-hidden={labelHidden ? '' : undefined}
+      style={{ '--area-color': data.color } as React.CSSProperties}
     >
       <NodeResizer
         minWidth={AREA_MIN.w}
@@ -412,6 +417,77 @@ const AreaNodeView = memo(function AreaNodeView({
 })
 
 const nodeTypes = { note: NoteNodeView, block: BlockNodeView, area: AreaNodeView }
+
+type AreaLabelNode = Extract<CanvasProps['nodes'][number], { kind: 'area' }>
+
+/**
+ * Nomes das áreas no zoom de mapa, numa camada por cima do canvas: dentro do nó da área eles
+ * ficariam embaixo das notas (a área fica sob tudo). Só existe no zoom de mapa.
+ */
+function AreaMapLabels({
+  areas,
+  onFocus
+}: {
+  areas: AreaLabelNode[]
+  onFocus: (id: string) => void
+}): React.JSX.Element | null {
+  const tier = useFlowStore(tierOf)
+  if (tier !== 'map' || areas.length === 0) return null
+  return <AreaMapLabelLayer areas={areas} onFocus={onFocus} />
+}
+
+function AreaMapLabelLayer({
+  areas,
+  onFocus
+}: {
+  areas: AreaLabelNode[]
+  onFocus: (id: string) => void
+}): React.JSX.Element {
+  const [tx, ty, zoom] = useFlowStore((s) => s.transform)
+  const labels = useContext(LabelContext)!
+  // Assina os rótulos de todas as áreas: muda quando um deles some ou volta.
+  const hidden = useSyncExternalStore(
+    (listener) => {
+      const stops = areas.map((a) => labels.subscribe(a.id, listener))
+      return () => stops.forEach((stop) => stop())
+    },
+    () =>
+      areas
+        .filter((a) => labels.get(a.id))
+        .map((a) => a.id)
+        .join(' ')
+  )
+  const gone = new Set(hidden.split(' '))
+  return (
+    <div className="area-map-labels">
+      {areas
+        .filter((a) => !a.hidden && !gone.has(a.id))
+        .map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            className="area-map-label"
+            data-testid="area-map-label"
+            title="Ir para esta área"
+            style={
+              {
+                left: (a.position.x + a.size.w / 2) * zoom + tx,
+                top: (a.position.y + a.size.h / 2) * zoom + ty,
+                '--area-color': a.color
+              } as React.CSSProperties
+            }
+            onClick={() => onFocus(a.id)}
+          >
+            <span className="area-label-name">{a.name}</span>
+            <span className="area-label-count">
+              {a.noteCount === 1 ? '1 nota' : `${a.noteCount} notas`}
+              {a.reviewable && a.dueCount > 0 && ` · ${a.dueCount} para revisar`}
+            </span>
+          </button>
+        ))}
+    </div>
+  )
+}
 
 /** Onde está cada nó, como item de área (para saber quem vai junto quando uma área se move). */
 function areaItemOf(n: FlowNode): AreaItem {
@@ -779,10 +855,13 @@ function CanvasInner({
     }
   }, [focus, getNode, getZoom, setCenter, fitView])
 
-  const areaList = useMemo(
-    () =>
-      nodes.flatMap((n) => (n.kind === 'area' ? [{ id: n.id, name: n.name, color: n.color }] : [])),
+  const areaNodes = useMemo(
+    () => nodes.filter((n): n is AreaLabelNode => n.kind === 'area'),
     [nodes]
+  )
+  const areaList = useMemo(
+    () => areaNodes.map((n) => ({ id: n.id, name: n.name, color: n.color })),
+    [areaNodes]
   )
 
   function viewportCenter() {
@@ -961,6 +1040,7 @@ function CanvasInner({
                         />
                       </Panel>
                     </ReactFlow>
+                    <AreaMapLabels areas={areaNodes} onFocus={actions.onAreaFocus} />
                     <Peek store={peek} />
                   </div>
                 </RenamingContext.Provider>

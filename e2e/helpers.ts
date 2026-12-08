@@ -60,7 +60,10 @@ export async function pickFolder({ app, win }: Launched, folder: string): Promis
 
 export async function readNoteMetas(folder: string): Promise<Record<string, unknown>[]> {
   const dir = join(folder, '.noteplot', 'notes')
-  const names = await readdir(dir).catch(() => [] as string[])
+  // Como o app: ignora os temporários da gravação atômica (.<id>.json.tmp-…), que somem no meio.
+  const names = (await readdir(dir).catch(() => [] as string[])).filter(
+    (n) => n.endsWith('.json') && !n.startsWith('.')
+  )
   return Promise.all(names.map(async (n) => JSON.parse(await readFile(join(dir, n), 'utf8'))))
 }
 

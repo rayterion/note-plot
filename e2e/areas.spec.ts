@@ -1,0 +1,203 @@
+import { expect, test, type Page } from '@playwright/test'
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { launch, pickFolder, readNoteMetas, seedFolder, tempDir, type Launched } from './helpers'
+
+// Áreas: agrupar a seleção, renomear, arrastar com o que está dentro, ver de longe, recolher.
+// SHOTS=<pasta> guarda capturas de cada passo (para olhar a aparência).
+
+let launched: Launched
+let win: Page
+let folder: string
+
+const shots = process.env['SHOTS']
+const shot = async (name: string) => {
+  if (shots) await win.screenshot({ path: join(shots, `${name}.png`) })
+}
+
+test.beforeEach(async () => {
+  folder = await tempDir('areas')
+  await seedFolder(folder, {
+    blocks: [{ id: 'BBIO', name: 'Células', position: { x: 0, y: -160 } }],
+    notes: [
+      { id: 'NA', text: 'Mitose\nfases', position: { x: 0, y: 0 }, categoryId: 'BBIO' },
+      { id: 'NB', text: 'Meiose\nfases', position: { x: 260, y: 0 }, categoryId: 'BBIO' },
+      { id: 'NC', text: 'Ribossomo\nproteínas', position: { x: 0, y: 200 }, categoryId: null },
+      {
+        id: 'NFORA',
+        text: 'Receita de bolo\nfarinha',
+        position: { x: 1400, y: 0 },
+        categoryId: null
+      }
+    ]
+  })
+  launched = await launch(await tempDir('cfg'))
+  await pickFolder(launched, folder)
+  win = launched.win
+})
+
+test.afterEach(async () => {
+  await launched.app.close()
+})
+
+const node = (id: string) => win.locator(`[data-note-id="${id}"]`)
+const tier = () => win.getByTestId('canvas').getAttribute('data-tier')
+const readAreas = async () => {
+  const dir = join(folder, '.noteplot', 'areas')
+  const names = (await readdir(dir).catch(() => [] as string[])).filter(
+    (n) => n.endsWith('.json') && !n.startsWith('.')
+  )
+  return Promise.all(names.map(async (n) => JSON.parse(await readFile(join(dir, n), 'utf8'))))
+}
+const positionOf = async (id: string) =>
+  (await readNoteMetas(folder)).find((m) => m['id'] === id)!['position'] as { x: number; y: number }
+
+async function groupNotes(...ids: string[]) {
+  await node(ids[0]!).click()
+  for (const id of ids.slice(1)) await node(id).click({ modifiers: ['Control'] })
+  await win.getByRole('button', { name: 'Agrupar em área' }).click()
+}
+
+test('agrupar a seleção cria uma área com nome, gravada na pasta, que envolve as notas', async () => {
+  await groupNotes('NA', 'NB', 'NC')
+
+  const input = win.getByRole('textbox', { name: 'Nome da área' })
+  await expect(input).toBeFocused()
+  await input.fill('Biologia')
+  await input.press('Enter')
+
+  await expect(win.getByTestId('area-tab')).toContainText('Biologia')
+  await expect(win.getByTestId('area-tab')).toContainText('3 notas')
+  await expect.poll(async () => (await readAreas()).map((a) => a.name)).toEqual(['Biologia'])
+  const [area] = await readAreas()
+  for (const id of ['NA', 'NB', 'NC']) {
+    const p = await positionOf(id)
+    expect(p.x).toBeGreaterThanOrEqual(area.rect.x)
+    expect(p.x + 240).toBeLessThanOrEqual(area.rect.x + area.rect.w)
+  }
+  await shot('1-area-criada')
+})
+
+test('arrastar a aba leva a área e o que está dentro; o que está fora fica', async () => {
+  await groupNotes('NA', 'NB')
+  await win.getByRole('textbox', { name: 'Nome da área' }).press('Enter')
+  await expect.poll(async () => (await readAreas()).length).toBe(1)
+  const before = { a: await positionOf('NA'), fora: await positionOf('NFORA') }
+  const tabBox = (await win.getByTestId('area-tab').boundingBox())!
+  const screenBefore = (await node('NA').boundingBox())!
+
+  await win.mouse.move(tabBox.x + 20, tabBox.y + tabBox.height / 2)
+  await win.mouse.down()
+  for (let i = 1; i <= 10; i++) {
+    await win.mouse.move(tabBox.x + 20 + i * 15, tabBox.y + tabBox.height / 2 + i * 8)
+  }
+  // Durante o arrasto, a nota de dentro já acompanha na tela.
+  const screenDuring = (await node('NA').boundingBox())!
+  expect(screenDuring.x).toBeGreaterThan(screenBefore.x + 100)
+  await win.mouse.up()
+
+  await expect.poll(async () => (await positionOf('NA')).x).toBeGreaterThan(before.a.x + 50)
+  const after = await positionOf('NA')
+  expect(after.y).toBeGreaterThan(before.a.y)
+  expect(await positionOf('NFORA')).toEqual(before.fora)
+  await shot('2-area-arrastada')
+})
+
+test('de longe: zoom de mapa mostra o nome grande da área, os nomes dos blocos e a espiada', async () => {
+  await groupNotes('NA', 'NB', 'NC')
+  const input = win.getByRole('textbox', { name: 'Nome da área' })
+  await input.fill('Biologia')
+  await input.press('Enter')
+  await expect.poll(async () => (await readAreas()).length).toBe(1)
+
+  await expect.poll(tier).toBe('detail')
+  const label = win.getByTestId('area-map-label')
+  await expect(label).toHaveCount(0)
+
+  // Afasta até o mapa.
+  for (let i = 0; i < 12 && (await tier()) !== 'map'; i++) {
+    await win.locator('.react-flow__controls-zoomout').click()
+  }
+  expect(await tier()).toBe('map')
+  await expect(label).toBeVisible()
+  await expect(label).toContainText('Biologia')
+  // O nome grande tem tamanho legível na tela, mesmo com tudo pequeno.
+  const box = (await label.boundingBox())!
+  expect(box.height).toBeGreaterThan(20)
+  // E fica por cima das notas: no meio dele, quem recebe o clique é ele.
+  const onTop = await win.evaluate(
+    ([x, y]) => {
+      type Hit = { closest(selector: string): unknown } | null
+      const doc = (
+        globalThis as unknown as { document: { elementFromPoint(x: number, y: number): Hit } }
+      ).document
+      return (
+        (doc.elementFromPoint(x!, y!)?.closest('[data-testid="area-map-label"]') ?? null) !== null
+      )
+    },
+    [box.x + box.width / 2, box.y + box.height / 2]
+  )
+  expect(onTop).toBe(true)
+  // A aba sai da frente no mapa.
+  await expect(win.getByTestId('area-tab')).toBeHidden()
+  await expect(win.locator('.np-far-label', { hasText: 'Células' })).toBeVisible()
+  // O cartão vira cor com a inicial, sem o título.
+  await expect(node('NA').locator('.far-glyph')).toBeVisible()
+  await expect(node('NA').locator('.far-title')).toBeHidden()
+  await shot('3-mapa')
+
+  // A espiada: o mouse sobre um cartão ilegível mostra o título em letra normal.
+  await node('NFORA').hover({ timeout: 5000 })
+  await expect(win.getByTestId('note-peek')).toContainText('Receita de bolo')
+  await shot('4-espiada')
+
+  // Clicar no nome grande enquadra a área (aproxima).
+  await label.click({ timeout: 5000 })
+  await expect.poll(tier, { timeout: 5000 }).not.toBe('map')
+})
+
+test('recolher esconde as notas de dentro; expandir mostra de novo', async () => {
+  await groupNotes('NA', 'NB')
+  await win.getByRole('textbox', { name: 'Nome da área' }).press('Enter')
+  await expect.poll(async () => (await readAreas()).length).toBe(1)
+
+  await win.getByTestId('area-tab').hover()
+  await win.getByRole('button', { name: 'Recolher' }).click()
+  await expect(node('NA')).toBeHidden()
+  await expect(node('NFORA')).toBeVisible()
+  await expect(win.locator('.area-label')).toBeVisible()
+  await expect.poll(async () => (await readAreas())[0].collapsed).toBe(true)
+  await shot('5-recolhida')
+
+  await win.locator('.area-label').dblclick()
+  await expect(node('NA')).toBeVisible()
+})
+
+test('uma área gravada por fora aparece, e soltar uma nota perto da borda a faz crescer', async () => {
+  await mkdir(join(folder, '.noteplot', 'areas'), { recursive: true })
+  await writeFile(
+    join(folder, '.noteplot', 'areas', 'AFORA.json'),
+    JSON.stringify({
+      id: 'AFORA',
+      name: 'Cozinha',
+      rect: { x: 1300, y: -100, w: 500, h: 400 },
+      color: '#e2bd62'
+    })
+  )
+  await expect(win.getByTestId('area-tab')).toContainText('Cozinha')
+
+  // Leva a nota de fora para perto da borda direita da área (o centro fica dentro).
+  const box = (await node('NFORA').boundingBox())!
+  await win.mouse.move(box.x + box.width / 2, box.y + 15)
+  await win.mouse.down()
+  for (let i = 1; i <= 8; i++) await win.mouse.move(box.x + box.width / 2 + i * 12, box.y + 15)
+  await win.mouse.up()
+
+  await expect
+    .poll(async () => {
+      const [a] = await readAreas()
+      const p = await positionOf('NFORA')
+      return a.rect.x + a.rect.w >= p.x + 240
+    })
+    .toBe(true)
+})
