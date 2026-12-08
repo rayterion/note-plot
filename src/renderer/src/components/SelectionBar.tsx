@@ -1,6 +1,6 @@
 // Barra da seleção (Shift+arrastar ou Ctrl+clique, 2 ou mais notas): a mesma ação em todas de uma vez.
 
-import { FolderInput, Palette, Tag, Tags, Trash2 } from 'lucide-react'
+import { BoxSelect, FolderInput, Palette, Tag, Tags, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, type NoteColor } from '../../../core/style'
@@ -17,6 +17,8 @@ interface SelectionBarProps {
   onTag: (tag: string) => void
   onMove: (space: Space) => void
   onDelete: () => void
+  /** Envolve a seleção (e os blocos selecionados) numa área nova. */
+  onGroup: () => void
   /** Aba Estudos: o botão "Revisar seleção". */
   children?: React.ReactNode
 }
@@ -32,6 +34,7 @@ export function SelectionBar({
   onTag,
   onMove,
   onDelete,
+  onGroup,
   children
 }: SelectionBarProps): React.JSX.Element {
   const [open, setOpen] = useState<Open>(null)
@@ -119,6 +122,13 @@ export function SelectionBar({
         </span>
         <button type="button" aria-expanded={open === 'color'} onClick={() => toggle('color')}>
           <Palette size={14} aria-hidden /> Cor
+        </button>
+        <button
+          type="button"
+          title="Envolver a seleção numa área colorida (Ctrl+G)"
+          onClick={done(onGroup)}
+        >
+          <BoxSelect size={14} aria-hidden /> Agrupar em área
         </button>
         <button
           type="button"

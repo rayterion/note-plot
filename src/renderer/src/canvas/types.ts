@@ -2,7 +2,7 @@
 
 import type { CheckProgress } from '../../../core/checklist'
 import type { InkLevel } from '../../../core/ink'
-import type { Id, Point } from '../../../core/model'
+import type { Bounds, Id, Point } from '../../../core/model'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
 
@@ -20,11 +20,42 @@ export type NoteCardData = {
   highlight: string | null
   tags: string[]
   checks: CheckProgress | null
+  /** Cor do primeiro bloco, para uma nota sem cor (só aparece de longe, se ligado); senão null. */
+  tint: string | null
+}
+
+/** O que a área mostra. */
+export type AreaCardData = {
+  name: string
+  color: string
+  collapsed: boolean
+  /** Notas dentro dela, contando as das áreas menores. */
+  noteCount: number
+  /** Cards vencidos (para hoje ou atrasados) dentro dela. */
+  dueCount: number
+  /** Só na aba Estudos: oferece "Revisar". */
+  reviewable: boolean
+}
+
+/** Escondido dentro de uma área recolhida. */
+interface Hideable {
+  hidden?: boolean
 }
 
 export type CanvasNode =
-  | ({ id: Id; kind: 'note'; position: Point; categoryIds: Id[] } & NoteCardData)
-  | { id: Id; kind: 'block'; position: Point; name: string; color: string; reviewable: boolean }
+  | ({ id: Id; kind: 'note'; position: Point; categoryIds: Id[] } & NoteCardData & Hideable)
+  | ({
+      id: Id
+      kind: 'block'
+      position: Point
+      name: string
+      color: string
+      reviewable: boolean
+      /** Quantas notas estão nele: entre dois rótulos que se cobrem de longe, ganha o maior. */
+      noteCount: number
+    } & Hideable)
+  | ({ id: Id; kind: 'area'; position: Point; size: Pick<Bounds, 'w' | 'h'> } & AreaCardData &
+      Hideable)
 
 export type CanvasNodeKind = CanvasNode['kind']
 export type CanvasEdgeKind = 'note-block' | 'note-note'
@@ -72,6 +103,22 @@ export interface CanvasActions {
   onLinkRemove: (linkId: Id) => void
   /** Duplo clique numa nota vista de longe (só o título): aproximar e abrir.*/
   onNoteEditRequest: (noteId: Id) => void
+  /** Botão "Nova área" da barra do canvas. */
+  onCreateArea: (position: Point) => void
+  onAreaRename: (id: Id, name: string) => void
+  onAreaRenameCancel: () => void
+  onAreaRecolor: (id: Id, color: string) => void
+  onAreaToggleCollapse: (id: Id) => void
+  /** Fim de um redimensionamento pelas alças da área. */
+  onAreaResize: (id: Id, rect: Bounds) => void
+  onAreaArrange: (id: Id) => void
+  onAreaDelete: (id: Id) => void
+  /** Só na aba Estudos: revisar os vencidos de dentro. */
+  onAreaReview: (id: Id) => void
+  /** Clique no nome grande da área (ou "Ir para área"): enquadrar. */
+  onAreaFocus: (id: Id) => void
+  onInheritColors: (on: boolean) => void
+  onShowMinimap: (on: boolean) => void
 }
 
 export interface CanvasProps extends CanvasActions {
@@ -81,10 +128,15 @@ export interface CanvasProps extends CanvasActions {
   highlight: ReadonlyMap<Id, 'text' | 'semantic'> | null
   /** Tinta da memória dos cards que não estão inteiros; null = sem tinta (aba Notas ou desligada). */
   ink: ReadonlyMap<Id, InkLevel> | null
-  /** Pedido para centralizar uma nota; `seq` muda a cada pedido. */
-  focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
-  /** Notas selecionadas no canvas (clique, Ctrl+clique ou Shift+arrastar). */
-  onSelectionChange?: (noteIds: Id[]) => void
+  /** Pedido para centralizar uma nota (ou enquadrar uma área, com `fit`); `seq` muda a cada pedido. */
+  focus: { nodeId: Id | null; seq: number; follow?: boolean; fit?: boolean } | null
+  /** Notas e blocos selecionados no canvas (clique, Ctrl+clique ou Shift+arrastar). */
+  onSelectionChange?: (noteIds: Id[], blockIds: Id[]) => void
+  /** Área com o nome aberto para editar (acabou de nascer). */
+  renamingAreaId: Id | null
+  /** De longe, nota sem cor usa a cor do bloco (preferência). */
+  inheritColors: boolean
+  showMinimap: boolean
   /** O usuário pegou ou soltou o canvas, ou uma nota. */
   onUserNavigating?: (active: boolean) => void
   /** Nota aberta no painel lateral (destacada no canvas). */

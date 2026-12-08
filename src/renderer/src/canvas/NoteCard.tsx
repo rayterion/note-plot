@@ -187,26 +187,37 @@ export interface FarNoteCardProps {
   color: NoteColor | null
   icon: NoteIcon | null
   highlighted?: boolean
+  /** Cor do bloco, para nota sem cor; o canvas decide se aparece (preferência "cor do bloco"). */
+  tint?: string | null
   onOpen: () => void
 }
+
+/** Letra que identifica a nota no zoom de mapa, quando ela não tem ícone. */
+const initialOf = (title: string) => Array.from(title.trim())[0]?.toLocaleUpperCase('pt') ?? '?'
 
 /**
  * Cartão visto de longe: só ícone e título, em letra que cresce com o afastamento (--far-title, posto
  * uma vez no canvas) e com a cor ocupando o cartão inteiro, para reconhecer cada caixa sem aproximar.
+ * No zoom de mapa o título some e fica um sinal grande: o ícone ou a inicial.
  */
 export function FarNoteCard({
   title,
   color,
   icon,
   highlighted = false,
+  tint = null,
   onOpen
 }: FarNoteCardProps): React.JSX.Element {
+  const style: Record<string, string> = {}
+  if (color) style['--note-color'] = COLOR_HEX[color]
+  if (tint) style['--note-tint'] = tint
   return (
     <div
       className={highlighted ? 'note-card far highlighted' : 'note-card far'}
       data-testid="note-card"
       data-color={color ?? undefined}
-      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+      data-tint={tint ? '' : undefined}
+      style={style as React.CSSProperties}
       onDoubleClick={onOpen}
     >
       {/* Ícone na mesma linha do título: não rouba uma linha das três que cabem. */}
@@ -214,6 +225,9 @@ export function FarNoteCard({
         {highlighted && <Bell size={14} />}
         {icon && <NoteIconView icon={icon} size={14} />}
         {title || 'Sem título'}
+      </span>
+      <span className="far-glyph" aria-hidden="true">
+        {icon ? <NoteIconView icon={icon} size={14} /> : initialOf(title)}
       </span>
     </div>
   )

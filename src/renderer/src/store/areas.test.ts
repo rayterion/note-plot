@@ -1,4 +1,6 @@
-import { describe, expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AREA_PADDING } from '../../../core/areas'
 import type { CreateAreaInput } from '../../../core/board'
 import type { Area, Block } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
@@ -133,12 +135,23 @@ describe('editing an area', () => {
     )
     const { store } = await openStore({ updateArea })
 
-    const pending = store.getState().resizeArea('A1', { x: 0, y: 0, w: 300, h: 300 })
-    expect(store.getState().areas.A1!.rect).toEqual({ x: 0, y: 0, w: 300, h: 300 })
+    const pending = store.getState().resizeArea('A1', { x: 0, y: 0, w: 900, h: 700 })
+    expect(store.getState().areas.A1!.rect).toEqual({ x: 0, y: 0, w: 900, h: 700 })
     release()
     await pending
 
     expect(store.getState().areas.A1!.rect).toEqual(answered.rect)
+  })
+
+  it('a resize never shows a member left outside, even before the folder answers', async () => {
+    const updateArea = vi.fn(() => new Promise<Area>(() => {}))
+    const { store } = await openStore({ updateArea })
+
+    void store.getState().resizeArea('A1', { x: 0, y: 0, w: 200, h: 800 })
+
+    // O bloco B1 (x = 500, 240 de largura) é o cartão de dentro mais à direita: a borda para nele.
+    expect(store.getState().areas.A1!.rect.w).toBe(500 + 240 + AREA_PADDING)
+    expect(updateArea).toHaveBeenCalledWith('A1', { rect: store.getState().areas.A1!.rect })
   })
 
   it('a resize that fails goes back', async () => {
@@ -293,5 +306,27 @@ describe('going to an area', () => {
     const { store } = await openStore()
     store.getState().focusArea('A1')
     expect(store.getState().focus).toMatchObject({ nodeId: 'A1', fit: true })
+  })
+})
+
+describe('view preferences', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('start from what this machine saved, and changing them saves', async () => {
+    localStorage.setItem(
+      'note-plot:view',
+      JSON.stringify({ inheritColors: true, showMinimap: false })
+    )
+    const { store } = await openStore()
+    expect(store.getState().inheritColors).toBe(true)
+
+    store.getState().setShowMinimap(true)
+    store.getState().setInheritColors(false)
+
+    expect(store.getState()).toMatchObject({ inheritColors: false, showMinimap: true })
+    expect(JSON.parse(localStorage.getItem('note-plot:view')!)).toEqual({
+      inheritColors: false,
+      showMinimap: true
+    })
   })
 })

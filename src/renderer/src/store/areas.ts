@@ -1,11 +1,18 @@
 // Áreas: criar, agrupar a seleção, nome, cor, recolher, tamanho, mover com o que está dentro,
 // crescer quando um cartão cai dentro, excluir, revisar e ir até ela.
 
-import { areaItemsOf, centerOf, containsPoint, deepMembersOf } from '../../../core/areas'
+import {
+  areaItemsOf,
+  centerOf,
+  clampAreaRect,
+  containsPoint,
+  deepMembersOf
+} from '../../../core/areas'
 import type { NoteSummary } from '../../../core/board'
 import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT, rectAt } from '../../../core/layout'
 import type { Area, Block, Bounds, Id, Point } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
+import { loadViewPrefs, saveViewPrefs } from '../canvas/viewPrefs'
 import type { BoardState } from './boardStore'
 
 export interface AreasSlice {
@@ -36,6 +43,11 @@ export interface AreasSlice {
   focusArea(id: Id): void
   /** Notas dentro da área, contando as das áreas menores dentro dela. */
   areaNoteIds(id: Id): Id[]
+  /** Visão (preferência desta máquina): nota sem cor usa a cor do bloco, de longe. */
+  inheritColors: boolean
+  setInheritColors(on: boolean): void
+  showMinimap: boolean
+  setShowMinimap(on: boolean): void
 }
 
 interface Ctx {
@@ -73,7 +85,18 @@ export function createAreasSlice({ api, set, get, attempt }: Ctx): AreasSlice {
     set({ renamingAreaId: area.id })
   }
 
+  const view = loadViewPrefs()
+  function setView(patch: Partial<Pick<AreasSlice, 'inheritColors' | 'showMinimap'>>): void {
+    set(patch)
+    const { inheritColors, showMinimap } = get()
+    saveViewPrefs({ inheritColors, showMinimap })
+  }
+
   return {
+    inheritColors: view.inheritColors,
+    showMinimap: view.showMinimap,
+    setInheritColors: (on) => setView({ inheritColors: on }),
+    setShowMinimap: (on) => setView({ showMinimap: on }),
     areas: {},
     selectedBlocks: [],
     renamingAreaId: null,
@@ -120,9 +143,12 @@ export function createAreasSlice({ api, set, get, attempt }: Ctx): AreasSlice {
       return update(id, { collapsed: !area.collapsed })
     },
 
-    resizeArea(id, rect) {
+    resizeArea(id, requested) {
       const before = get().areas[id]
       if (!before) return Promise.resolve()
+      // A mesma regra da pasta, já na tela: a borda para no último cartão de dentro.
+      const members = deepMembersOf(before, itemsOf(before.space)).map((m) => m.rect)
+      const rect = clampAreaRect(requested, members)
       putAreas([{ ...before, rect }])
       return attempt(
         async () => putAreas([await api.updateArea(id, { rect })]),

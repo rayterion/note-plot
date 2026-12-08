@@ -79,6 +79,12 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           e.preventDefault()
           void store.getState().copyNote(target)
         }
+      } else if (action === 'groupArea') {
+        const s = store.getState()
+        if (!s.review && !s.trash && !s.history && !s.template) {
+          e.preventDefault()
+          void s.groupSelection()
+        }
       } else if (action === 'duplicateNote') {
         const s = store.getState()
         const target = s.selectedNoteId ?? s.panel?.noteId
@@ -116,9 +122,10 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
       notes,
       Object.values(state.blocks).filter((b) => (b.space ?? 'notes') === state.tab),
       state.links.filter((l) => visible.has(l.fromNoteId) && visible.has(l.toNoteId)),
-      state.today
+      state.today,
+      Object.values(state.areas).filter((a) => (a.space ?? 'notes') === state.tab)
     )
-  }, [state.notes, state.blocks, state.links, state.tab, state.today])
+  }, [state.notes, state.blocks, state.links, state.areas, state.tab, state.today])
 
   const highlighted = useMemo(() => {
     const notes = Object.values(state.notes)
@@ -276,13 +283,20 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   focus={state.focus}
                   openNoteId={panel?.noteId ?? null}
                   onNodeMoved={(id, kind, position) =>
-                    kind === 'note' ? state.moveNote(id, position) : state.moveBlock(id, position)
+                    kind === 'note'
+                      ? state.moveNote(id, position)
+                      : kind === 'block'
+                        ? state.moveBlock(id, position)
+                        : state.moveArea(id, position)
                   }
                   onNoteOpen={(id) => void state.openNote(id)}
                   onNoteCopy={(id) => void state.copyNote(id)}
                   onNoteContextMenu={(noteId, x, y) => setMenu({ noteId, x, y })}
                   onNoteSelect={state.selectNote}
-                  onSelectionChange={state.setSelection}
+                  onSelectionChange={(noteIds, blockIds) => {
+                    state.setSelection(noteIds)
+                    state.setSelectedBlocks(blockIds)
+                  }}
                   onNoteHighlightDismiss={(id) => void state.dismissHighlight(id)}
                   onNoteCheckToggle={(id, index) => void state.toggleCheck(id, index)}
                   onNoteTagClick={(tag) => void state.setSearchQuery(`tag:${tag}`)}
@@ -301,6 +315,21 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   onBlockArrange={(blockId) => void state.arrangeBlock(blockId)}
                   onArrangeAll={() => void state.arrangeAll()}
                   onUserNavigating={state.setUserNavigating}
+                  renamingAreaId={state.renamingAreaId}
+                  inheritColors={state.inheritColors}
+                  showMinimap={state.showMinimap}
+                  onCreateArea={(position) => void state.createArea(position)}
+                  onAreaRename={(id, name) => void state.renameArea(id, name)}
+                  onAreaRenameCancel={state.cancelAreaRename}
+                  onAreaRecolor={(id, color) => void state.recolorArea(id, color)}
+                  onAreaToggleCollapse={(id) => void state.toggleAreaCollapsed(id)}
+                  onAreaResize={(id, rect) => void state.resizeArea(id, rect)}
+                  onAreaArrange={(id) => void state.arrangeArea(id)}
+                  onAreaDelete={(id) => void state.deleteArea(id)}
+                  onAreaReview={(id) => void state.reviewArea(id)}
+                  onAreaFocus={state.focusArea}
+                  onInheritColors={state.setInheritColors}
+                  onShowMinimap={state.setShowMinimap}
                 />
                 {!state.review && (
                   <HighlightTray
@@ -323,6 +352,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onTag={(tag) => void state.bulkAddTag(tag)}
                     onMove={(space) => void state.bulkMoveToSpace(space)}
                     onDelete={() => void state.bulkDelete()}
+                    onGroup={() => void state.groupSelection()}
                   >
                     {state.tab === 'study' && state.selectionDue !== null && (
                       <SelectionReviewBar

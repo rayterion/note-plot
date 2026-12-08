@@ -9,6 +9,7 @@ export type ShortcutAction =
   | 'copyNote'
   | 'closePanel'
   | 'duplicateNote'
+  | 'groupArea'
 
 export interface Shortcut {
   keys: string
@@ -45,6 +46,16 @@ export const SHORTCUTS: Shortcut[] = [
   },
   { keys: 'Esc', description: 'Fechar o painel (fora do texto)', action: 'closePanel' },
   { keys: 'Ctrl+B', description: 'Novo bloco de categoria', action: 'newBlock' },
+  {
+    keys: 'Ctrl+G',
+    description: 'Agrupar as notas e blocos selecionados numa área colorida',
+    action: 'groupArea'
+  },
+  {
+    keys: 'Arrastar a aba da área',
+    description:
+      'Mover a área com tudo o que está dentro; as alças da borda mudam o tamanho. Soltar uma nota dentro a põe na área'
+  },
   { keys: 'Ctrl+0', description: 'Enquadrar todas as notas', action: 'fitView' },
   { keys: 'Ctrl+O', description: 'Trocar de pasta', action: 'openFolder' },
   { keys: 'Duplo clique no fundo', description: 'Nova nota ali' },
@@ -112,6 +123,7 @@ export function matchShortcut(event: KeyboardEvent): ShortcutAction | null {
     if (key === 'n') return 'newNote'
     if (key === 'd') return 'duplicateNote'
     if (key === 'b') return 'newBlock'
+    if (key === 'g') return 'groupArea'
     if (key === '0') return 'fitView'
     return null
   }

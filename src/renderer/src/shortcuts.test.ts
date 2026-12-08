@@ -117,3 +117,23 @@ describe('Ctrl+D duplicates', () => {
     expect(SHORTCUTS.find((s) => s.keys === 'Shift+arrastar')?.description).toMatch(/excluir/)
   })
 })
+
+describe('Ctrl+G groups the selection into an area', () => {
+  it('matches outside the text', () => {
+    expect(matchShortcut(key('g', { ctrl: true }))).toBe('groupArea')
+    expect(matchShortcut(key('G', { meta: true }))).toBe('groupArea')
+  })
+
+  it('is left alone while typing, and needs Ctrl without Shift', () => {
+    expect(matchShortcut(key('g', { ctrl: true }, document.createElement('input')))).toBeNull()
+    expect(matchShortcut(key('g', { ctrl: true, shift: true }))).toBeNull()
+    expect(matchShortcut(key('g'))).toBeNull()
+  })
+
+  it('is in the help, with how areas work', () => {
+    expect(SHORTCUTS.find((s) => s.action === 'groupArea')?.keys).toBe('Ctrl+G')
+    expect(SHORTCUTS.some((s) => /aba da área/i.test(s.keys) && /Mover/.test(s.description))).toBe(
+      true
+    )
+  })
+})

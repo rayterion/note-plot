@@ -146,7 +146,7 @@ describe('FarNoteCard (seen from far away)', () => {
     far()
     const card = screen.getByTestId('note-card')
     expect(card.classList.contains('far')).toBe(true)
-    expect(card.textContent).toBe('Prompt de revisão')
+    expect(card.querySelector('.far-title')!.textContent).toBe('Prompt de revisão')
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -160,7 +160,38 @@ describe('FarNoteCard (seen from far away)', () => {
 
   it('an untitled note says so', () => {
     far({ title: '' })
-    expect(screen.getByTestId('note-card').textContent).toBe('Sem título')
+    expect(screen.getByTestId('note-card').querySelector('.far-title')!.textContent).toBe(
+      'Sem título'
+    )
+  })
+
+  it('a note without a color carries its block tint (the canvas decides if it shows)', () => {
+    far({ tint: '#123456' })
+    const card = screen.getByTestId('note-card')
+    expect(card.dataset.tint).toBe('')
+    expect(card.style.getPropertyValue('--note-tint')).toBe('#123456')
+  })
+
+  it('no tint, no tint attribute', () => {
+    far({ tint: null })
+    expect(screen.getByTestId('note-card').dataset.tint).toBeUndefined()
+  })
+
+  it('a map glyph: the icon when there is one', () => {
+    far({ icon: 'cerebro' })
+    const glyph = screen.getByTestId('note-card').querySelector('.far-glyph')!
+    expect(glyph.getAttribute('aria-hidden')).toBe('true')
+    expect(glyph.querySelector('[data-icon="cerebro"]')).not.toBeNull()
+  })
+
+  it('a map glyph: otherwise the first letter of the title, in capitals', () => {
+    far({ title: '  ética e moral' })
+    expect(screen.getByTestId('note-card').querySelector('.far-glyph')!.textContent).toBe('É')
+  })
+
+  it('a map glyph for an untitled note', () => {
+    far({ title: '' })
+    expect(screen.getByTestId('note-card').querySelector('.far-glyph')!.textContent).toBe('?')
   })
 
   it('double click asks to come closer and open', async () => {

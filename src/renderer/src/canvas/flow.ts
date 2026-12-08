@@ -4,11 +4,15 @@ import { INK_NAMES, type InkLevel } from '../../../core/ink'
 import type { Edge, Node } from '@xyflow/react'
 import type { Id } from '../../../core/model'
 import { facingSides, type Box, type Side, type Sides } from './sides'
-import type { CanvasEdge, CanvasEdgeKind, CanvasNode, NoteCardData } from './types'
+import type { AreaCardData, CanvasEdge, CanvasEdgeKind, CanvasNode, NoteCardData } from './types'
 
 export type NoteNode = Node<NoteCardData, 'note'>
-export type BlockNode = Node<{ name: string; color: string; reviewable: boolean }, 'block'>
-export type FlowNode = NoteNode | BlockNode
+export type BlockNode = Node<
+  { name: string; color: string; reviewable: boolean; noteCount: number },
+  'block'
+>
+export type AreaNode = Node<AreaCardData, 'area'>
+export type FlowNode = NoteNode | BlockNode | AreaNode
 export type FlowEdge = Edge<{ kind: CanvasEdgeKind; linkId?: Id }>
 
 /** Pontos que o usuário arrasta para criar fios. */
@@ -46,9 +50,14 @@ export function removalOf(edge: Pick<FlowEdge, 'source' | 'target' | 'data'>): R
   return null
 }
 
-/** Blocos ficam sob as notas; os fios, sob os dois: nunca cobrem um cartão. */
+/** Blocos ficam sob as notas; os fios, sob os dois: nunca cobrem um cartão. As áreas, sob tudo. */
 export const BLOCK_Z = -1
 export const EDGE_Z = -2
+export const AREA_Z = -3
+
+/** Classe da aba da área: só por ela a área se arrasta (o miolo deixa o canvas mexer e selecionar). */
+export const AREA_DRAG_HANDLE = 'area-drag'
+const AREA_CLASS = 'np-area'
 
 const DEFAULT_SIDES: Record<CanvasEdgeKind, Sides> = {
   'note-block': { source: 'bottom', target: 'top' },
@@ -72,16 +81,21 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
       !old.dragging &&
       (old.position.x !== n.position.x || old.position.y !== n.position.y)
     const animate = movedByApp || (old?.className?.includes(ANIMATE) ?? false)
-    const className = animate ? ANIMATE : undefined
+    const classes = [n.kind === 'area' && AREA_CLASS, animate && ANIMATE].filter(Boolean)
+    const className = classes.length > 0 ? classes.join(' ') : undefined
     const position = old?.dragging ? old.position : n.position
     const data = sameData(old, n) ? old!.data : dataOf(n)
+    const hidden = n.hidden === true ? true : undefined
+    const size = n.kind === 'area' ? n.size : null
     // Nada mudou: devolve o mesmo objeto, e o React Flow nem re-renderiza o nó.
     if (
       old &&
       data === old.data &&
       className === old.className &&
       position.x === old.position.x &&
-      position.y === old.position.y
+      position.y === old.position.y &&
+      hidden === old.hidden &&
+      (size === null || (size.w === old.width && size.h === old.height))
     ) {
       return old
     }
@@ -92,18 +106,36 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
       selected: old?.selected,
       dragging: old?.dragging,
       position,
-      className
+      className,
+      hidden
     }
-    return n.kind === 'note'
-      ? { ...common, type: 'note', data: data as NoteNode['data'] }
-      : { ...common, type: 'block', data: data as BlockNode['data'], zIndex: BLOCK_Z }
+    if (n.kind === 'note') return { ...common, type: 'note', data: data as NoteNode['data'] }
+    if (n.kind === 'block') {
+      return { ...common, type: 'block', data: data as BlockNode['data'], zIndex: BLOCK_Z }
+    }
+    return {
+      ...common,
+      type: 'area',
+      data: data as AreaNode['data'],
+      zIndex: AREA_Z,
+      width: n.size.w,
+      height: n.size.h,
+      dragHandle: `.${AREA_DRAG_HANDLE}`,
+      selectable: false
+    }
   })
 }
 
 function dataOf(n: CanvasNode): FlowNode['data'] {
-  if (n.kind === 'block') return { name: n.name, color: n.color, reviewable: n.reviewable }
-  const { title, preview, long, words, color, icon, study, highlight, tags, checks } = n
-  return { title, preview, long, words, color, icon, study, highlight, tags, checks }
+  if (n.kind === 'block') {
+    return { name: n.name, color: n.color, reviewable: n.reviewable, noteCount: n.noteCount }
+  }
+  if (n.kind === 'area') {
+    const { name, color, collapsed, noteCount, dueCount, reviewable } = n
+    return { name, color, collapsed, noteCount, dueCount, reviewable }
+  }
+  const { title, preview, long, words, color, icon, study, highlight, tags, checks, tint } = n
+  return { title, preview, long, words, color, icon, study, highlight, tags, checks, tint }
 }
 
 function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
@@ -121,11 +153,28 @@ function sameData(old: FlowNode | undefined, n: CanvasNode): boolean {
       d.tags.join('\u0000') === n.tags.join('\u0000') &&
       d.checks?.done === n.checks?.done &&
       d.checks?.total === n.checks?.total &&
+      d.tint === n.tint &&
       JSON.stringify(d.study) === JSON.stringify(n.study)
     )
   }
+  if (n.kind === 'area') {
+    const d = old.data as AreaNode['data']
+    return (
+      d.name === n.name &&
+      d.color === n.color &&
+      d.collapsed === n.collapsed &&
+      d.noteCount === n.noteCount &&
+      d.dueCount === n.dueCount &&
+      d.reviewable === n.reviewable
+    )
+  }
   const d = old.data as BlockNode['data']
-  return d.name === n.name && d.color === n.color && d.reviewable === n.reviewable
+  return (
+    d.name === n.name &&
+    d.color === n.color &&
+    d.reviewable === n.reviewable &&
+    d.noteCount === n.noteCount
+  )
 }
 
 export interface EdgeOptions {

@@ -21,6 +21,7 @@ function setup(over: Partial<React.ComponentProps<typeof SelectionBar>> = {}) {
     onTag: vi.fn(),
     onMove: vi.fn(),
     onDelete: vi.fn(),
+    onGroup: vi.fn(),
     ...over
   }
   render(<SelectionBar {...props} />)
@@ -118,5 +119,11 @@ describe('SelectionBar', () => {
   it('hosts the review button of the study tab', () => {
     setup({ children: <button type="button">Revisar seleção (1 de 3)</button> })
     expect(screen.getByRole('button', { name: 'Revisar seleção (1 de 3)' })).toBeTruthy()
+  })
+
+  it('"Agrupar em área" wraps the selection in a new area', async () => {
+    const { user, onGroup } = setup()
+    await user.click(screen.getByRole('button', { name: 'Agrupar em área' }))
+    expect(onGroup).toHaveBeenCalledOnce()
   })
 })

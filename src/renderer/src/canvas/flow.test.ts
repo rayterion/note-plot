@@ -6,7 +6,10 @@ import {
   inkAttributes,
   findDropTarget,
   matchStates,
+  AREA_DRAG_HANDLE,
+  AREA_Z,
   BLOCK_Z,
+  EDGE_Z,
   REMOVABLE_EDGE,
   removalOf,
   toFlowEdges,
@@ -31,6 +34,7 @@ const noteNode = (x: number, y: number): CanvasNode => ({
   highlight: null,
   tags: [],
   checks: null,
+  tint: null,
   categoryIds: []
 })
 
@@ -80,7 +84,8 @@ describe('toFlowNodes', () => {
           position: { x: 0, y: 0 },
           name: 'C',
           color: '#000',
-          reviewable: false
+          reviewable: false,
+          noteCount: 0
         }
       ],
       []
@@ -259,7 +264,8 @@ describe('matchStates', () => {
       position: { x: 0, y: 0 },
       name: 'Casa',
       color: '#000',
-      reviewable: false
+      reviewable: false,
+      noteCount: 0
     },
     {
       id: 'B2',
@@ -267,7 +273,8 @@ describe('matchStates', () => {
       position: { x: 0, y: 0 },
       name: 'Trab',
       color: '#000',
-      reviewable: false
+      reviewable: false,
+      noteCount: 0
     },
     {
       id: 'N1',
@@ -283,6 +290,7 @@ describe('matchStates', () => {
       highlight: null,
       tags: [],
       checks: null,
+      tint: null,
       categoryIds: ['B1']
     },
     {
@@ -299,6 +307,7 @@ describe('matchStates', () => {
       highlight: null,
       tags: [],
       checks: null,
+      tint: null,
       categoryIds: ['B2']
     },
     {
@@ -315,6 +324,7 @@ describe('matchStates', () => {
       highlight: null,
       tags: [],
       checks: null,
+      tint: null,
       categoryIds: ['B1', 'B2']
     }
   ]
@@ -400,6 +410,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       highlight: null,
       tags: [],
       checks: null,
+      tint: null,
       categoryIds: []
     },
     {
@@ -416,6 +427,7 @@ describe('toFlowNodes — reuse (performance with thousands of notes)', () => {
       highlight: null,
       tags: [],
       checks: null,
+      tint: null,
       categoryIds: ['B1', 'B2']
     }
   ]
@@ -513,5 +525,90 @@ describe('the ink store notifies only who changed', () => {
     )
     expect(a).toHaveBeenCalledTimes(1)
     expect(b).not.toHaveBeenCalled()
+  })
+})
+
+describe('toFlowNodes — areas', () => {
+  const areaNode = (over: Partial<Extract<CanvasNode, { kind: 'area' }>> = {}): CanvasNode => ({
+    id: 'A1',
+    kind: 'area',
+    position: { x: 10, y: 20 },
+    size: { w: 800, h: 600 },
+    name: 'Bio',
+    color: '#7fb4ec',
+    collapsed: false,
+    noteCount: 2,
+    dueCount: 0,
+    reviewable: false,
+    ...over
+  })
+
+  it('an area sits under the wires and the blocks, with its own size', () => {
+    const [node] = toFlowNodes([areaNode()], [])
+    expect(node).toMatchObject({
+      type: 'area',
+      position: { x: 10, y: 20 },
+      width: 800,
+      height: 600,
+      zIndex: AREA_Z,
+      data: { name: 'Bio', color: '#7fb4ec', noteCount: 2 }
+    })
+    expect(AREA_Z).toBeLessThan(EDGE_Z)
+    expect(AREA_Z).toBeLessThan(BLOCK_Z)
+  })
+
+  it('is dragged only by its tab and never selected (selecting would lift it over the notes)', () => {
+    const [node] = toFlowNodes([areaNode()], [])
+    expect(node).toMatchObject({ dragHandle: `.${AREA_DRAG_HANDLE}`, selectable: false })
+    expect(node!.className).toContain('np-area')
+  })
+
+  it('keeps the area class while an app move animates it', () => {
+    const before = toFlowNodes([areaNode()], [])
+    const [moved] = toFlowNodes([areaNode({ position: { x: 500, y: 20 } })], before)
+    expect(moved!.className).toContain('np-area')
+    expect(moved!.className).toContain('np-animate')
+  })
+
+  it('a resize from the app changes the size', () => {
+    const before = toFlowNodes([areaNode()], [])
+    const [after] = toFlowNodes([areaNode({ size: { w: 900, h: 700 } })], before)
+    expect(after).toMatchObject({ width: 900, height: 700 })
+  })
+
+  it('returns the same object when nothing changed', () => {
+    const before = toFlowNodes([areaNode()], [])
+    expect(toFlowNodes([areaNode()], before)[0]).toBe(before[0])
+  })
+
+  it('new data (name, color, collapsed, counts) makes a new node', () => {
+    const before = toFlowNodes([areaNode()], [])
+    for (const change of [
+      { name: 'X' },
+      { color: '#000000' },
+      { collapsed: true },
+      { dueCount: 3 }
+    ]) {
+      expect(toFlowNodes([areaNode(change)], before)[0]).not.toBe(before[0])
+    }
+  })
+})
+
+describe('toFlowNodes — hidden inside a collapsed area', () => {
+  it('passes hidden along, and showing again makes a new node', () => {
+    const hidden = { ...noteNode(0, 0), hidden: true } as CanvasNode
+    const [a] = toFlowNodes([hidden], [])
+    expect(a!.hidden).toBe(true)
+    const [b] = toFlowNodes([noteNode(0, 0)], [a!])
+    expect(b!.hidden).toBeFalsy()
+  })
+
+  it('carries the tint of a note and the note count of a block', () => {
+    const tinted = { ...noteNode(0, 0), color: null, tint: '#123456' } as CanvasNode
+    const [a] = toFlowNodes([tinted], [])
+    expect(a!.data).toMatchObject({ tint: '#123456' })
+    const before = toFlowNodes([tinted], [])
+    const [b] = toFlowNodes([{ ...tinted, tint: '#abcdef' } as CanvasNode], before)
+    expect(b).not.toBe(before[0])
   })
 })
