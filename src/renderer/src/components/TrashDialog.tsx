@@ -21,7 +21,8 @@ function kindLabel(item: TrashItem): string {
   if (item.kind === 'block') {
     return `Categoria · ${item.noteCount === 1 ? '1 nota' : `${item.noteCount} notas`}`
   }
-  return `Nota · ${item.space === 'study' ? 'Estudos' : 'Notas'}`
+  const tab = item.space === 'study' ? 'Estudos' : 'Notas'
+  return item.kind === 'area' ? `Área · ${tab}` : `Nota · ${tab}`
 }
 
 /** Lixeira da pasta (.noteplot/trash): restaurar a qualquer momento ou apagar de vez. */

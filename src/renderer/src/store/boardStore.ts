@@ -19,6 +19,7 @@ import {
   type ArrangeMode
 } from '../../../core/arrange'
 import { createAiSlice, type AiSlice } from './ai'
+import { createAreasSlice, type AreasSlice } from './areas'
 import { createExtrasSlice, type ExtrasSlice } from './extras'
 import { errorMessage } from './errors'
 import { createHighlightSlice, type HighlightSlice } from './highlight'
@@ -45,7 +46,7 @@ export interface SearchState {
 }
 
 export interface BoardState
-  extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice, ExtrasSlice {
+  extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice, ExtrasSlice, AreasSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -55,8 +56,9 @@ export interface BoardState
   /**
    * Pedido para o canvas centralizar uma nota ou bloco; `seq` muda a cada pedido. Sem nó, mostra a
    * aba inteira. `follow` é a câmera acompanhando a IA: mais suave, sem mudar o zoom à toa.
+   * `fit` enquadra o nó inteiro (uma área), em vez de aproximar até o zoom de leitura.
    */
-  focus: { nodeId: Id | null; seq: number; follow?: boolean } | null
+  focus: { nodeId: Id | null; seq: number; follow?: boolean; fit?: boolean } | null
   semantic: SemanticStatus
   /** Atualização automática do app (só no app instalado no Windows). */
   update: UpdateStatus
@@ -96,6 +98,8 @@ export interface BoardState
   arrangeBlock(blockId: Id): Promise<void>
   /** Botão "Organizar tudo" da aba aberta. */
   arrangeAll(): Promise<void>
+  /** Botão "Organizar" da área: as notas dela em grade, dentro dela; cada clique, outro jeito. */
+  arrangeArea(areaId: Id): Promise<void>
   /** "Desfazer" do aviso: exclusão ou organização. */
   undo(action: UndoAction): Promise<void>
   /** Salva a nota aberta e reinicia instalando a atualização baixada. */
@@ -142,8 +146,8 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       }
     }
 
-    const setSnapshot = ({ notes, blocks, links }: BoardSummary) =>
-      set({ notes: byId(notes), blocks: byId(blocks), links })
+    const setSnapshot = ({ notes, blocks, links, areas }: BoardSummary) =>
+      set({ notes: byId(notes), blocks: byId(blocks), links, areas: byId(areas ?? []) })
 
     const putNote = (note: NoteSummary) => set({ notes: { ...get().notes, [note.id]: note } })
     const putNotes = (notes: NoteSummary[]) => set({ notes: { ...get().notes, ...byId(notes) } })
@@ -207,6 +211,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     const highlight = createHighlightSlice({ api, set, get, putNotes, attempt })
     const ai = createAiSlice({ api, set, get, attempt })
     const extras = createExtrasSlice({ api, set, get, putNote, attempt })
+    const areas = createAreasSlice({ api, set, get, attempt })
 
     return {
       ...panel,
@@ -215,6 +220,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       ...highlight,
       ...ai,
       ...extras,
+      ...areas,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -257,6 +263,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         attempt(async () => {
           const note = await api.createNote({ position, space: get().tab })
           putNote(note)
+          await get().growAreasAround([note.id])
           await get().openNote(note.id, { focusTitle: true })
         }),
 
@@ -272,7 +279,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         if (!current) return Promise.resolve()
         putNote({ ...current, position })
         return attempt(
-          async () => putNote(await api.moveNote(id, position)),
+          async () => {
+            putNote(await api.moveNote(id, position))
+            await get().growAreasAround([id])
+          },
           () => putNote({ ...get().notes[id]!, position: current.position })
         )
       },
@@ -297,6 +307,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
             const moved = await api.moveBlock(id, position)
             putBlock(moved.block)
             set({ notes: { ...get().notes, ...byId(moved.notes) } })
+            await get().growAreasAround([id])
           },
           () => putBlock({ ...get().blocks[id]!, position: current.position })
         )
@@ -418,6 +429,15 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
         return attempt(() => arrangeNext(`all:${space}`, (mode) => api.arrangeAll(space, mode)))
       },
 
+      arrangeArea: (areaId) =>
+        attempt(() =>
+          arrangeNext(`area:${areaId}`, async (mode) => {
+            const result = await api.arrangeArea(areaId, mode)
+            set({ areas: { ...get().areas, ...byId(result.areas) } })
+            return result
+          })
+        ),
+
       undo(action) {
         if (action.kind === 'trash') return get().undoDelete(action.trashId)
         if (action.kind === 'highlight') return get().restoreHighlights(action.changes)
@@ -454,7 +474,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
   // Com busca ativa, qualquer mudança no board (local ou de fora) refaz a busca.
   store.subscribe((state, prev) => {
     const boardChanged =
-      state.notes !== prev.notes || state.blocks !== prev.blocks || state.links !== prev.links
+      state.notes !== prev.notes ||
+      state.blocks !== prev.blocks ||
+      state.links !== prev.links ||
+      state.areas !== prev.areas
     if (boardChanged && state.search.results !== null) {
       void state.setSearchQuery(state.search.query)
     }

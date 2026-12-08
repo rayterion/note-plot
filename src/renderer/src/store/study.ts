@@ -75,6 +75,8 @@ export interface StudySlice {
   selectionDue: number | null
   setSelection(noteIds: Id[]): void
   startSelectionReview(): Promise<void>
+  /** Revisa só os cards vencidos destas notas (seleção, área); sem nenhum, avisa `empty`. */
+  startNotesReview(noteIds: Id[], empty: string): Promise<void>
   studyStats: StudyStats | null
   awayBanner: AwayBanner | null
   review: ReviewState | null
@@ -237,12 +239,13 @@ export function createStudySlice({
       void refreshSelection()
     },
 
-    startSelectionReview: () =>
+    startSelectionReview: () => get().startNotesReview(get().selection, 'Nada vencido na seleção'),
+
+    startNotesReview: (noteIds, empty) =>
       attempt(async () => {
-        const noteIds = get().selection
         const queue = await api.getStudySelection(noteIds)
         if (queue.length === 0) {
-          set({ toast: { message: 'Nada vencido na seleção', seq: (get().toast?.seq ?? 0) + 1 } })
+          set({ toast: { message: empty, seq: (get().toast?.seq ?? 0) + 1 } })
           return
         }
         set({

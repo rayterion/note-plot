@@ -83,6 +83,11 @@ describe('TrashDialog', () => {
     expect(screen.queryByRole('button', { name: 'Esvaziar lixeira' })).toBeNull()
   })
 
+  it('an area says it is an area and which tab it was in', () => {
+    setup([{ ...items[0]!, kind: 'area', title: 'Biologia', space: 'study', noteCount: 0 }])
+    expect(screen.getByRole('listitem').textContent).toContain('Área · Estudos')
+  })
+
   it('a category with one note uses the singular', () => {
     setup([{ ...items[0]!, noteCount: 1 }])
     expect(screen.getByRole('listitem').textContent).toContain('Categoria · 1 nota')
