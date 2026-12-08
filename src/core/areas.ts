@@ -1,8 +1,8 @@
 // Áreas: regiões coloridas do canvas. Quem está dentro é decidido pela posição (o centro do cartão
 // dentro do retângulo), nunca gravado: nada fica dessincronizado se a pasta mudar por fora.
 
-import { NOTE_FOOTPRINT, type Rect } from './layout'
-import type { Area, Id, Point } from './model'
+import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT, rectAt, type Rect } from './layout'
+import type { Area, Id, Point, Space } from './model'
 
 /** Folga entre a borda da área e os cartões de dentro. */
 export const AREA_PADDING = 40
@@ -57,6 +57,57 @@ export function membersOf(area: Pick<Area, 'id' | 'rect'>, items: readonly AreaI
         containsPoint(area.rect, centerOf(item.rect))
     )
     .map((item) => item.id)
+}
+
+interface Placed {
+  id: Id
+  position: Point
+  space?: Space
+}
+
+/** Notas, blocos e áreas de um espaço como itens de área (sem espaço = Notas). */
+export function areaItemsOf(
+  board: {
+    notes: readonly Placed[]
+    blocks: readonly Placed[]
+    areas: readonly Pick<Area, 'id' | 'rect' | 'space'>[]
+  },
+  space: Space
+): AreaItem[] {
+  const here = (x: { space?: Space }) => (x.space ?? 'notes') === space
+  return [
+    ...board.notes
+      .filter(here)
+      .map((n): AreaItem => ({ id: n.id, kind: 'note', rect: rectAt(n.position, NOTE_FOOTPRINT) })),
+    ...board.blocks.filter(here).map((b): AreaItem => ({
+      id: b.id,
+      kind: 'block',
+      rect: rectAt(b.position, BLOCK_FOOTPRINT)
+    })),
+    ...board.areas.filter(here).map((a): AreaItem => ({ id: a.id, kind: 'area', rect: a.rect }))
+  ]
+}
+
+/**
+ * Quem está dentro, descendo pelas áreas menores: o que está numa área de dentro também é desta,
+ * mesmo a parte dela que passa da borda. É o que vai junto quando a área se move.
+ */
+export function deepMembersOf(
+  area: Pick<Area, 'id' | 'rect'>,
+  items: readonly AreaItem[]
+): AreaItem[] {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const found = new Map<Id, AreaItem>()
+  const visit = (a: Pick<Area, 'id' | 'rect'>) => {
+    for (const id of membersOf(a, items)) {
+      if (found.has(id) || id === area.id) continue
+      const item = byId.get(id)!
+      found.set(id, item)
+      if (item.kind === 'area') visit({ id, rect: item.rect })
+    }
+  }
+  visit(area)
+  return [...found.values()]
 }
 
 function union(a: Rect, b: Rect): Rect {

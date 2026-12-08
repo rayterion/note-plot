@@ -113,7 +113,7 @@ export function SearchBar({
         ref={input}
         type="search"
         className="search-input"
-        placeholder="Buscar…  cat:  tag:  data:  ligada:   (Ctrl+K)"
+        placeholder="Buscar…  cat:  área:  tag:  data:  ligada:   (Ctrl+K)"
         value={query}
         onChange={(e) => {
           setActive(0)

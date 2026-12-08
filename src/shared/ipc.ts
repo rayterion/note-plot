@@ -4,9 +4,11 @@
 import type { AiFocus, AiStatus } from '../core/aiBridge'
 import type { ArrangeMode } from '../core/arrange'
 import type {
+  AreaPatch,
   ArrangeResult,
   BlockPatch,
   BoardSummary,
+  CreateAreaInput,
   CreateBlockInput,
   CreateNoteInput,
   NoteHighlight,
@@ -17,7 +19,7 @@ import type {
   TrashItem
 } from '../core/board'
 import type { InkLevel } from '../core/ink'
-import type { Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
+import type { Area, Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
 import type { NoteVersion } from '../core/ports'
 import type { QueueItem, StudyStats } from '../core/study'
 import type { PreviewOption, StudyBadge } from '../core/studyService'
@@ -64,6 +66,16 @@ export interface ArrangeSummary extends Omit<ArrangeResult, 'notes'> {
   notes: NoteSummary[]
 }
 
+export interface MovedAreaSummary {
+  areas: Area[]
+  notes: NoteSummary[]
+  blocks: Block[]
+}
+
+export interface ArrangedAreaSummary extends ArrangeSummary {
+  areas: Area[]
+}
+
 export interface IpcHandlers {
   getAppInfo: () => Promise<AppInfo>
   getStartup: () => Promise<StartupState>
@@ -107,6 +119,18 @@ export interface IpcHandlers {
   createBlock: (input: CreateBlockInput) => Promise<Block>
   updateBlock: (id: Id, patch: BlockPatch) => Promise<Block>
   moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
+  /** Área nova num retângulo, ou em volta das notas e blocos de `around` ("Agrupar em área"). */
+  createArea: (input: CreateAreaInput) => Promise<Area>
+  /** Nome, cor, recolher e tamanho (que nunca deixa ninguém de dentro para fora). */
+  updateArea: (id: Id, patch: AreaPatch) => Promise<Area>
+  /** Move a área com tudo o que está dentro dela. */
+  moveArea: (id: Id, position: Point) => Promise<MovedAreaSummary>
+  /** Depois de soltar cartões: as áreas em que caíram crescem para caber; devolve as que mudaram. */
+  growAreas: (ids: Id[]) => Promise<Area[]>
+  /** Botão "Organizar" da área; cada clique pede o jeito seguinte. */
+  arrangeArea: (id: Id, mode?: ArrangeMode) => Promise<ArrangedAreaSummary>
+  /** A área vai para a lixeira; as notas de dentro ficam. */
+  deleteArea: (id: Id) => Promise<{ trashId: Id }>
   createLink: (fromNoteId: Id, toNoteId: Id) => Promise<Link>
   removeLink: (id: Id) => Promise<void>
   /** Busca no espaço da aba aberta (o filtro espaço: pode ampliar). */
@@ -194,6 +218,12 @@ export const IPC_CHANNELS = [
   'createBlock',
   'updateBlock',
   'moveBlock',
+  'createArea',
+  'updateArea',
+  'moveArea',
+  'growAreas',
+  'arrangeArea',
+  'deleteArea',
   'createLink',
   'removeLink',
   'search',

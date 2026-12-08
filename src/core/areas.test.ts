@@ -5,11 +5,13 @@ import {
   AREA_MIN,
   AREA_PADDING,
   areaAround,
+  areaItemsOf,
   areaColumns,
   areaGridOrigin,
   centerOf,
   clampAreaRect,
   containsPoint,
+  deepMembersOf,
   growAreas,
   growToFit,
   isHexColor,
@@ -259,5 +261,59 @@ describe('area grid', () => {
     expect(areaColumns({ x: 0, y: 0, w, h: 500 })).toBe(3)
     expect(areaColumns({ x: 0, y: 0, w: w - 1, h: 500 })).toBe(2)
     expect(areaColumns({ x: 0, y: 0, w: 50, h: 500 })).toBe(1)
+  })
+})
+
+describe('areaItemsOf', () => {
+  const board = {
+    notes: [
+      { id: 'n', position: { x: 0, y: 0 }, space: 'notes' as const },
+      { id: 's', position: { x: 0, y: 0 }, space: 'study' as const }
+    ],
+    blocks: [
+      { id: 'b', position: { x: 10, y: 10 } },
+      { id: 'bs', position: { x: 10, y: 10 }, space: 'study' as const }
+    ],
+    areas: [
+      area('A', { x: 0, y: 0, w: 900, h: 900 }),
+      area('As', { x: 0, y: 0, w: 900, h: 900 }, { space: 'study' })
+    ]
+  }
+
+  it('gives notes, blocks and areas of one space with their footprints', () => {
+    const items = areaItemsOf(board, 'notes')
+    expect(items.map((i) => [i.id, i.kind])).toEqual([
+      ['n', 'note'],
+      ['b', 'block'],
+      ['A', 'area']
+    ])
+    expect(items[0]!.rect).toEqual({ x: 0, y: 0, ...NOTE_FOOTPRINT })
+  })
+
+  it('things without a space count as Notas', () => {
+    expect(areaItemsOf(board, 'study').map((i) => i.id)).toEqual(['s', 'bs', 'As'])
+  })
+})
+
+describe('deepMembersOf', () => {
+  it('goes down nested areas, even the part of them that sticks out', () => {
+    const outer = area('O', { x: 0, y: 0, w: 1000, h: 1000 })
+    const items: AreaItem[] = [
+      { id: 'I', kind: 'area', rect: { x: 600, y: 600, w: 600, h: 600 } },
+      note('deep', 950, 1000),
+      note('top', 100, 100),
+      note('out', 3000, 3000)
+    ]
+    expect(
+      deepMembersOf(outer, items)
+        .map((i) => i.id)
+        .sort()
+    ).toEqual(['I', 'deep', 'top'])
+  })
+
+  it('an empty area has no members', () => {
+    expect(deepMembersOf(area('E', { x: 0, y: 0, w: 400, h: 300 }), [note('x', 5000, 0)])).toEqual(
+      []
+    )
   })
 })

@@ -1,5 +1,6 @@
 // Busca: texto (pelo índice) + filtros (aqui, sobre o snapshot) + trecho com destaques.
 
+import { areaItemsOf, deepMembersOf } from './areas'
 import type { InkLevel } from './ink'
 import type { BoardSnapshot, NoteView } from './board'
 import { fold, type Range } from './fold'
@@ -67,6 +68,8 @@ export function noteTags(note: NoteView): string[] {
 }
 
 interface Context {
+  /** Nomes (sem acento, minúsculos) das áreas em que cada nota está, contando as de fora. */
+  areasOf: Map<Id, string[]>
   blocks: Map<Id, Block>
   notes: Map<Id, NoteView>
   neighbors: Map<Id, Id[]>
@@ -141,6 +144,13 @@ function matchesFilters(note: NoteView, f: QueryFilters, ctx: Context): boolean 
     )
     if (!ok) return false
   }
+  if (f.areas.length > 0) {
+    const names = ctx.areasOf.get(note.id) ?? []
+    const ok = f.areas.some((a) =>
+      fold(a) === NO_CATEGORY ? names.length === 0 : names.some((n) => n.includes(fold(a)))
+    )
+    if (!ok) return false
+  }
   if (f.tags.length > 0) {
     const tags = noteTags(note)
     if (!f.tags.every((t) => tags.includes(fold(t)))) return false
@@ -171,7 +181,15 @@ function contextOf(snapshot: BoardSnapshot): Context {
     add(l.fromNoteId, l.toNoteId)
     add(l.toNoteId, l.fromNoteId)
   }
+  const areasOf = new Map<Id, string[]>()
+  for (const area of snapshot.areas) {
+    const items = areaItemsOf(snapshot, area.space ?? 'notes')
+    for (const m of deepMembersOf(area, items)) {
+      if (m.kind === 'note') areasOf.set(m.id, [...(areasOf.get(m.id) ?? []), fold(area.name)])
+    }
+  }
   return {
+    areasOf,
     blocks: new Map(snapshot.blocks.map((b) => [b.id, b])),
     notes: new Map(snapshot.notes.map((n) => [n.id, n])),
     neighbors

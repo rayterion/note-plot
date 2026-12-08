@@ -556,6 +556,49 @@ describe('createSession (watching)', () => {
     expect(watcher.watching[0]!.stop).toHaveBeenCalledOnce()
   })
 
+  it('delegates the area actions, with note summaries (no text) where notes move', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+    const note = await session.createNote({ position: { x: 100, y: 100 } })
+    const area = await session.createArea({ around: [note.id], name: 'Bio' })
+    expect(area).toMatchObject({ name: 'Bio', space: 'notes' })
+
+    const renamed = await session.updateArea(area.id, { name: 'Biologia', collapsed: true })
+    expect(renamed).toMatchObject({ name: 'Biologia', collapsed: true })
+
+    const moved = await session.moveArea(area.id, { x: area.rect.x + 50, y: area.rect.y })
+    expect(moved.notes.map((n) => [n.id, n.position.x])).toEqual([[note.id, 150]])
+    expect(moved.notes[0]).not.toHaveProperty('text')
+    expect(moved.notes[0]).toHaveProperty('preview')
+
+    const dropped = await session.moveNote(note.id, {
+      x: moved.areas[0]!.rect.x + moved.areas[0]!.rect.w - 150,
+      y: 150
+    })
+    const grown = await session.growAreas([dropped.id])
+    expect(grown).toHaveLength(1)
+
+    const arranged = await session.arrangeArea(area.id)
+    expect(arranged.notes[0]).not.toHaveProperty('text')
+    expect(arranged.previous).toHaveLength(arranged.notes.length)
+
+    const { trashId } = await session.deleteArea(area.id)
+    expect((await session.listTrash())[0]).toMatchObject({ kind: 'area', title: 'Biologia' })
+    expect((await session.restoreFromTrash(trashId)).areas).toHaveLength(1)
+  })
+
+  it('the board sent to the window after an outside change carries the areas', async () => {
+    const session = createSession(deps)
+    await session.openFolder('/notas')
+    await session.createArea({ rect: { x: 0, y: 0, w: 400, h: 300 } })
+
+    repo.files.set('de-fora.txt', 'escrita por outro editor')
+    watcher.trigger()
+
+    await vi.waitFor(() => expect(notify).toHaveBeenCalled())
+    expect(notify.mock.calls[0]![0].areas).toHaveLength(1)
+  })
+
   it('delegates the Phase 2 board actions', async () => {
     const session = createSession(deps)
     await session.openFolder('/notas')

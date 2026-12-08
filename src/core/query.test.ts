@@ -161,3 +161,22 @@ describe('parseQuery — tarefas: (checklists)', () => {
     }
   })
 })
+
+describe('parseQuery — area:', () => {
+  it('collects area names, quoted or not, and leaves the rest as text', () => {
+    const q = parseQuery('area:bio área:"segundo semestre" mitose', now)
+    expect(q.filters.areas).toEqual(['bio', 'segundo semestre'])
+    expect(q.text).toBe('mitose')
+    expect(q.isEmpty).toBe(false)
+  })
+
+  it('an area filter alone is a search (lists what is inside)', () => {
+    expect(parseQuery('area:bio', now).isEmpty).toBe(false)
+  })
+
+  it('warns about area: without a value', () => {
+    const q = parseQuery('area: x', now)
+    expect(q.filters.areas).toEqual([])
+    expect(q.warnings).toHaveLength(1)
+  })
+})

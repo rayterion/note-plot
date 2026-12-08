@@ -22,6 +22,8 @@ export interface QueryFilters {
   colors: string[]
   icons: string[]
   categories: string[]
+  /** Nomes (ou parte) das áreas em que a nota está; "nenhuma" = fora de todas. */
+  areas: string[]
   tags: string[]
   linkedTo: string[]
   dates: DateRange[]
@@ -48,7 +50,8 @@ const FILTERS = new Set([
   'espaco',
   'memoria',
   'tarefas',
-  'tarefa'
+  'tarefa',
+  'area'
 ])
 const STATES = new Set(['novo', 'aprendendo', 'revisao', 'pausado', 'adiado'])
 const SPACES = new Set(['todos', 'notas', 'estudos'])
@@ -80,6 +83,7 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
     colors: [],
     icons: [],
     categories: [],
+    areas: [],
     tags: [],
     linkedTo: [],
     dates: []
@@ -125,6 +129,7 @@ export function parseQuery(input: string, now: Date): ParsedQuery {
       continue
     }
     if (name === 'cat') filters.categories.push(value)
+    else if (name === 'area') filters.areas.push(value)
     else if (name === 'cor') filters.colors.push(value)
     else if (name === 'icone') filters.icons.push(value)
     else if (name === 'tag') filters.tags.push(value.replace(/^#/, ''))

@@ -17,9 +17,11 @@ import {
   areaAround,
   areaColumns,
   areaGridOrigin,
+  areaItemsOf,
   centerOf,
   clampAreaRect,
   containsPoint,
+  deepMembersOf,
   growAreas,
   growToFit,
   isHexColor,
@@ -408,38 +410,17 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
   /** Tudo o que pode estar dentro de uma área, num espaço: notas, blocos e as outras áreas. */
   function areaItems(space: Space): AreaItem[] {
     const s = loaded()
-    const items: AreaItem[] = []
-    for (const n of s.notes.values()) {
-      if (n.space === space)
-        items.push({ id: n.id, kind: 'note', rect: rectAt(n.position, NOTE_FOOTPRINT) })
-    }
-    for (const b of s.blocks.values()) {
-      if (spaceOf(b) === space) {
-        items.push({ id: b.id, kind: 'block', rect: rectAt(b.position, BLOCK_FOOTPRINT) })
-      }
-    }
-    for (const a of s.areas.values()) {
-      if (spaceOf(a) === space) items.push({ id: a.id, kind: 'area', rect: a.rect })
-    }
-    return items
+    return areaItemsOf(
+      {
+        notes: [...s.notes.values()],
+        blocks: [...s.blocks.values()],
+        areas: [...s.areas.values()]
+      },
+      space
+    )
   }
 
-  /** Quem está dentro da área, descendo pelas áreas menores (o que sobra para fora delas também vai). */
-  function deepMembers(area: Area): AreaItem[] {
-    const items = areaItems(spaceOf(area))
-    const byId = new Map(items.map((i) => [i.id, i]))
-    const found = new Map<Id, AreaItem>()
-    const visit = (a: Pick<Area, 'id' | 'rect'>) => {
-      for (const id of membersOf(a, items)) {
-        if (found.has(id)) continue
-        const item = byId.get(id)!
-        found.set(id, item)
-        if (item.kind === 'area') visit({ id, rect: item.rect })
-      }
-    }
-    visit(area)
-    return [...found.values()]
-  }
+  const deepMembers = (area: Area): AreaItem[] => deepMembersOf(area, areaItems(spaceOf(area)))
 
   async function saveArea(area: Area): Promise<Area> {
     await meta.areas.write(area)

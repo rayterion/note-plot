@@ -2,7 +2,7 @@ import { checkProgress } from './checklist'
 import { contentHash } from './hash'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { BoardSnapshot, NoteView } from './board'
-import type { Block, Link } from './model'
+import type { Area, Block, Link } from './model'
 import { createSearch } from './search'
 import type { InkLevel } from './ink'
 import type { StudyBadge } from './studyService'
@@ -464,5 +464,59 @@ describe('filter tag: with tags from the metadata', () => {
 
   it('several tag: filters must all match', () => {
     expect(ids('tag:revisao tag:casa')).toEqual(['meta'])
+  })
+})
+
+describe('filter area: (where the note is on the canvas)', () => {
+  const area = (id: string, name: string, x: number, y: number, w: number, h: number): Area => ({
+    id,
+    name,
+    rect: { x, y, w, h },
+    color: '#7fb4ec',
+    space: 'notes'
+  })
+  const board: BoardSnapshot = {
+    notes: [
+      note('dentro', 'Mitose', { position: { x: 100, y: 100 } }),
+      note('aninhada', 'Meiose', { position: { x: 1300, y: 1300 } }),
+      note('fora', 'Receita', { position: { x: 9000, y: 9000 } }),
+      note('estudos', 'Card', { position: { x: 100, y: 100 }, space: 'study' })
+    ],
+    blocks: [],
+    links: [],
+    areas: [
+      area('A', 'Biologia', 0, 0, 2000, 2000),
+      area('B', 'Genética Básica', 1000, 1000, 800, 800)
+    ]
+  }
+  const ids = (query: string) =>
+    createSearch(new NaiveTextIndex())
+      .query(query, board, now, [], { space: 'notes' })
+      .matches.map((m) => m.noteId)
+      .sort()
+
+  it('finds the notes inside an area, including the ones in areas inside it', () => {
+    expect(ids('area:biologia')).toEqual(['aninhada', 'dentro'])
+  })
+
+  it('matches part of the name, ignoring case and accents', () => {
+    expect(ids('area:genetica')).toEqual(['aninhada'])
+    expect(ids('area:"genética bás"')).toEqual(['aninhada'])
+  })
+
+  it('area:nenhuma finds notes outside every area', () => {
+    expect(ids('area:nenhuma')).toEqual(['fora'])
+  })
+
+  it('several area: filters mean either area', () => {
+    expect(ids('area:genetica area:nenhuma')).toEqual(['aninhada', 'fora'])
+  })
+
+  it('an area of the other tab never matches', () => {
+    expect(ids('area:biologia espaco:estudos')).toEqual([])
+  })
+
+  it('combines with text', () => {
+    expect(ids('area:biologia meiose')).toEqual(['aninhada'])
   })
 })

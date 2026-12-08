@@ -313,6 +313,21 @@ export function createSession(deps: SessionDeps): Session {
       const { block, notes } = await b.moveBlock(id, position)
       return { block, notes: notes.map(summary) }
     }),
+    createArea: onBoard((b, input) => b.createArea(input)),
+    updateArea: onBoard((b, id, patch) => b.updateArea(id, patch)),
+    moveArea: onBoard(async (b, id, position) => {
+      const { areas, notes, blocks } = await b.moveArea(id, position)
+      return { areas, blocks, notes: notes.map(summary) }
+    }),
+    growAreas: onBoard(async (b, ids) => {
+      if (!Array.isArray(ids)) throw new Error('Os cartões precisam ser uma lista')
+      return b.growAreas(ids)
+    }),
+    arrangeArea: onBoard(async (b, id, mode) => {
+      const { areas, ...rest } = await b.arrangeArea(id, mode)
+      return { ...arranged(rest), areas }
+    }),
+    deleteArea: onBoard((b, id) => b.deleteArea(id)),
     createLink: onBoard((b, from, to) => b.createLink(from, to)),
     removeLink: onBoard((b, id) => b.removeLink(id)),
 
