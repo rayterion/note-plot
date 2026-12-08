@@ -191,7 +191,8 @@ Details:
 - Every text change keeps the previous version in the note's history, so the user can go back.
 - Search filters, combinable with text: `cat:name` (block; `cat:nenhuma` = none), `tag:name`,
   `data:2026-11` (modified; also `>X`, `<X`, `X..Y`, `hoje`, `ontem`, `7d`), `ligada:title` (wired to),
-  `cor:azul`, `icone:prompt`, `estado:novo`, `vence:hoje`, `tarefas:abertas`. Without `space`, it searches both tabs.
+  `cor:azul`, `icone:prompt`, `estado:novo`, `vence:hoje`, `tarefas:abertas`, `área:name` (inside a colored
+  area of the canvas; `área:nenhuma` = outside all). Without `space`, it searches both tabs.
 
 ## Formatting
 

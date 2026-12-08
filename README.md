@@ -13,8 +13,10 @@ Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fa
 - **Várias notas de uma vez:** Shift+arrastar seleciona; a barra embaixo muda cor, categoria e tag, move de aba ou exclui.
 - **Organizar:** cada clique organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
 - **Cards de estudo:** uma linha `---` separa a pergunta da resposta; `{{c1::palavra}}` esconde a palavra até revelar.
+- **Áreas:** "Nova área", ou selecione cartões e "Agrupar em área" (Ctrl+G). A área tem a cor que você escolher; arraste a aba para levar tudo o que está dentro, e as alças da borda mudam o tamanho. De longe, o nome dela aparece grande. `área:nome` na busca acha o que está dentro.
+- **De longe:** no zoom mais afastado cada cartão vira cor com ícone ou inicial, e os nomes de blocos e áreas continuam legíveis. Passe o mouse num cartão para espiar. O menu **Visão** liga a cor do bloco nas notas sem cor e o minimapa.
 
-Detalhes nas decisões 58 a 65 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+Detalhes nas decisões 58 a 65, 69 e 70 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
 
 ## Usar com uma IA
 

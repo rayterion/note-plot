@@ -1,7 +1,15 @@
 import { expect, test, type Page } from '@playwright/test'
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { launch, pickFolder, readNoteMetas, seedFolder, tempDir, type Launched } from './helpers'
+import {
+  computedStyle,
+  launch,
+  pickFolder,
+  readNoteMetas,
+  seedFolder,
+  tempDir,
+  type Launched
+} from './helpers'
 
 // Áreas: agrupar a seleção, renomear, arrastar com o que está dentro, ver de longe, recolher.
 // SHOTS=<pasta> guarda capturas de cada passo (para olhar a aparência).
@@ -200,4 +208,40 @@ test('uma área gravada por fora aparece, e soltar uma nota perto da borda a faz
       return a.rect.x + a.rect.w >= p.x + 240
     })
     .toBe(true)
+})
+
+test('Visão: nota sem cor usa a cor do bloco (de longe), minimapa e ir para área', async () => {
+  await groupNotes('NA', 'NB')
+  const input = win.getByRole('textbox', { name: 'Nome da área' })
+  await input.fill('Biologia')
+  await input.press('Enter')
+  for (let i = 0; i < 6 && (await tier()) === 'detail'; i++) {
+    await win.locator('.react-flow__controls-zoomout').click()
+  }
+  const farCard = node('NA').getByTestId('note-card')
+  const plain = await computedStyle(farCard, 'background-color')
+
+  await win.getByRole('button', { name: 'Visão' }).click()
+  await win.getByRole('menuitemcheckbox', { name: /cor do bloco/ }).click()
+  // NA está no bloco Células e não tem cor própria: ganha um tom dele.
+  await expect.poll(() => computedStyle(farCard, 'background-color')).not.toBe(plain)
+  // A de fora, sem bloco, continua no papel.
+  expect(await computedStyle(node('NFORA').getByTestId('note-card'), 'background-color')).toBe(
+    plain
+  )
+
+  await win.getByRole('menuitemcheckbox', { name: /Minimapa/ }).click()
+  await expect(win.locator('.react-flow__minimap')).toBeVisible()
+  await shot('6-visao')
+
+  await win.getByRole('menuitem', { name: 'Biologia' }).click()
+  await expect.poll(tier, { timeout: 5000 }).toBe('detail')
+  await expect(win.getByTestId('area-tab')).toBeInViewport()
+
+  // As preferências ficam nesta máquina: o menu reabre como foi deixado.
+  await win.getByRole('button', { name: 'Visão' }).click()
+  await expect(win.getByRole('menuitemcheckbox', { name: /Minimapa/ })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  )
 })

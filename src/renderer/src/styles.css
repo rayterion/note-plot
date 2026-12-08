@@ -3040,7 +3040,13 @@ pre.review-question {
 /* De longe, a aba cresce no canvas para continuar do mesmo tamanho na tela: dá para arrastar a área
    em qualquer zoom. */
 .canvas[data-tier='far'] .area-tab {
+  /* Depois de crescer, a aba ainda cabe na largura da área: o nome corta com reticências. */
+  max-width: calc((100% - 32px) / var(--np-scale, 1));
   transform: scale(var(--np-scale, 1));
+}
+
+.canvas[data-tier='far'] .area-tab:not(:hover, :focus-within) .area-actions {
+  display: none;
 }
 
 /* No mapa, o nome grande por cima das notas faz o papel da aba (clique enquadra a área). */
@@ -3049,6 +3055,7 @@ pre.review-question {
 }
 
 .area-name {
+  min-width: 0;
   max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3061,6 +3068,7 @@ pre.review-question {
 }
 
 .area-count {
+  flex: none;
   font-size: 12px;
   font-weight: 500;
   color: color-mix(in srgb, var(--ink) 75%, transparent);

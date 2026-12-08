@@ -26,6 +26,8 @@ Dois usos, em duas abas (Fase 7):
 - Ao abrir, o app cai direto no canvas com as notas.
 - Navegação: arrastar (pan) e zoom.
 - Notas aparecem como cartões; dá para criar, editar e arrastar.
+- **De longe dá para se achar:** três níveis de zoom (de perto, de longe, mapa); no mapa, cada cartão vira cor com ícone ou inicial, e os nomes de blocos e áreas ficam legíveis (decisão 70).
+- **Áreas:** regiões coloridas que agrupam notas e blocos; tudo o que está dentro vai junto quando a área se move, e de longe o nome dela aparece grande (decisão 69).
 
 ### Categorias e fios
 
@@ -109,6 +111,7 @@ notas/
     ├── notes/<id>.json              # posição, categoria, tags, datas; + espaço, cor, ícone (Fases 6–7); + data de destaque (opcional)
     ├── blocks/<id>.json             # bloco de categoria: nome, posição, cor; + espaço (Fase 7)
     ├── links/<id>.json              # fio nota↔nota
+    ├── areas/<id>.json              # área: nome, retângulo, cor, espaço, recolhida (decisão 69)
     ├── study/<noteId>.json          # (Fase 7) card de estudo: adicionado em, pausado, adiado até
     ├── reviews/<noteId>/<id>.json   # (Fase 7) uma revisão por arquivo, nunca editada
     ├── settings/study.json          # (Fase 7) retenção desejada, virada do dia, limites opcionais
@@ -589,3 +592,29 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **Conta a partir de `shownAt`**, o mesmo instante que mede a duração da resposta: card novo, contagem nova, sem estado extra. A lógica é pura (`src/renderer/src/study/timer.ts`): segundos arredondados para cima, vermelho com 10 s ou menos, "esgotado" em 0.
     - **No zero:** aviso (`role="alert"`) "Tempo esgotado! Recomendamos ver a resposta…", com um botão "Ver a resposta", e o "Mostrar resposta" ganha destaque. Não revela nem responde sozinho: a decisão continua do usuário, e o tempo não entra na nota do FSRS.
     - **Some ao revelar** a resposta e quando não há card.
+
+## Áreas e legibilidade de longe
+
+69. **Áreas: regiões coloridas do canvas que agrupam notas e blocos.**
+    - **Quem está dentro é decidido pela posição, nunca gravado.** Um cartão (nota, bloco ou área menor) pertence à área que contém o centro dele (`src/core/areas.ts`). Nada fica dessincronizado se a pasta mudar por fora, e as notas e blocos não ganharam campo novo: versões antigas do app ignoram `.noteplot/areas/` e continuam funcionando. Uma área só entra em outra maior que ela, então duas nunca se contêm.
+    - **Mover leva tudo junto**, descendo pelas áreas de dentro (inclusive a parte delas que passa da borda). As posições continuam absolutas no disco: não usamos o `parentId` do React Flow, que tornaria as posições relativas e mudaria o significado de todo `position` gravado. Na tela, o que está dentro acompanha o arrasto; ao soltar, a pasta faz o mesmo, e se recusar tudo volta.
+    - **A área cresce para caber**: ao soltar ou criar um cartão com o centro dentro dela, ao organizá-la, e quando ela é movida para cima de cartões (que passam a ser dela). Nunca encolhe sozinha; redimensionar pelas alças para no último cartão de dentro (a mesma regra na tela e na pasta). Área dentro de área que cresce faz a de fora crescer também.
+    - **Interação:** a área fica sob tudo (fios e blocos) e só se arrasta pela aba; o miolo deixa o mouse passar, então arrastar o fundo mexe o canvas, Shift+arrastar seleciona e duplo clique cria nota ali dentro. A aba tem o nome (duplo clique renomeia; uma área nova já abre o nome para digitar), quantas notas há dentro, a cor, Organizar, Recolher/Expandir, Revisar (só em Estudos) e Excluir.
+    - **Criar:** "Nova área" na barra do canvas, ou "Agrupar em área" na barra da seleção (Ctrl+G), que envolve as notas e os blocos selecionados.
+    - **Cor:** dez tons suaves e qualquer outra pelo seletor do sistema. Só `#rrggbb` é aceito (a cor vai para uma variável CSS). O fundo é uma mistura fraca da cor; a aba e o nome grande passam no contraste (texto 4,5:1, nome grande 3:1) com todos os tons, conferido por teste que lê o CSS.
+    - **De longe:** no zoom de mapa o nome aparece grande no meio, numa camada por cima das notas (dentro do nó ele ficaria embaixo delas), em tamanho fixo na tela; clicar enquadra a área. "Ir para área" no menu Visão faz o mesmo.
+    - **Recolher** esconde as notas e blocos de dentro (ficam no lugar) e mostra o nome grande com a contagem. Duplo clique expande. Fica gravado na área.
+    - **Organizar** põe em grade, dentro da área, as notas que são dela (as de uma área menor ficam para essa), sem cobrir blocos; cada clique passa para o jeito seguinte, como o do bloco, com desfazer.
+    - **Busca:** `área:nome` acha as notas dentro da área (e das áreas dentro dela), por parte do nome, sem acento; `área:nenhuma` acha as que estão fora de todas.
+    - **Estudos:** "Revisar" na área revisa os cards vencidos de dentro, como a revisão da seleção (decisão 54), e a aba mostra quantos são.
+    - **Excluir** manda a área para a lixeira (as notas ficam onde estão), com desfazer; a lixeira mostra "Área · Notas/Estudos".
+    - **Fora por enquanto:** o modo IA não cria nem move áreas (o mapa que a IA lê ainda não as inclui); a IA pode usar `área:` na busca.
+
+70. **Notas distinguíveis de longe: três níveis de zoom e rótulos de tamanho fixo.**
+    - **Por quê:** abaixo de zoom 0,4 todo cartão era a mesma caixa de 200×160, e o título para de crescer em 40 px no canvas: abaixo de ~0,22 ele fica com menos de 9 px na tela. Notas sem cor ficavam iguais, e o nome dos blocos sumia junto.
+    - **Níveis:** de perto (≥ 0,4), de longe (0,2–0,4, como antes) e mapa (< 0,2). O canvas põe só `data-tier`, `--np-label` e `--np-scale` no elemento de fora (`src/renderer/src/canvas/farScale.ts`); o CSS decide o que cada nível mostra, e milhares de cartões não re-renderizam.
+    - **Mapa:** o cartão vira cor com um sinal grande, o ícone ou a inicial do título; a cor escolhida fica mais forte. Fios entre notas somem (o selecionado fica) e os de categoria ficam fracos.
+    - **Nomes dos blocos** flutuam acima deles em tamanho fixo na tela, de longe e no mapa. Quando dois se cobrem, fica o do bloco com mais notas, e o das áreas ganha de todos (`labels.ts`, desempate pelo id).
+    - **Marcos:** no mapa, a nota aberta, as achadas na busca e as em destaque ganham o título num rótulo.
+    - **Espiada:** de longe, passar o mouse num cartão mostra título, tags, selo e o começo do texto em letra normal, num só elemento por canvas.
+    - **Menu Visão** (preferência desta máquina, `localStorage`, `note-plot:view`): "Notas sem cor usam a cor do bloco" (desligado; de longe, a nota sem cor fica com um tom mais fraco que uma cor escolhida) e o minimapa (desligado), colorido pela área, pela nota e pelo bloco.
