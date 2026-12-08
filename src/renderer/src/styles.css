@@ -1322,6 +1322,25 @@ body.resizing {
   cursor: pointer;
 }
 
+.study-timer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.study-timer input[type='text'] {
+  width: 4.5em;
+  padding: 1px 4px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.study-timer input[aria-invalid='true'] {
+  border-color: #e5534b;
+}
+
 .study-fading {
   align-self: flex-start;
   padding: 2px 10px;
@@ -1476,6 +1495,44 @@ body.resizing {
   background: var(--paper);
   font-size: 13px;
   color: var(--muted);
+}
+
+.review-timer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto;
+  padding: 2px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.review-timer-warning,
+.review-timer-expired {
+  border-color: #e5534b;
+  background: #fdecea;
+  color: #c93c37;
+}
+
+.review-timeout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 10px 14px;
+  border: 1px solid #e5534b;
+  border-radius: 8px;
+  background: #fdecea;
+  color: #8f2a26;
+  font-size: 14px;
+}
+
+.review-reveal-urge {
+  border-color: #e5534b;
+  box-shadow: 0 0 0 3px rgb(229 83 75 / 25%);
 }
 
 .review-tools {

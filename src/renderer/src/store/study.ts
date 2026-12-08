@@ -3,6 +3,12 @@
 import type { NoteSummary } from '../../../core/board'
 import type { InkLevel } from '../../../core/ink'
 import { loadInkEnabled, saveInkEnabled } from '../study/inkPrefs'
+import {
+  isValidTimerSeconds,
+  loadTimerPrefs,
+  saveTimerPrefs,
+  type TimerPrefs
+} from '../study/timerPrefs'
 import { loadSections, saveSections } from '../study/sectionPrefs'
 import type { BoardSummary } from '../../../core/board'
 import type { Id, Rating, Space, StudySettings } from '../../../core/model'
@@ -59,6 +65,10 @@ export interface StudySlice {
   /** Ao abrir uma pasta: o mapa da anterior não vale mais. */
   clearMemory(): void
   setInkEnabled(enabled: boolean): void
+  /** Cronômetro da frente na revisão; preferência desta máquina, vem ligado com 30 s. */
+  reviewTimer: TimerPrefs
+  /** Valor fora do intervalo é ignorado (o formulário já não manda, mas o estado nunca o guarda). */
+  setReviewTimer(timer: TimerPrefs): void
   /** Cards selecionados no canvas da aba Estudos (Shift+arrastar). */
   selection: Id[]
   /** Quantos deles estão vencidos; null = menos de 2 selecionados (não há o que oferecer). */
@@ -215,6 +225,7 @@ export function createStudySlice({
     tab: 'notes',
     memory: {},
     inkEnabled: loadInkEnabled(),
+    reviewTimer: loadTimerPrefs(),
 
     selection: [],
     selectionDue: null,
@@ -296,6 +307,12 @@ export function createStudySlice({
       saveInkEnabled(enabled)
       set({ inkEnabled: enabled })
       if (enabled) void get().refreshMemory()
+    },
+
+    setReviewTimer(timer) {
+      if (!isValidTimerSeconds(timer.seconds)) return
+      saveTimerPrefs(timer)
+      set({ reviewTimer: { enabled: timer.enabled, seconds: timer.seconds } })
     },
     studyStats: null,
     awayBanner: null,

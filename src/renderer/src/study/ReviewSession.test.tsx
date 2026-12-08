@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
 import { ReviewSession, type ReviewSessionProps } from './ReviewSession'
@@ -297,5 +297,137 @@ describe('ReviewSession — formatted card, with the raw text one click away', (
     const boxes = screen.getAllByRole('checkbox') as HTMLButtonElement[]
     expect(boxes.map((b) => b.disabled)).toEqual([true, true])
     expect(boxes.map((b) => b.getAttribute('aria-checked'))).toEqual(['false', 'true'])
+  })
+})
+
+describe('ReviewSession — timer', () => {
+  const T0 = new Date('2026-12-08T10:00:00Z').getTime()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    vi.setSystemTime(T0)
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  const handlers = () => ({
+    onReveal: vi.fn(),
+    onAnswer: vi.fn(),
+    onUndo: vi.fn(),
+    onBury: vi.fn(),
+    onSuspend: vi.fn(),
+    onEdit: vi.fn(),
+    onCopy: vi.fn(),
+    onClose: vi.fn()
+  })
+
+  function show(over: Partial<ReviewSessionProps> = {}) {
+    const h = handlers()
+    const props: ReviewSessionProps = {
+      review: review({ shownAt: T0 }),
+      title: 'Fases da mitose',
+      Reader,
+      timer: { enabled: true, seconds: 30 },
+      ...h,
+      ...over
+    }
+    const view = render(<ReviewSession {...props} />)
+    return { ...h, props, view }
+  }
+  const tick = (ms: number) => act(() => void vi.advanceTimersByTime(ms))
+  const clock = () => screen.getByTestId('review-timer')
+
+  it('counts down from the configured time while the front is shown', () => {
+    show()
+    expect(clock().textContent).toContain('0:30')
+    expect(clock().getAttribute('data-phase')).toBe('normal')
+    tick(5000)
+    expect(clock().textContent).toContain('0:25')
+  })
+
+  it('turns red (warning) once 10 seconds are left, not before', () => {
+    show()
+    tick(19_000)
+    expect(clock().getAttribute('data-phase')).toBe('normal')
+    tick(1000)
+    expect(clock().textContent).toContain('0:10')
+    expect(clock().getAttribute('data-phase')).toBe('warning')
+    expect(clock().className).toContain('review-timer-warning')
+  })
+
+  it('at zero warns and recommends seeing the answer', () => {
+    show()
+    expect(screen.queryByRole('alert')).toBeNull()
+    tick(30_000)
+    expect(clock().getAttribute('data-phase')).toBe('expired')
+    expect(clock().textContent).toContain('0:00')
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toMatch(/tempo esgotado/i)
+    expect(alert.textContent).toMatch(/ver a resposta/i)
+    // O botão de revelar ganha destaque.
+    expect(screen.getByRole('button', { name: /mostrar resposta/i }).className).toContain(
+      'review-reveal-urge'
+    )
+  })
+
+  it('the warning offers the reveal right there', () => {
+    const h = show()
+    tick(31_000)
+    fireEvent.click(screen.getByRole('button', { name: /ver a resposta/i }))
+    expect(h.onReveal).toHaveBeenCalledTimes(1)
+  })
+
+  it('never reveals on its own: the user decides', () => {
+    const h = show()
+    tick(120_000)
+    expect(h.onReveal).not.toHaveBeenCalled()
+  })
+
+  it('stops and hides once the answer is revealed', () => {
+    const h = show()
+    tick(31_000)
+    h.view.rerender(<ReviewSession {...h.props} review={review({ shownAt: T0, revealed: true })} />)
+    expect(screen.queryByTestId('review-timer')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('restarts with the next card (new shownAt)', () => {
+    const h = show()
+    tick(31_000)
+    const next = Date.now()
+    h.view.rerender(
+      <ReviewSession
+        {...h.props}
+        review={review({ shownAt: next, current: { ...review().current!, noteId: 'N2' } })}
+      />
+    )
+    expect(clock().textContent).toContain('0:30')
+    expect(clock().getAttribute('data-phase')).toBe('normal')
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('uses the configured length', () => {
+    show({ timer: { enabled: true, seconds: 90 } })
+    expect(clock().textContent).toContain('1:30')
+  })
+
+  it('a short limit (≤ 10 s) is red from the start', () => {
+    show({ timer: { enabled: true, seconds: 8 } })
+    expect(clock().getAttribute('data-phase')).toBe('warning')
+  })
+
+  it('disabled or absent: no timer at all', () => {
+    show({ timer: { enabled: false, seconds: 30 } })
+    expect(screen.queryByTestId('review-timer')).toBeNull()
+    cleanup()
+    show({ timer: undefined })
+    tick(60_000)
+    expect(screen.queryByTestId('review-timer')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('nothing to review: no timer', () => {
+    show({ review: review({ current: null, shownAt: T0 }) })
+    expect(screen.queryByTestId('review-timer')).toBeNull()
   })
 })

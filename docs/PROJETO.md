@@ -580,3 +580,12 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - **A IA propõe antes de criar** e espera o usuário cortar ou editar a lista. No modo auditoria, propõe reescritas (`setText` com `baseHash`), fusões e pausas; nunca apaga sem aprovação e nunca responde cards.
     - **Fica para depois:** o card gerativo de verdade (a IA do app escrevendo um enunciado novo na revisão). Hoje é um card comum; a tag `#gerativo` é o que a função futura vai procurar.
     - **IPC:** `copyAiPrompt(space?)`; só `'study'` troca o prompt, qualquer outro valor copia o de Notas.
+
+## Cronômetro da revisão
+
+68. **Cada frente tem um cronômetro configurável; no fim, o app sugere ver a resposta, sem revelar sozinho.**
+    - **Configuração no painel de Estudos**, ao lado da Tinta da memória: "Cronômetro por card" (liga/desliga) e os segundos (inteiro, de 1 a 3600). Vem ligado com 30 s. Campo inválido fica marcado e não é salvo; ao sair dele, volta o último valor bom.
+    - **Preferência desta máquina** (`localStorage`, `note-plot:review-timer`, `src/renderer/src/study/timerPrefs.ts`), como a tinta: é ritmo pessoal, não regra da pasta, então não vai para `.noteplot/settings/study.json`.
+    - **Conta a partir de `shownAt`**, o mesmo instante que mede a duração da resposta: card novo, contagem nova, sem estado extra. A lógica é pura (`src/renderer/src/study/timer.ts`): segundos arredondados para cima, vermelho com 10 s ou menos, "esgotado" em 0.
+    - **No zero:** aviso (`role="alert"`) "Tempo esgotado! Recomendamos ver a resposta…", com um botão "Ver a resposta", e o "Mostrar resposta" ganha destaque. Não revela nem responde sozinho: a decisão continua do usuário, e o tempo não entra na nota do FSRS.
+    - **Some ao revelar** a resposta e quando não há card.

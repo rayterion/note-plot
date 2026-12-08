@@ -1,13 +1,25 @@
 // Sessão de revisão: frente (título) → resposta (conteúdo no leitor) → Errei / Difícil / Bom / Fácil.
 // Com `---` ou lacunas no texto, a frente ganha a pergunta (ver core/card.ts).
 
-import { Copy, Eye, FileText, PauseCircle, Pencil, SkipForward, Undo2, X } from 'lucide-react'
+import {
+  Copy,
+  Eye,
+  FileText,
+  PauseCircle,
+  Pencil,
+  SkipForward,
+  Timer,
+  Undo2,
+  X
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { cardFaces, cardSources } from '../../../core/card'
 import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
 import { RATING_LABELS, type Rating } from '../../../core/model'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
+import { formatClock, timerState, type TimerState } from './timer'
+import type { TimerPrefs } from './timerPrefs'
 
 export interface ReviewSessionProps {
   review: ReviewState
@@ -24,6 +36,26 @@ export interface ReviewSessionProps {
   onClose: () => void
   /** Seletor das seções (blocos), para trocar o recorte a qualquer momento. */
   sections?: React.ReactNode
+  /** Cronômetro da frente (preferência desta máquina); ausente ou desligado = sem cronômetro. */
+  timer?: TimerPrefs
+}
+
+/** Quanto o relógio da tela se atualiza: folga bastante para o segundo nunca pular. */
+const TICK_MS = 250
+
+/**
+ * Contagem regressiva a partir de `shownAt` (quando o card apareceu): card novo, contagem nova,
+ * sem precisar zerar nada. null = parado (desligado, sem card ou resposta já à mostra).
+ */
+function useCountdown(seconds: number | null, shownAt: number): TimerState | null {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (seconds === null) return
+    const id = window.setInterval(() => setNow(Date.now()), TICK_MS)
+    return () => window.clearInterval(id)
+  }, [seconds, shownAt])
+  // Um `now` velho (de antes do card) dá tempo negativo, que timerState trata como zero decorrido.
+  return seconds === null ? null : timerState(seconds, now - shownAt)
 }
 
 const ANSWERS: { rating: Rating; label: string }[] = ([1, 2, 3, 4] as const).map((rating) => ({
@@ -51,7 +83,8 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
     onEdit,
     onCopy,
     onClose,
-    sections
+    sections,
+    timer
   } = props
   const latest = useRef(props)
   useEffect(() => {
@@ -90,12 +123,27 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
   const hasBack = faces !== null && (faces.front === null || faces.back.trim() !== '')
   // Texto cru em vez do card formatado: para quando algo não desenha direito.
   const [raw, setRaw] = useState(false)
+  const countdown = useCountdown(
+    timer?.enabled && current && !review.revealed ? timer.seconds : null,
+    review.shownAt
+  )
+  const expired = countdown?.phase === 'expired'
   return (
     <section className="review-session" data-testid="review-session" aria-label="Revisão">
       <header className="review-header">
         <span data-testid="review-progress">
           {review.done} {review.done === 1 ? 'revisada' : 'revisadas'} · faltam {review.remaining}
         </span>
+        {countdown && (
+          <span
+            className={`review-timer review-timer-${countdown.phase}`}
+            data-testid="review-timer"
+            data-phase={countdown.phase}
+            title="Tempo para pensar antes de ver a resposta"
+          >
+            <Timer size={14} aria-hidden /> {formatClock(countdown.remaining)}
+          </span>
+        )}
         <div className="review-tools">
           <button type="button" onClick={onUndo} title="Desfazer a última resposta (Ctrl+Z)">
             <Undo2 size={15} /> Desfazer
@@ -175,9 +223,23 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
               </div>
             ))}
           {!review.revealed ? (
-            <button type="button" className="review-reveal" onClick={onReveal}>
-              Mostrar resposta <kbd>Espaço</kbd>
-            </button>
+            <>
+              {expired && (
+                <div className="review-timeout" role="alert">
+                  <span>Tempo esgotado! Recomendamos ver a resposta e seguir em frente.</span>
+                  <button type="button" onClick={onReveal}>
+                    Ver a resposta
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                className={`review-reveal${expired ? ' review-reveal-urge' : ''}`}
+                onClick={onReveal}
+              >
+                Mostrar resposta <kbd>Espaço</kbd>
+              </button>
+            </>
           ) : (
             <>
               {hasBack &&

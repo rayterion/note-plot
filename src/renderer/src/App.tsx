@@ -342,6 +342,8 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     onSettings={() => void state.openStudySettings()}
                     inkEnabled={state.inkEnabled}
                     onToggleInk={state.setInkEnabled}
+                    timer={state.reviewTimer}
+                    onTimerChange={state.setReviewTimer}
                     fading={countFading(state.memory)}
                     onShowFading={() => void state.setSearchQuery(FADING_QUERY)}
                     sections={sectionPicker}
@@ -366,6 +368,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                     }
                     onClose={state.endReview}
                     sections={state.review.noteIds ? undefined : sectionPicker}
+                    timer={state.reviewTimer}
                   />
                 )}
               </div>

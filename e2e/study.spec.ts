@@ -427,3 +427,38 @@ test('card novo diz "revisar hoje", e o painel conta ele em "para hoje" e na bar
   const today = win.getByTestId('forecast-day').first()
   await expect(today).toHaveAttribute('title', /: 2 cards$/)
 })
+
+test('cronômetro da revisão: configurável no painel, fica vermelho nos 10 s finais e no fim sugere ver a resposta', async () => {
+  const win = await start()
+  await moveToStudy(win, 'NMIT')
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+
+  // 11 s: começa normal e fica vermelho logo em seguida, sem deixar o teste lento.
+  const seconds = win.getByRole('textbox', { name: /segundos por card/i })
+  await seconds.fill('11')
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+
+  const session = win.getByTestId('review-session')
+  const timer = session.getByTestId('review-timer')
+  await expect(timer).toHaveText(/0:1[01]/)
+  await expect(timer).toHaveAttribute('data-phase', 'warning', { timeout: 3000 })
+  await expect(timer).toHaveCSS('color', 'rgb(201, 60, 55)')
+  await expect(session.getByRole('alert')).toContainText(/tempo esgotado/i, { timeout: 15_000 })
+  await expect(timer).toHaveAttribute('data-phase', 'expired')
+
+  // A recomendação leva à resposta; o cronômetro sai de cena.
+  await session.getByRole('button', { name: /ver a resposta/i }).click()
+  await expect(session.getByRole('button', { name: /^Bom/ })).toBeVisible()
+  await expect(timer).toHaveCount(0)
+  await session.getByRole('button', { name: /encerrar revisão/i }).click()
+
+  // Preferência desta máquina: volta igual depois de reabrir o app.
+  await Promise.all(open.splice(0).map((l) => l.app.close()))
+  const again = await start()
+  await again.getByRole('tab', { name: /Estudos/ }).click()
+  await expect(again.getByRole('textbox', { name: /segundos por card/i })).toHaveValue('11')
+  await again.getByRole('checkbox', { name: /cronômetro por card/i }).uncheck()
+  await again.getByRole('button', { name: /revisar agora/i }).click()
+  await expect(again.getByTestId('review-session')).toBeVisible()
+  await expect(again.getByTestId('review-timer')).toHaveCount(0)
+})

@@ -35,6 +35,8 @@ function setup(over: Partial<Parameters<typeof StudyDashboard>[0]> = {}) {
     onSettings: vi.fn(),
     inkEnabled: true,
     onToggleInk: vi.fn(),
+    timer: { enabled: true, seconds: 30 },
+    onTimerChange: vi.fn(),
     fading: 0,
     onShowFading: vi.fn(),
     ...over
@@ -165,5 +167,58 @@ describe('"para hoje" agrees with the badges', () => {
   it('with a daily limit, the button promises only what the session will show', () => {
     setup({ stats: emptyStats({ new: 30, today: 10, total: 30 }) })
     expect(screen.getByRole('button', { name: /revisar agora \(10\)/i })).toBeTruthy()
+  })
+})
+
+describe('review timer controls', () => {
+  const seconds = () =>
+    screen.getByRole('textbox', { name: /segundos por card/i }) as HTMLInputElement
+  const toggle = () =>
+    screen.getByRole('checkbox', { name: /cronômetro por card/i }) as HTMLInputElement
+
+  it('shows the current setting', () => {
+    setup({ timer: { enabled: true, seconds: 45 } })
+    expect(toggle().checked).toBe(true)
+    expect(seconds().value).toBe('45')
+    expect(seconds().disabled).toBe(false)
+  })
+
+  it('switches the timer off and on, keeping the seconds', async () => {
+    const on = setup({ timer: { enabled: true, seconds: 45 } })
+    await on.user.click(toggle())
+    expect(on.onTimerChange).toHaveBeenCalledWith({ enabled: false, seconds: 45 })
+    cleanup()
+    const off = setup({ timer: { enabled: false, seconds: 45 } })
+    expect(seconds().disabled).toBe(true)
+    await off.user.click(toggle())
+    expect(off.onTimerChange).toHaveBeenCalledWith({ enabled: true, seconds: 45 })
+  })
+
+  it('a valid number of seconds is saved', async () => {
+    const h = setup()
+    await h.user.clear(seconds())
+    await h.user.type(seconds(), '90')
+    expect(h.onTimerChange).toHaveBeenLastCalledWith({ enabled: true, seconds: 90 })
+    expect(seconds().getAttribute('aria-invalid')).toBe('false')
+  })
+
+  it('an invalid number is flagged and not saved', async () => {
+    const h = setup()
+    await h.user.clear(seconds())
+    expect(seconds().getAttribute('aria-invalid')).toBe('true')
+    await h.user.type(seconds(), '0')
+    expect(seconds().getAttribute('aria-invalid')).toBe('true')
+    await h.user.clear(seconds())
+    await h.user.type(seconds(), 'abc')
+    expect(seconds().getAttribute('aria-invalid')).toBe('true')
+    expect(h.onTimerChange).not.toHaveBeenCalled()
+  })
+
+  it('leaving an invalid field puts back the saved value', async () => {
+    const h = setup({ timer: { enabled: true, seconds: 30 } })
+    await h.user.clear(seconds())
+    await h.user.tab()
+    expect(seconds().value).toBe('30')
+    expect(seconds().getAttribute('aria-invalid')).toBe('false')
   })
 })

@@ -1,7 +1,14 @@
 // Painel da aba Estudos: o que está pendente, a semana que vem e a constância.
 
+import { useState } from 'react'
 import type { StudyStats } from '../../../core/study'
 import type { AwayBanner } from '../store/study'
+import {
+  MAX_TIMER_SECONDS,
+  MIN_TIMER_SECONDS,
+  isValidTimerSeconds,
+  type TimerPrefs
+} from './timerPrefs'
 
 interface StudyDashboardProps {
   stats: StudyStats
@@ -12,6 +19,9 @@ interface StudyDashboardProps {
   /** Tinta da memória nos cartões (preferência desta máquina). */
   inkEnabled: boolean
   onToggleInk: (enabled: boolean) => void
+  /** Cronômetro da frente na revisão (preferência desta máquina). */
+  timer: TimerPrefs
+  onTimerChange: (timer: TimerPrefs) => void
   /** Cards em "fraca" ou "apagada". */
   fading: number
   /** Acende esses cards no canvas (pela busca). */
@@ -32,6 +42,8 @@ export function StudyDashboard({
   onSettings,
   inkEnabled,
   onToggleInk,
+  timer,
+  onTimerChange,
   fading,
   onShowFading,
   sections,
@@ -109,6 +121,7 @@ export function StudyDashboard({
         />
         Tinta da memória
       </label>
+      <TimerControls timer={timer} onChange={onTimerChange} />
       {inkEnabled && fading > 0 && (
         <button
           type="button"
@@ -137,5 +150,57 @@ export function StudyDashboard({
         </button>
       </div>
     </section>
+  )
+}
+
+/** Só número inteiro dentro do intervalo; o resto fica marcado e não é salvo. */
+function parseSeconds(text: string): number | null {
+  const t = text.trim()
+  if (!/^\d+$/.test(t)) return null
+  const n = Number(t)
+  return isValidTimerSeconds(n) ? n : null
+}
+
+function TimerControls({
+  timer,
+  onChange
+}: {
+  timer: TimerPrefs
+  onChange: (timer: TimerPrefs) => void
+}): React.JSX.Element {
+  // Texto próprio: dá para apagar o campo e digitar de novo sem salvar um valor no meio do caminho.
+  const [text, setText] = useState(String(timer.seconds))
+  const valid = parseSeconds(text) !== null
+  return (
+    <div
+      className="study-timer"
+      title={`Na revisão, conta o tempo para pensar; fica vermelho nos últimos 10 s e, no fim, sugere ver a resposta. De ${MIN_TIMER_SECONDS} a ${MAX_TIMER_SECONDS} s.`}
+    >
+      <label className="study-ink-toggle">
+        <input
+          type="checkbox"
+          checked={timer.enabled}
+          onChange={(e) => onChange({ ...timer, enabled: e.target.checked })}
+        />
+        Cronômetro por card
+      </label>
+      <input
+        type="text"
+        inputMode="numeric"
+        aria-label="Segundos por card"
+        aria-invalid={!valid}
+        disabled={!timer.enabled}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          const seconds = parseSeconds(e.target.value)
+          if (seconds !== null && seconds !== timer.seconds) onChange({ ...timer, seconds })
+        }}
+        onBlur={() => {
+          if (!valid) setText(String(timer.seconds))
+        }}
+      />
+      <span>s</span>
+    </div>
   )
 }
