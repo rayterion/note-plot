@@ -40,7 +40,8 @@ describe('trash screen (store)', () => {
       return {
         notes: [summary({ id: 'N1' }), summary({ id: 'N9', title: 'Prompt antigo' })],
         blocks: [],
-        links: []
+        links: [],
+        areas: []
       }
     })
     const { store } = await openStore({ listTrash: async () => inTrash, restoreFromTrash })
@@ -101,7 +102,7 @@ describe('trash screen (store)', () => {
     await store.getState().openTrash()
 
     inTrash = [item({ id: 'T5', title: 'Excluída no outro PC' }), item()]
-    emitBoardChanged({ notes: [summary({ id: 'N1' })], blocks: [], links: [] })
+    emitBoardChanged({ notes: [summary({ id: 'N1' })], blocks: [], links: [], areas: [] })
     await vi.waitFor(() => expect(store.getState().trash?.map((i) => i.id)).toEqual(['T5', 'T1']))
   })
 })

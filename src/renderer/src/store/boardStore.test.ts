@@ -55,7 +55,7 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     openFolder: async (folder) => ({
       ok: true,
       folder,
-      snapshot: { notes: [note()], blocks: [block], links: [] }
+      snapshot: { notes: [note()], blocks: [block], links: [], areas: [] }
     }),
     createNote: fail,
     readNote: async () => ({ text: 'Oi', hash: 'h-oi' }),
@@ -381,7 +381,7 @@ describe('Phase 2 actions', () => {
   it('undo of a deletion goes through the trash', async () => {
     const restoreFromTrash = vi
       .fn()
-      .mockResolvedValue({ notes: [note()], blocks: [block], links: [] })
+      .mockResolvedValue({ notes: [note()], blocks: [block], links: [], areas: [] })
     const store = await openStore({ restoreFromTrash })
 
     await store.getState().undo({ kind: 'trash', trashId: 'T9' })
@@ -464,7 +464,7 @@ describe('Phase 2 actions', () => {
     const store = await openStore({})
     const external = note({ id: 'N9', title: 'De fora' })
 
-    emitBoardChanged({ notes: [external], blocks: [], links: [] })
+    emitBoardChanged({ notes: [external], blocks: [], links: [], areas: [] })
 
     expect(store.getState().notes).toEqual({ N9: external })
     expect(store.getState().blocks).toEqual({})
@@ -474,7 +474,7 @@ describe('Phase 2 actions', () => {
     const store = createBoardStore(fakeApi())
     await store.getState().init()
 
-    emitBoardChanged({ notes: [note()], blocks: [], links: [] })
+    emitBoardChanged({ notes: [note()], blocks: [], links: [], areas: [] })
 
     expect(store.getState().notes).toEqual({})
   })
@@ -563,7 +563,12 @@ describe('search', () => {
     const store = await openStore({ search })
     await store.getState().setSearchQuery('luz')
 
-    emitBoardChanged({ notes: [note({ title: 'luz', hash: 'h-luz' })], blocks: [], links: [] })
+    emitBoardChanged({
+      notes: [note({ title: 'luz', hash: 'h-luz' })],
+      blocks: [],
+      links: [],
+      areas: []
+    })
 
     await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2))
   })
@@ -666,7 +671,7 @@ describe('recent folders and new-note editing', () => {
         openFolder: async (folder) =>
           folder === '/sumiu'
             ? { ok: false, reason: 'missing', folder }
-            : { ok: true, folder, snapshot: { notes: [], blocks: [], links: [] } }
+            : { ok: true, folder, snapshot: { notes: [], blocks: [], links: [], areas: [] } }
       })
     )
     await store.getState().init()

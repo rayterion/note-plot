@@ -95,7 +95,12 @@ describe('AI mode in the window', () => {
       vi.useRealTimers()
     })
 
-    const snapshot = (notes: ReturnType<typeof summary>[]) => ({ notes, blocks: [], links: [] })
+    const snapshot = (notes: ReturnType<typeof summary>[]) => ({
+      notes,
+      blocks: [],
+      links: [],
+      areas: []
+    })
 
     it('marks new and changed notes, not the others', async () => {
       const a = summary({ id: 'A', hash: 'h1' })
@@ -162,7 +167,7 @@ describe('AI mode in the window', () => {
     async function following(over: Parameters<typeof fakeApi>[0] = {}) {
       const fake = fakeApi(over, [open, study])
       const store = await openStore(fake)
-      fake.emitBoardChanged({ notes: [open, study], blocks: [block], links: [] })
+      fake.emitBoardChanged({ notes: [open, study], blocks: [block], links: [], areas: [] })
       fake.emitAi(active)
       return { fake, store }
     }
@@ -228,7 +233,8 @@ describe('AI mode in the window', () => {
       fake.emitBoardChanged({
         notes: [open, { ...study, hash: 'novo' }],
         blocks: [block],
-        links: []
+        links: [],
+        areas: []
       })
       expect(store.getState().tab).toBe('study')
       expect(store.getState().focus).toMatchObject({ nodeId: 'S' })
@@ -239,7 +245,8 @@ describe('AI mode in the window', () => {
       fake.emitBoardChanged({
         notes: [{ ...open, hash: 'novo' }, study],
         blocks: [block],
-        links: []
+        links: [],
+        areas: []
       })
       fake.emitAiFocus({ kind: 'node', id: 'A' })
       expect(store.getState().focus?.seq).toBe(1)
@@ -311,7 +318,8 @@ describe('AI mode in the window', () => {
         fake.emitBoardChanged({
           notes: [{ ...open, hash: 'novo' }, study],
           blocks: [block],
-          links: []
+          links: [],
+          areas: []
         })
         expect(store.getState().aiTouched).toEqual(['A'])
       })

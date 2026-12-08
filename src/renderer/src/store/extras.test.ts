@@ -443,7 +443,12 @@ describe('actions on the selection', () => {
   it('deletes the selection with a single notice whose undo restores them all', async () => {
     let n = 0
     const deleteNote = vi.fn(async () => ({ trashId: `T${++n}` }))
-    const restoreFromTrash = vi.fn(async () => ({ notes: [A, B, C], blocks: [], links: [] }))
+    const restoreFromTrash = vi.fn(async () => ({
+      notes: [A, B, C],
+      blocks: [],
+      links: [],
+      areas: []
+    }))
     const { store } = await openStore({ deleteNote, restoreFromTrash })
     store.setState({ links: [{ id: 'L', fromNoteId: 'A', toNoteId: 'B' }], selectedNoteId: 'A' })
     store.getState().setSelection(['A', 'B'])

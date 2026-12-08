@@ -381,7 +381,7 @@ describe('createSession (fakes)', () => {
     expect(result).toEqual({
       ok: true,
       folder: '/notas',
-      snapshot: { notes: [], blocks: [], links: [] }
+      snapshot: { notes: [], blocks: [], links: [], areas: [] }
     })
     expect(config.config.lastFolder).toBe('/notas')
     await expect(session.getStartup()).resolves.toEqual({ kind: 'open', folder: '/notas' })

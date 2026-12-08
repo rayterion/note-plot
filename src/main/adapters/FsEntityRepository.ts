@@ -1,6 +1,6 @@
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isBlock, isLink, isNoteMeta } from '../../core/guards'
+import { isArea, isBlock, isLink, isNoteMeta } from '../../core/guards'
 import type { Id } from '../../core/model'
 import type { EntityRepository, MetadataRepository } from '../../core/ports'
 import { writeFileAtomic } from './atomicWrite'
@@ -61,6 +61,7 @@ export function fsMetadata(folder: string, onInvalid?: OnInvalid): MetadataRepos
     notes: new FsEntityRepository(join(root, 'notes'), isNoteMeta, onInvalid),
     blocks: new FsEntityRepository(join(root, 'blocks'), isBlock, onInvalid),
     links: new FsEntityRepository(join(root, 'links'), isLink, onInvalid),
+    areas: new FsEntityRepository(join(root, 'areas'), isArea, onInvalid),
     trash: new FsTrash(folder),
     history: new FsHistory(folder)
   }

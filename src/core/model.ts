@@ -53,6 +53,29 @@ export interface Block {
   space?: Space
 }
 
+/** Retângulo no canvas (posição do canto de cima à esquerda e tamanho). */
+export interface Bounds {
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/**
+ * Área (.noteplot/areas/<id>.json): região colorida do canvas que agrupa notas e blocos. Quem está
+ * dentro não fica gravado: é quem tem o centro dentro do retângulo (ver areas.ts).
+ */
+export interface Area {
+  id: Id
+  name: string
+  rect: Bounds
+  /** #rrggbb escolhido pelo usuário; o fundo é uma mistura suave dele com o papel. */
+  color: string
+  space?: Space
+  /** Recolhida: as notas de dentro somem e a área mostra só o nome e quantas são. */
+  collapsed?: boolean
+}
+
 /** Fio nota↔nota (.noteplot/links/<id>.json). Os fios nota→bloco vêm de NoteMeta.categoryIds. */
 export interface Link {
   id: Id

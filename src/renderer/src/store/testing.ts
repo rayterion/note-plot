@@ -69,7 +69,7 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     openFolder: async (folder) => ({
       ok: true,
       folder,
-      snapshot: { notes, blocks: [], links: [] }
+      snapshot: { notes, blocks: [], links: [], areas: [] }
     }),
     createNote: fail,
     readNote: fail,

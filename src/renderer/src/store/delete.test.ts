@@ -21,7 +21,8 @@ async function openStore(over: Partial<NotePlotApi> = {}) {
         snapshot: {
           notes,
           blocks: [block],
-          links: [{ id: 'L1', fromNoteId: 'N1', toNoteId: 'N2' }]
+          links: [{ id: 'L1', fromNoteId: 'N1', toNoteId: 'N2' }],
+          areas: []
         }
       }),
       ...over
@@ -96,7 +97,8 @@ describe('deleting a note', () => {
     const restored = {
       notes: [summary({ id: 'N1' }), summary({ id: 'N2' })],
       blocks: [block],
-      links: []
+      links: [],
+      areas: []
     }
     const restoreFromTrash = vi.fn(async () => restored)
     const { store } = await openStore({

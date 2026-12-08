@@ -2,6 +2,7 @@
 // As implementações concretas ficam em src/main/adapters.
 
 import type {
+  Area,
   Block,
   CardState,
   Id,
@@ -40,6 +41,8 @@ export interface EntityRepository<T extends { id: Id }> {
 export type TrashEntry =
   | { id: Id; deletedAt: string; kind: 'note'; note: NoteMeta; links: Link[] }
   | { id: Id; deletedAt: string; kind: 'block'; block: Block; noteIds: Id[] }
+  /** As notas de dentro ficam onde estão: só o retângulo colorido vai para a lixeira. */
+  | { id: Id; deletedAt: string; kind: 'area'; area: Area }
 
 /** Lixeira dentro da pasta: excluir copia para cá antes de remover o original. */
 export interface TrashRepository {
@@ -76,6 +79,7 @@ export interface MetadataRepository {
   notes: EntityRepository<NoteMeta>
   blocks: EntityRepository<Block>
   links: EntityRepository<Link>
+  areas: EntityRepository<Area>
   trash: TrashRepository
   history: HistoryRepository
 }

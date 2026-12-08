@@ -107,7 +107,8 @@ export function createSession(deps: SessionDeps): Session {
   const summarize = (s: BoardSnapshot): BoardSummary => ({
     notes: s.notes.map(summary),
     blocks: s.blocks,
-    links: s.links
+    links: s.links,
+    areas: s.areas
   })
 
   const arranged = ({ notes, previous }: ArrangeResult): ArrangeSummary => ({

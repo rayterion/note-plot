@@ -82,7 +82,7 @@ describe('tabs', () => {
     const getStudyStats = vi.fn(async () => emptyStats())
     const { store, emitBoardChanged } = await openStore({ getStudyStats })
 
-    emitBoardChanged({ notes: [], blocks: [], links: [] })
+    emitBoardChanged({ notes: [], blocks: [], links: [], areas: [] })
 
     await vi.waitFor(() => expect(getStudyStats).toHaveBeenCalledTimes(2))
     expect(store.getState().studyStats).not.toBeNull()
@@ -300,7 +300,8 @@ describe('study settings screen (store)', () => {
           })
         ],
         blocks: [],
-        links: []
+        links: [],
+        areas: []
       }
     }))
     const getStudyStats = vi.fn(async () => emptyStats({ dueToday: 1 }))

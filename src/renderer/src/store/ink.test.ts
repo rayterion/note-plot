@@ -57,7 +57,7 @@ describe('memory map (tinta) in the window', () => {
     const { store, getMemoryMap, emitBoardChanged } = await openStore()
     store.getState().setTab('study')
     await vi.waitFor(() => expect(getMemoryMap).toHaveBeenCalledTimes(1))
-    emitBoardChanged({ notes: [summary({ space: 'study' })], blocks: [], links: [] })
+    emitBoardChanged({ notes: [summary({ space: 'study' })], blocks: [], links: [], areas: [] })
     await vi.waitFor(() => expect(getMemoryMap).toHaveBeenCalledTimes(2))
   })
 

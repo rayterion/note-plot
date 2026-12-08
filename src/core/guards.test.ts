@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { isBlock, isLink, isNoteMeta, isReview, isStudyCardMeta, isStudySettings } from './guards'
+import {
+  isArea,
+  isBlock,
+  isLink,
+  isNoteMeta,
+  isReview,
+  isStudyCardMeta,
+  isStudySettings
+} from './guards'
 
 const meta = {
   id: 'n1',
@@ -51,6 +59,36 @@ describe('isBlock', () => {
 
   it('rejects a block without name', () => {
     expect(isBlock({ ...block, name: undefined })).toBe(false)
+  })
+})
+
+describe('isArea', () => {
+  const area = { id: 'A1', name: 'Bio', rect: { x: 0, y: 0, w: 400, h: 300 }, color: '#7fb4ec' }
+
+  it('accepts a valid area, with or without the optional fields', () => {
+    expect(isArea(area)).toBe(true)
+    expect(isArea({ ...area, space: 'study', collapsed: true })).toBe(true)
+  })
+
+  it('rejects an area without a name or a rect', () => {
+    expect(isArea({ ...area, name: undefined })).toBe(false)
+    expect(isArea({ ...area, rect: undefined })).toBe(false)
+    expect(isArea({ ...area, rect: { x: 0, y: 0, w: 400 } })).toBe(false)
+  })
+
+  it('rejects a color that is not #rrggbb (it ends up in CSS)', () => {
+    expect(isArea({ ...area, color: 'red; background: url(x)' })).toBe(false)
+  })
+
+  it('rejects empty or negative sizes and broken numbers', () => {
+    expect(isArea({ ...area, rect: { x: 0, y: 0, w: 0, h: 300 } })).toBe(false)
+    expect(isArea({ ...area, rect: { x: 0, y: 0, w: 400, h: -1 } })).toBe(false)
+    expect(isArea({ ...area, rect: { x: Number.NaN, y: 0, w: 400, h: 300 } })).toBe(false)
+  })
+
+  it('rejects an unknown space or a non-boolean collapsed', () => {
+    expect(isArea({ ...area, space: 'outro' })).toBe(false)
+    expect(isArea({ ...area, collapsed: 'sim' })).toBe(false)
   })
 })
 

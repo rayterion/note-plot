@@ -1,6 +1,16 @@
 // Validação dos metadados lidos do disco. Arquivo inválido é ignorado, nunca apagado.
 
-import type { Block, Link, NoteMeta, Point, Review, StudyCardMeta, StudySettings } from './model'
+import { isHexColor } from './areas'
+import type {
+  Area,
+  Block,
+  Link,
+  NoteMeta,
+  Point,
+  Review,
+  StudyCardMeta,
+  StudySettings
+} from './model'
 
 type Obj = Record<string, unknown>
 
@@ -38,6 +48,25 @@ export function isBlock(v: unknown): v is Block {
     isPoint(v.position) &&
     isStr(v.color) &&
     isOptionalSpace(v.space)
+  )
+}
+
+const isSize = (v: unknown) => typeof v === 'number' && Number.isFinite(v) && v > 0
+const isCoord = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
+
+export function isArea(v: unknown): v is Area {
+  if (!isObj(v) || !isObj(v.rect)) return false
+  const r = v.rect
+  return (
+    isStr(v.id) &&
+    isStr(v.name) &&
+    isCoord(r.x) &&
+    isCoord(r.y) &&
+    isSize(r.w) &&
+    isSize(r.h) &&
+    isHexColor(v.color) &&
+    isOptionalSpace(v.space) &&
+    (v.collapsed === undefined || typeof v.collapsed === 'boolean')
   )
 }
 

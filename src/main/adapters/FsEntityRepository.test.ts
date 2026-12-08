@@ -69,4 +69,16 @@ describe('fsMetadata', () => {
     expect((await readdir(join(dir, '.noteplot'))).sort()).toEqual(['blocks', 'links'])
     expect(meta.trash).toBeDefined()
   })
+
+  it('keeps areas in their own folder and skips invalid ones', async () => {
+    const dir = await tempDir()
+    const meta = fsMetadata(dir)
+    const area = { id: 'A1', name: 'Bio', rect: { x: 0, y: 0, w: 400, h: 300 }, color: '#7fb4ec' }
+
+    await meta.areas.write(area)
+    await writeFile(join(dir, '.noteplot', 'areas', 'bad.json'), '{"id":"bad"}')
+
+    expect(await readdir(join(dir, '.noteplot'))).toEqual(['areas'])
+    expect(await meta.areas.list()).toEqual([area])
+  })
 })

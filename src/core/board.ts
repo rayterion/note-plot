@@ -11,7 +11,22 @@ import {
   slotNearBlock,
   type Rect
 } from './layout'
-import type { Block, Id, Link, NoteMeta, Point, Space } from './model'
+import type { Area, Block, Bounds, Id, Link, NoteMeta, Point, Space } from './model'
+import {
+  AREA_COLORS,
+  areaAround,
+  areaColumns,
+  areaGridOrigin,
+  centerOf,
+  clampAreaRect,
+  containsPoint,
+  growAreas,
+  growToFit,
+  isHexColor,
+  membersOf,
+  sameRect,
+  type AreaItem
+} from './areas'
 import { ARRANGE_SPECS, arrangeOrder, isArrangeMode, type ArrangeMode } from './arrange'
 import { categoryFields, categoryIdsOf } from './categories'
 import { checkProgress, toggleCheck, type CheckProgress } from './checklist'
@@ -73,6 +88,7 @@ export interface BoardSummary {
   notes: NoteSummary[]
   blocks: Block[]
   links: Link[]
+  areas: Area[]
 }
 
 export const PREVIEW_CHARS = 280
@@ -86,7 +102,7 @@ export function summarizeNote({ text, ...rest }: NoteView): NoteSummary {
 }
 
 export function summarizeSnapshot(s: BoardSnapshot): BoardSummary {
-  return { notes: s.notes.map(summarizeNote), blocks: s.blocks, links: s.links }
+  return { notes: s.notes.map(summarizeNote), blocks: s.blocks, links: s.links, areas: s.areas }
 }
 
 export interface NoteText {
@@ -103,6 +119,7 @@ export interface BoardSnapshot {
   notes: NoteView[]
   blocks: Block[]
   links: Link[]
+  areas: Area[]
 }
 
 export interface CreateNoteInput {
@@ -123,6 +140,37 @@ export interface CreateBlockInput {
 
 export interface BlockPatch {
   name?: string
+}
+
+export interface CreateAreaInput {
+  name?: string
+  space?: Space
+  /** #rrggbb; sem cor, a próxima da paleta. */
+  color?: string
+  /** Onde fica. Sem rect, envolve os cartões de `around` ("Agrupar em área"). */
+  rect?: Bounds
+  /** Notas e blocos (do mesmo espaço) que a área nova envolve. */
+  around?: Id[]
+}
+
+export interface AreaPatch {
+  name?: string
+  color?: string
+  collapsed?: boolean
+  /** Novo retângulo; cresce o que for preciso para ninguém de dentro ficar de fora. */
+  rect?: Bounds
+}
+
+/** O que mudou ao mover uma área: ela, as áreas de dentro, as notas e os blocos que foram junto. */
+export interface MovedArea {
+  areas: Area[]
+  notes: NoteView[]
+  blocks: Block[]
+}
+
+export interface ArrangedArea extends ArrangeResult {
+  /** Áreas que cresceram para caber as notas organizadas. */
+  areas: Area[]
 }
 
 export interface MovedBlock {
@@ -213,6 +261,18 @@ export interface NoteBoard {
   moveBlock(id: Id, position: Point): Promise<MovedBlock>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<Link>
   removeLink(id: Id): Promise<void>
+  createArea(input: CreateAreaInput): Promise<Area>
+  updateArea(id: Id, patch: AreaPatch): Promise<Area>
+  /** Move a área e tudo o que está dentro dela (pelo centro), inclusive áreas menores. */
+  moveArea(id: Id, position: Point): Promise<MovedArea>
+  /** As áreas em que estes cartões caíram crescem para que caibam inteiros; devolve as que mudaram. */
+  growAreas(ids: Id[]): Promise<Area[]>
+  /** "Organizar" da área: as notas dela (não as de áreas menores) em grade, dentro dela. */
+  arrangeArea(id: Id, mode?: ArrangeMode): Promise<ArrangedArea>
+  /** Notas dentro da área, contando as das áreas menores dentro dela. */
+  areaNoteIds(id: Id): Id[]
+  /** A área vai para a lixeira; as notas de dentro ficam onde estão. */
+  deleteArea(id: Id): Promise<{ trashId: Id }>
   /** Move a nota (texto, metadado e fios) para a lixeira da pasta. */
   deleteNote(id: Id): Promise<{ trashId: Id }>
   /** Remove o bloco; as notas dele ficam no mesmo lugar, sem esta categoria. */
@@ -228,7 +288,7 @@ export interface NoteBoard {
 /** Item da lixeira como a janela mostra (sem o conteúdo). */
 export interface TrashItem {
   id: Id
-  kind: 'note' | 'block'
+  kind: 'note' | 'block' | 'area'
   title: string
   space: Space
   deletedAt: string
@@ -241,6 +301,10 @@ export function trashItemOf(entry: TrashEntry): TrashItem {
   if (entry.kind === 'note') {
     const title = entry.note.title?.trim() || entry.note.fileName.replace(/\.txt$/i, '')
     return { ...base, kind: 'note', title, space: entry.note.space ?? 'notes', noteCount: 0 }
+  }
+  if (entry.kind === 'area') {
+    const { name, space = 'notes' } = entry.area
+    return { ...base, kind: 'area', title: name, space, noteCount: 0 }
   }
   return {
     ...base,
@@ -262,6 +326,7 @@ interface State {
   notes: Map<Id, NoteView>
   blocks: Map<Id, Block>
   links: Map<Id, Link>
+  areas: Map<Id, Area>
 }
 
 const BLOCK_COLORS = ['#f6c344', '#7bc47f', '#6aa9e9', '#e98a6a', '#b38be0', '#e0679b']
@@ -270,7 +335,8 @@ function snapshotOf(s: State): BoardSnapshot {
   return {
     notes: [...s.notes.values()],
     blocks: [...s.blocks.values()],
-    links: [...s.links.values()]
+    links: [...s.links.values()],
+    areas: [...s.areas.values()]
   }
 }
 
@@ -279,7 +345,7 @@ function fingerprint(s: BoardSnapshot): string {
   const byId = <T extends { id: Id }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id))
   // O hash representa o texto: não serializa megabytes de conteúdo a cada releitura.
   const notes = byId(s.notes).map(({ text: _text, ...rest }) => rest)
-  return JSON.stringify([notes, byId(s.blocks), byId(s.links)])
+  return JSON.stringify([notes, byId(s.blocks), byId(s.links), byId(s.areas)])
 }
 
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
@@ -329,6 +395,60 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     const block = loaded().blocks.get(id)
     if (!block) throw new Error(`Bloco não encontrado: ${id}`)
     return block
+  }
+
+  function areaById(id: Id): Area {
+    const area = loaded().areas.get(id)
+    if (!area) throw new Error(`Área não encontrada: ${id}`)
+    return area
+  }
+
+  const spaceOf = (x: { space?: Space }): Space => x.space ?? 'notes'
+
+  /** Tudo o que pode estar dentro de uma área, num espaço: notas, blocos e as outras áreas. */
+  function areaItems(space: Space): AreaItem[] {
+    const s = loaded()
+    const items: AreaItem[] = []
+    for (const n of s.notes.values()) {
+      if (n.space === space)
+        items.push({ id: n.id, kind: 'note', rect: rectAt(n.position, NOTE_FOOTPRINT) })
+    }
+    for (const b of s.blocks.values()) {
+      if (spaceOf(b) === space) {
+        items.push({ id: b.id, kind: 'block', rect: rectAt(b.position, BLOCK_FOOTPRINT) })
+      }
+    }
+    for (const a of s.areas.values()) {
+      if (spaceOf(a) === space) items.push({ id: a.id, kind: 'area', rect: a.rect })
+    }
+    return items
+  }
+
+  /** Quem está dentro da área, descendo pelas áreas menores (o que sobra para fora delas também vai). */
+  function deepMembers(area: Area): AreaItem[] {
+    const items = areaItems(spaceOf(area))
+    const byId = new Map(items.map((i) => [i.id, i]))
+    const found = new Map<Id, AreaItem>()
+    const visit = (a: Pick<Area, 'id' | 'rect'>) => {
+      for (const id of membersOf(a, items)) {
+        if (found.has(id)) continue
+        const item = byId.get(id)!
+        found.set(id, item)
+        if (item.kind === 'area') visit({ id, rect: item.rect })
+      }
+    }
+    visit(area)
+    return [...found.values()]
+  }
+
+  async function saveArea(area: Area): Promise<Area> {
+    await meta.areas.write(area)
+    loaded().areas.set(area.id, area)
+    return area
+  }
+
+  function checkColor(color: unknown): asserts color is string {
+    if (!isHexColor(color)) throw new Error(`Cor inválida: ${String(color)} (use #rrggbb)`)
   }
 
   function view(
@@ -475,11 +595,12 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
   }
 
   async function readAll(): Promise<State> {
-    const [stats, metas, blocks, links] = await Promise.all([
+    const [stats, metas, blocks, links, areas] = await Promise.all([
       files.stats(),
       meta.notes.list(),
       meta.blocks.list(),
-      meta.links.list()
+      meta.links.list(),
+      meta.areas.list()
     ])
     const nextCache = new Map<string, CachedFile>()
     for (const { fileName, mtimeMs, size } of stats) {
@@ -497,7 +618,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
     const next: State = {
       notes: new Map(),
       blocks: new Map(blocks.map((b) => [b.id, { ...b, space: b.space ?? 'notes' }])),
-      links: new Map(links.map((l) => [l.id, l]))
+      links: new Map(links.map((l) => [l.id, l])),
+      areas: new Map(areas.map((a) => [a.id, { ...a, space: a.space ?? 'notes' }]))
     }
     const orphans: { fileName: string; text: string; entry: CachedFile }[] = []
     for (const [fileName, entry] of cache) {
@@ -915,6 +1037,167 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
       s.links.delete(id)
     },
 
+    async createArea({ name, space = 'notes', color, rect, around }) {
+      const s = loaded()
+      if (color !== undefined) checkColor(color)
+      let base: Bounds | null = null
+      if (rect) base = rect
+      else if (around) {
+        const wanted = new Set(around)
+        const rects = areaItems(space)
+          .filter((i) => wanted.has(i.id) && i.kind !== 'area')
+          .map((i) => i.rect)
+        base = areaAround(rects)
+      }
+      if (!base) throw new Error('Diga onde fica a área ou o que ela envolve')
+      const area: Area = {
+        id: newId(),
+        name: name?.trim() || 'Nova área',
+        space,
+        rect: clampAreaRect(base, []),
+        color: color ?? AREA_COLORS[s.areas.size % AREA_COLORS.length]!.hex
+      }
+      return saveArea(area)
+    },
+
+    async updateArea(id, patch) {
+      const current = areaById(id)
+      if (patch.color !== undefined) checkColor(patch.color)
+      const next: Area = { ...current }
+      const name = typeof patch.name === 'string' ? patch.name.trim() : ''
+      if (name) next.name = name
+      if (patch.color !== undefined) next.color = patch.color
+      if (patch.collapsed !== undefined) next.collapsed = patch.collapsed === true
+      if (patch.rect) {
+        next.rect = clampAreaRect(
+          patch.rect,
+          deepMembers(current).map((m) => m.rect)
+        )
+      }
+      return saveArea(next)
+    },
+
+    async moveArea(id, position) {
+      const s = loaded()
+      const current = areaById(id)
+      const dx = position.x - current.rect.x
+      const dy = position.y - current.rect.y
+      const members = deepMembers(current)
+      const shift = (p: Point): Point => ({ x: p.x + dx, y: p.y + dy })
+      const result: MovedArea = { areas: [], notes: [], blocks: [] }
+      result.areas.push(
+        await saveArea({ ...current, rect: { ...current.rect, ...shift(current.rect) } })
+      )
+      if (dx === 0 && dy === 0) return result
+      for (const m of members) {
+        if (m.kind === 'note') {
+          const n = s.notes.get(m.id)!
+          result.notes.push(await saveMeta({ ...n, position: shift(n.position) }))
+        } else if (m.kind === 'block') {
+          const b = { ...s.blocks.get(m.id)! }
+          b.position = shift(b.position)
+          await meta.blocks.write(b)
+          s.blocks.set(b.id, b)
+          result.blocks.push(b)
+        } else {
+          const a = s.areas.get(m.id)!
+          result.areas.push(await saveArea({ ...a, rect: { ...a.rect, ...shift(a.rect) } }))
+        }
+      }
+      return result
+    },
+
+    async growAreas(ids) {
+      const s = loaded()
+      const changed = new Map<Id, Area>()
+      const bySpace = new Map<Space, Bounds[]>()
+      for (const id of ids) {
+        const note = s.notes.get(id)
+        const block = s.blocks.get(id)
+        const area = s.areas.get(id)
+        const entry = note
+          ? { space: note.space, rect: rectAt(note.position, NOTE_FOOTPRINT) }
+          : block
+            ? { space: spaceOf(block), rect: rectAt(block.position, BLOCK_FOOTPRINT) }
+            : area
+              ? { space: spaceOf(area), rect: area.rect }
+              : null
+        if (entry) bySpace.set(entry.space, [...(bySpace.get(entry.space) ?? []), entry.rect])
+      }
+      for (const [space, rects] of bySpace) {
+        const areas = [...s.areas.values()].filter((a) => spaceOf(a) === space)
+        for (const a of growAreas(areas, rects)) changed.set(a.id, await saveArea(a))
+      }
+      return [...changed.values()]
+    },
+
+    async arrangeArea(id, mode = 'grid') {
+      checkMode(mode)
+      const s = loaded()
+      const area = areaById(id)
+      const space = spaceOf(area)
+      const areas = [...s.areas.values()].filter((a) => spaceOf(a) === space)
+      // A área mais justa que contém o centro é a "dona" da nota: as de áreas menores ficam.
+      const innermost = (p: Point) =>
+        areas
+          .filter((a) => containsPoint(a.rect, p))
+          .sort((a, b) => a.rect.w * a.rect.h - b.rect.w * b.rect.h)[0]
+      const own = (n: NoteView) =>
+        n.space === space && innermost(centerOf(rectAt(n.position, NOTE_FOOTPRINT)))?.id === id
+      const members = arrangeOrder([...s.notes.values()].filter(own), mode)
+      const memberIds = new Set(members.map((n) => n.id))
+      const nested = new Set(
+        membersOf(
+          area,
+          areas.map((a): AreaItem => ({ id: a.id, kind: 'area', rect: a.rect }))
+        )
+      )
+      const taken: Rect[] = [
+        ...blockRects(space),
+        // Notas não entram nas áreas menores: lá dentro quem organiza é a área de lá.
+        ...areas.filter((a) => nested.has(a.id)).map((a) => a.rect),
+        ...[...s.notes.values()]
+          .filter((n) => n.space === space && !memberIds.has(n.id))
+          .map((n) => rectAt(n.position, NOTE_FOOTPRINT))
+      ]
+      // Grade, por título e recentes usam a largura da área; coluna e duas colunas, o que pedem.
+      const wanted = ARRANGE_SPECS[mode].columns
+      const fits = areaColumns(area.rect)
+      const columns = wanted < BLOCK_COLUMNS ? Math.min(wanted, fits) : fits
+      const spots = fillGrid(areaGridOrigin(area.rect), members.length, taken, columns)
+      const placed = await place(members.map((n, i) => ({ id: n.id, position: spots[i]! })))
+      // As notas organizadas são da área por definição: ela cresce para todas, mesmo as que
+      // passaram da borda de baixo. Depois, as áreas maiores em volta crescem para caber esta.
+      const rect = spots.reduce<Bounds>(
+        (r, p) => growToFit(r, rectAt(p, NOTE_FOOTPRINT)),
+        area.rect
+      )
+      const grown: Area[] = []
+      if (!sameRect(rect, area.rect)) {
+        const resized = await saveArea({ ...area, rect })
+        grown.push(resized)
+        const others = areas.filter((a) => a.id !== id)
+        for (const a of growAreas(others, [rect])) grown.push(await saveArea(a))
+      }
+      return { ...placed, areas: grown }
+    },
+
+    areaNoteIds(id) {
+      return deepMembers(areaById(id))
+        .filter((m) => m.kind === 'note')
+        .map((m) => m.id)
+    },
+
+    async deleteArea(id) {
+      const s = loaded()
+      const area = areaById(id)
+      const entry: TrashEntry = { id: newId(), deletedAt: now().toISOString(), kind: 'area', area }
+      await meta.trash.put(entry)
+      await meta.areas.remove(id)
+      s.areas.delete(id)
+      return { trashId: entry.id }
+    },
+
     async deleteNote(id) {
       const s = loaded()
       const current = noteById(id)
@@ -981,6 +1264,8 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
           await meta.links.write(l)
           s.links.set(l.id, l)
         }
+      } else if (entry.kind === 'area') {
+        await saveArea(entry.area)
       } else {
         await meta.blocks.write(entry.block)
         s.blocks.set(entry.block.id, entry.block)

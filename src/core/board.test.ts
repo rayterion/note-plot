@@ -48,7 +48,12 @@ function existingMeta(over: Partial<NoteMeta> = {}): NoteMeta {
 
 describe('load', () => {
   it('returns an empty snapshot for an empty folder', async () => {
-    await expect(createBoard(deps).load()).resolves.toEqual({ notes: [], blocks: [], links: [] })
+    await expect(createBoard(deps).load()).resolves.toEqual({
+      notes: [],
+      blocks: [],
+      links: [],
+      areas: []
+    })
   })
 
   it('joins each .txt with its metadata; the title comes from the metadata, not the text', async () => {

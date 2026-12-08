@@ -58,6 +58,21 @@ describe('FsTrash', () => {
     expect(await trash.get('T2')).toEqual({ entry, content: null })
   })
 
+  it('an area entry has no content and keeps the whole area', async () => {
+    const dir = await tempDir()
+    const trash = new FsTrash(dir)
+    const entry: TrashEntry = {
+      id: 'T3',
+      deletedAt: '',
+      kind: 'area',
+      area: { id: 'A1', name: 'Bio', rect: { x: 0, y: 0, w: 400, h: 300 }, color: '#7fb4ec' }
+    }
+    await trash.put(entry)
+
+    expect(await trash.get('T3')).toEqual({ entry, content: null })
+    expect(await trash.list()).toEqual([entry])
+  })
+
   it('removes an entry after restoring; unknown ids give null', async () => {
     const dir = await tempDir()
     const trash = new FsTrash(dir)

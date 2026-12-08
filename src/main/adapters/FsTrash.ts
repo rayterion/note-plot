@@ -1,5 +1,6 @@
 import { readdir, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isArea } from '../../core/guards'
 import type { Id } from '../../core/model'
 import type { TrashEntry, TrashRepository } from '../../core/ports'
 import { writeFileAtomic } from './atomicWrite'
@@ -79,5 +80,6 @@ function isTrashEntry(raw: unknown): raw is TrashEntry {
     const block = e['block'] as Record<string, unknown> | undefined
     return typeof block?.['id'] === 'string' && Array.isArray(e['noteIds'])
   }
+  if (e['kind'] === 'area') return isArea(e['area'])
   return false
 }

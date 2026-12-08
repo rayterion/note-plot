@@ -132,6 +132,7 @@ export function memoryMetadata() {
     notes: new MemoryEntityRepository(),
     blocks: new MemoryEntityRepository(),
     links: new MemoryEntityRepository(),
+    areas: new MemoryEntityRepository(),
     trash: new MemoryTrash(),
     history: new MemoryHistory()
   } satisfies MetadataRepository

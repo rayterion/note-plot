@@ -43,6 +43,7 @@ beforeEach(() => {
   snapshot = {
     blocks: [casa, trabalho],
     links: [{ id: 'L1', fromNoteId: 'N1', toNoteId: 'N3' } satisfies Link],
+    areas: [],
     notes: [
       note('N1', 'Trocar lâmpada\nda cozinha #urgente', { categoryIds: ['BCASA'] }),
       note('N2', 'Relatório mensal\nentregar sexta', {
@@ -407,7 +408,8 @@ describe('filter tarefas: (checklists)', () => {
       note('tag', 'Outra\n[ ] pendente', { tags: ['casa'] })
     ],
     blocks: [],
-    links: []
+    links: [],
+    areas: []
   }
   const ids = (query: string) =>
     createSearch(new NaiveTextIndex())
@@ -446,7 +448,8 @@ describe('filter tag: with tags from the metadata', () => {
       note('nada', 'Nenhuma')
     ],
     blocks: [],
-    links: []
+    links: [],
+    areas: []
   }
   const ids = (query: string) =>
     createSearch(new NaiveTextIndex())

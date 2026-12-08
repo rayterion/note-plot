@@ -184,7 +184,7 @@ describe('createEvents', () => {
     const listener = vi.fn()
     events.on('boardChanged', listener)
 
-    const snapshot = { notes: [], blocks: [], links: [] }
+    const snapshot = { notes: [], blocks: [], links: [], areas: [] }
     deliver(snapshot)
 
     expect(listener).toHaveBeenCalledWith(snapshot)

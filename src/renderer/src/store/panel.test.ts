@@ -258,7 +258,7 @@ describe('changes from outside while the note is open', () => {
     const { store, emitBoardChanged } = await openStore({ readNote })
     await store.getState().openNote('N1')
 
-    emitBoardChanged({ notes: [summary({ hash: 'h2' })], blocks: [], links: [] })
+    emitBoardChanged({ notes: [summary({ hash: 'h2' })], blocks: [], links: [], areas: [] })
 
     await vi.waitFor(() =>
       expect(store.getState().panel).toMatchObject({
@@ -278,7 +278,7 @@ describe('changes from outside while the note is open', () => {
     await store.getState().openNote('N1')
     store.getState().editPanel('Oi\nmeu')
 
-    emitBoardChanged({ notes: [summary({ hash: 'h2' })], blocks: [], links: [] })
+    emitBoardChanged({ notes: [summary({ hash: 'h2' })], blocks: [], links: [], areas: [] })
 
     await vi.waitFor(() =>
       expect(store.getState().panel).toMatchObject({
@@ -294,7 +294,7 @@ describe('changes from outside while the note is open', () => {
     await store.getState().openNote('N1')
     store.getState().editPanel('Oi\nmeu')
 
-    emitBoardChanged({ notes: [], blocks: [], links: [] })
+    emitBoardChanged({ notes: [], blocks: [], links: [], areas: [] })
 
     expect(store.getState().panel).toMatchObject({
       status: 'conflict',

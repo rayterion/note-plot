@@ -66,7 +66,7 @@ async function openStore(
     openFolder: async (folder) => ({
       ok: true,
       folder,
-      snapshot: { notes: [summary()], blocks, links: [] }
+      snapshot: { notes: [summary()], blocks, links: [], areas: [] }
     })
   })
   const store = createBoardStore(fake.api)
