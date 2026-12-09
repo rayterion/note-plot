@@ -56,6 +56,8 @@ export const EDGE_Z = -2
 export const AREA_Z = -3
 
 const AREA_CLASS = 'np-area'
+/** Nota num bloco ou numa área: no zoom de mapa some (ver styles.css), ficam os nomes. */
+const ATTACHED_CLASS = 'np-attached'
 
 const DEFAULT_SIDES: Record<CanvasEdgeKind, Sides> = {
   'note-block': { source: 'bottom', target: 'top' },
@@ -79,7 +81,11 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
       !old.dragging &&
       (old.position.x !== n.position.x || old.position.y !== n.position.y)
     const animate = movedByApp || (old?.className?.includes(ANIMATE) ?? false)
-    const classes = [n.kind === 'area' && AREA_CLASS, animate && ANIMATE].filter(Boolean)
+    const classes = [
+      n.kind === 'area' && AREA_CLASS,
+      n.kind === 'note' && n.attached && ATTACHED_CLASS,
+      animate && ANIMATE
+    ].filter(Boolean)
     const className = classes.length > 0 ? classes.join(' ') : undefined
     const position = old?.dragging ? old.position : n.position
     const data = sameData(old, n) ? old!.data : dataOf(n)

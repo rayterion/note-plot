@@ -43,7 +43,15 @@ interface Hideable {
 }
 
 export type CanvasNode =
-  | ({ id: Id; kind: 'note'; position: Point; categoryIds: Id[] } & NoteCardData & Hideable)
+  | ({
+      id: Id
+      kind: 'note'
+      position: Point
+      categoryIds: Id[]
+      /** Está num bloco ou dentro de uma área: no zoom de mapa some, e ficam só os nomes. */
+      attached?: boolean
+    } & NoteCardData &
+      Hideable)
   | ({
       id: Id
       kind: 'block'

@@ -7,10 +7,13 @@ import { STACK_EM } from './labels'
 // O que cada nível de zoom mostra é decidido pelo CSS (o canvas só troca data-tier): lê de lá.
 const css = readFileSync(join(__dirname, '../styles.css'), 'utf8')
 
+/** O CSS com os espaços normalizados: o prettier quebra seletores longos em várias linhas. */
+const flat = css.replace(/\s+/g, ' ')
+
 /** Corpo de uma regra cujo seletor é exatamente este. */
 function rule(selector: string): string {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  const body = css.match(new RegExp(`(?:^|\\n|,\\s*)${escaped}\\s*(?:,[^{]*)?{([^}]*)}`))?.[1]
+  const body = flat.match(new RegExp(`(?:^|[}/]\\s*|,\\s*)${escaped}\\s*(?:,[^{]*)?{([^}]*)}`))?.[1]
   if (body === undefined) throw new Error(`sem regra para ${selector}`)
   return body
 }
@@ -85,6 +88,23 @@ describe('what each zoom tier shows', () => {
     expect(css).toMatch(
       /\.canvas\[data-tier='map'\] \.np-node:is\(\.open, \[data-match\], \[data-highlighted\]\) \.np-landmark/
     )
+  })
+
+  it('map tier: notes in a block or an area hide, so only the names and loose notes remain', () => {
+    const hide = rule(
+      ".canvas[data-tier='map'] .react-flow__node.np-attached:not(:has(.np-node:is(.open, [data-match], [data-highlighted])))"
+    )
+    // visibility (não display): o nó mantém o tamanho medido e não pega o mouse.
+    // !important: o React Flow põe visibility: visible inline em cada nó medido.
+    expect(hide).toMatch(/visibility:\s*hidden\s*!important/)
+    expect(
+      rule(".canvas[data-tier='map'] .react-flow__edge.edge-note-block:not(.selected)")
+    ).toMatch(/display:\s*none/)
+  })
+
+  it('only on the map tier: from a bit closer the attached notes are back', () => {
+    expect(css).not.toMatch(/data-tier='far'\][^{]*np-attached/)
+    expect(flat).not.toMatch(/(?<!data-tier='map'\] )\.react-flow__node\.np-attached/)
   })
 
   it('note-to-note wires disappear on the map tier unless selected', () => {

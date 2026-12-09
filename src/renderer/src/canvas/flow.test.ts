@@ -611,3 +611,24 @@ describe('toFlowNodes — hidden inside a collapsed area', () => {
     expect(b).not.toBe(before[0])
   })
 })
+
+describe('toFlowNodes — attached notes', () => {
+  it('get a class on the node wrapper (the CSS hides them on the map tier)', () => {
+    const [node] = toFlowNodes([{ ...noteNode(0, 0), attached: true } as CanvasNode], [])
+    expect(node!.className).toContain('np-attached')
+  })
+
+  it('a loose note has no such class', () => {
+    const [node] = toFlowNodes([noteNode(0, 0)], [])
+    expect(node!.className ?? '').not.toContain('np-attached')
+  })
+
+  it('becoming attached or loose makes a new node; an app move keeps the class', () => {
+    const before = toFlowNodes([noteNode(0, 0)], [])
+    const [now] = toFlowNodes([{ ...noteNode(0, 0), attached: true } as CanvasNode], before)
+    expect(now).not.toBe(before[0])
+    const [moved] = toFlowNodes([{ ...noteNode(300, 0), attached: true } as CanvasNode], [now!])
+    expect(moved!.className).toContain('np-attached')
+    expect(moved!.className).toContain('np-animate')
+  })
+})

@@ -153,15 +153,22 @@ test('Enter vai até o primeiro resultado', async () => {
 })
 
 test('editar uma nota com busca ativa atualiza os resultados', async () => {
+  // Uma nota fica bem distante, então o canvas abre no zoom de mapa, onde as notas de bloco somem
+  // (decisão 70). Vai até o relatório pela busca (Enter aproxima nele), como o usuário faria.
+  await searchbox().fill('relatório')
+  await searchbox().press('Enter')
+  await expectSettledAtCenter('NREL')
+
   await searchbox().fill('janela')
   await expect(win.getByText('Nada encontrado')).toBeVisible()
 
-  // O canvas está de longe (uma nota fica bem distante): o duplo clique aproxima e abre o editor.
   await win.locator('[data-note-id="NREL"]').getByTestId('note-card').dblclick()
   await fillPanel(win, 'consertar a janela')
   await closePanel(win)
 
   await expect(options()).toHaveCount(1)
+  // Enquadra tudo para ver também a nota que não casa.
+  await win.locator('.react-flow__controls-fitview').click()
   await expect(node('NREL')).toHaveCSS('opacity', LIT)
   await expect(node('NLAMP')).toHaveCSS('opacity', DIM)
 })

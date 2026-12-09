@@ -26,10 +26,12 @@ export function toCanvas(
   const items =
     areas.length > 0 ? areaItemsOf({ notes, blocks, areas }, areas[0]!.space ?? 'notes') : []
   const hidden = new Set<Id>()
+  const inArea = new Set<Id>()
   const counts = new Map<Id, { noteCount: number; dueCount: number }>()
   for (const area of areas) {
     const members = deepMembersOf(area, items)
     const inside = members.filter((m) => m.kind === 'note').map((m) => noteById.get(m.id)!)
+    for (const n of inside) inArea.add(n.id)
     counts.set(area.id, { noteCount: inside.length, dueCount: inside.filter(isDue).length })
     if (area.collapsed) for (const m of members) hidden.add(m.id)
   }
@@ -77,6 +79,9 @@ export function toCanvas(
       tint: n.color
         ? null
         : (n.categoryIds.map((id) => blockById.get(id)?.color).find(Boolean) ?? null),
+      ...(inArea.has(n.id) || n.categoryIds.some((id) => blockById.has(id))
+        ? { attached: true }
+        : {}),
       ...hide(n.id)
     }))
   ]

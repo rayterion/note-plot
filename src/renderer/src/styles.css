@@ -3371,8 +3371,17 @@ pre.review-question {
   display: none;
 }
 
-.canvas[data-tier='map'] .react-flow__edge.edge-note-block:not(.selected) path {
-  stroke-opacity: 0.3;
+/* No mapa, as notas que estão num bloco ou numa área somem (com os fios até elas): ficam os nomes
+   de blocos e áreas e as notas soltas. A aberta, as achadas na busca e as em destaque continuam.
+   visibility, não display: o nó mantém o tamanho medido e não pega o mouse. O !important vence o
+   visibility: visible que o React Flow põe inline em cada nó depois de medi-lo. */
+.canvas[data-tier='map']
+  .react-flow__node.np-attached:not(:has(.np-node:is(.open, [data-match], [data-highlighted]))) {
+  visibility: hidden !important;
+}
+
+.canvas[data-tier='map'] .react-flow__edge.edge-note-block:not(.selected) {
+  display: none;
 }
 
 /* ---- Espiada de longe ---- */

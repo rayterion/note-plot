@@ -223,3 +223,44 @@ describe('toCanvas block note count', () => {
     expect(nodes.find((n) => n.id === 'B1')).toMatchObject({ noteCount: 2 })
   })
 })
+
+describe('toCanvas attached (hidden on the map tier, so only the main things show)', () => {
+  const TODAY = '2026-12-08'
+  const at = (n: NoteSummary, x: number, y: number): NoteSummary => ({ ...n, position: { x, y } })
+  const attachedOf = (notes: NoteSummary[], blocks: Block[] = [block], areas: Area[] = []) =>
+    Object.fromEntries(
+      toCanvas(notes, blocks, [], TODAY, areas)
+        .nodes.filter((n) => n.kind === 'note')
+        .map((n) => [n.id, n.kind === 'note' && n.attached === true])
+    )
+  const area: Area = {
+    id: 'A1',
+    name: 'Bio',
+    rect: { x: 0, y: 0, w: 1000, h: 800 },
+    color: '#7fb4ec',
+    space: 'notes'
+  }
+
+  it('a note in a block is attached; a loose note is not', () => {
+    expect(attachedOf([at(note('IN', 'B1'), 5000, 0), at(note('LOOSE'), 6000, 0)])).toEqual({
+      IN: true,
+      LOOSE: false
+    })
+  })
+
+  it('a note inside an area is attached, even without a block', () => {
+    expect(attachedOf([at(note('AREA'), 100, 100), at(note('OUT'), 5000, 0)], [], [area])).toEqual({
+      AREA: true,
+      OUT: false
+    })
+  })
+
+  it('a block that no longer exists does not attach', () => {
+    expect(attachedOf([at(note('GONE', 'SUMIU'), 5000, 0)])).toEqual({ GONE: false })
+  })
+
+  it('blocks and areas themselves are never attached', () => {
+    const { nodes } = toCanvas([], [block], [], TODAY, [area])
+    expect(nodes.every((n) => n.kind === 'note' || !('attached' in n))).toBe(true)
+  })
+})

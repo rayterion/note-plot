@@ -149,9 +149,12 @@ test('de longe: zoom de mapa mostra o nome grande da área, os nomes dos blocos 
   // No mapa o nome grande faz o papel da aba (que ficaria por cima dele).
   await expect(win.getByTestId('area-tab')).toHaveCount(0)
   await expect(win.locator('.np-far-label', { hasText: 'Células' })).toBeVisible()
-  // O cartão vira cor com a inicial, sem o título.
-  await expect(node('NA').locator('.far-glyph')).toBeVisible()
-  await expect(node('NA').locator('.far-title')).toBeHidden()
+  // As notas que estão num bloco ou na área somem: ficam os nomes e a nota solta, que vira cor
+  // com a inicial, sem o título.
+  for (const id of ['NA', 'NB', 'NC']) await expect(node(id)).toBeHidden()
+  await expect(node('NFORA')).toBeVisible()
+  await expect(node('NFORA').locator('.far-glyph')).toBeVisible()
+  await expect(node('NFORA').locator('.far-title')).toBeHidden()
   await shot('3-mapa')
 
   // A espiada: o mouse sobre um cartão ilegível mostra o título em letra normal.
@@ -339,4 +342,22 @@ test('"Nova área" no meio das notas nasce numa vaga vazia, sem pegar nenhuma, e
   // A câmera foi até ela: a área inteira está à vista.
   await expect(win.locator(`[data-area-id="${area.id}"]`)).toBeInViewport({ ratio: 0.9 })
   await shot('8-nova-area')
+})
+
+test('no mapa, uma nota de bloco achada na busca continua à vista', async () => {
+  for (let i = 0; i < 14 && (await tier()) !== 'map'; i++) {
+    await win.locator('.react-flow__controls-zoomout').click()
+  }
+  await expect(node('NA')).toBeHidden()
+
+  await win.getByRole('searchbox').fill('Mitose')
+
+  await expect(node('NA')).toBeVisible()
+  await expect(node('NB')).toBeHidden()
+  // Ao aproximar, todas voltam.
+  for (let i = 0; i < 14 && (await tier()) === 'map'; i++) {
+    await win.locator('.react-flow__controls-zoomin').click()
+  }
+  await win.getByRole('searchbox').fill('')
+  await expect(node('NB')).toBeVisible()
 })
