@@ -66,6 +66,13 @@ export interface ArrangeSummary extends Omit<ArrangeResult, 'notes'> {
   notes: NoteSummary[]
 }
 
+export interface CreatedAreaSummary {
+  area: Area
+  /** Cartões fora da seleção que cairiam dentro da área nova e foram afastados. */
+  notes: NoteSummary[]
+  blocks: Block[]
+}
+
 export interface MovedAreaSummary {
   areas: Area[]
   notes: NoteSummary[]
@@ -119,8 +126,11 @@ export interface IpcHandlers {
   createBlock: (input: CreateBlockInput) => Promise<Block>
   updateBlock: (id: Id, patch: BlockPatch) => Promise<Block>
   moveBlock: (id: Id, position: Point) => Promise<MovedBlockSummary>
-  /** Área nova num retângulo, ou em volta das notas e blocos de `around` ("Agrupar em área"). */
-  createArea: (input: CreateAreaInput) => Promise<Area>
+  /**
+   * Área nova: num retângulo (vai para a vaga vazia mais perto) ou em volta das notas e blocos de
+   * `around` ("Agrupar em área", que afasta o que mais cairia dentro).
+   */
+  createArea: (input: CreateAreaInput) => Promise<CreatedAreaSummary>
   /** Nome, cor, recolher e tamanho (que nunca deixa ninguém de dentro para fora). */
   updateArea: (id: Id, patch: AreaPatch) => Promise<Area>
   /** Move a área com tudo o que está dentro dela. */

@@ -38,9 +38,9 @@ import { AREA_MIN, deepMembersOf, type AreaItem } from '../../../core/areas'
 import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT } from '../../../core/layout'
 import { badgeLabel } from '../study/badge'
 import { COLOR_HEX, wordsLabel } from '../style'
-import { AreaCard } from './AreaCard'
+import { AreaBody, AreaTab } from './AreaCard'
 import { BlockCard } from './BlockCard'
-import { hiddenLabels, type LabelCandidate } from './labels'
+import { STACK_EM, estimateWidth, stackLabels, type LabelCandidate, type Measure } from './labels'
 import { ViewMenu } from './ViewMenu'
 import {
   findDropTarget,
@@ -81,9 +81,8 @@ const OpenNoteContext = createContext<string | null>(null)
 const MatchContext = createContext<MatchStore | null>(null)
 const InkContext = createContext<InkStore | null>(null)
 const HoverContext = createContext<EdgeHover | null>(null)
-/** Rótulos de longe que somem para não cobrir outro mais importante (um store por id). */
-const LabelContext = createContext<KeyedStore<true> | null>(null)
-const RenamingContext = createContext<string | null>(null)
+/** Quantos degraus cada rótulo de longe sobe para não cobrir outro (-1 = some); um store por id. */
+const LabelContext = createContext<KeyedStore<number> | null>(null)
 
 const NO_INK: ReadonlyMap<string, InkLevel> = new Map()
 
@@ -138,19 +137,43 @@ function ZoomStyle({ target }: { target: React.RefObject<HTMLDivElement | null> 
     if (px === null) el.style.removeProperty('--far-title')
     else el.style.setProperty('--far-title', `${px}px`)
     el.style.setProperty('--np-label', `${label}px`)
-    // Sem unidade: o quanto um elemento precisa crescer no canvas para manter o tamanho na tela.
-    el.style.setProperty('--np-scale', String(label / LABEL_SCREEN_PX))
     el.setAttribute('data-tier', tier)
   }, [px, tier, label, target])
   return null
 }
 
-function useLabelHidden(id: string): boolean {
+function useLabelStack(id: string): number {
   const store = useContext(LabelContext)!
   return useSyncExternalStore(
     (listener) => store.subscribe(id, listener),
-    () => store.get(id) === true
+    () => store.get(id) ?? 0
   )
+}
+
+/** Fonte dos rótulos (a mesma do CSS), para medir o texto de verdade. */
+const LABEL_FONT = '800 {px}px system-ui, sans-serif'
+/** Nome do bloco de longe: 1,15 × o tamanho dos rótulos (ver .np-far-label). */
+const BLOCK_LABEL_PX = LABEL_SCREEN_PX * 1.15
+/** Nome da área no mapa, na camada de cima (ver .area-map-label). */
+const AREA_LABEL_PX = 28
+
+/** Mede com o canvas 2D do navegador; sem ele (testes), cai na estimativa. */
+function createMeasure(): Measure {
+  const ctx =
+    typeof document === 'undefined' ? null : document.createElement('canvas').getContext('2d')
+  if (!ctx) return estimateWidth
+  const cache = new Map<string, number>()
+  return (text, fontPx) => {
+    const key = `${fontPx}|${text}`
+    let w = cache.get(key)
+    if (w === undefined) {
+      ctx.font = LABEL_FONT.replace('{px}', String(fontPx))
+      // + a folga lateral do rótulo (0,45em de cada lado no CSS).
+      w = ctx.measureText(text).width + fontPx * 0.9
+      cache.set(key, w)
+    }
+    return w
+  }
 }
 
 /** Um valor só, com quem assina (a nota sob o mouse, para a espiada de longe). */
@@ -339,18 +362,21 @@ const BlockNodeView = memo(function BlockNodeView({
 }: NodeProps<BlockNode>): React.JSX.Element {
   const actions = useActions()
   const match = useMatch(id)
-  const labelHidden = useLabelHidden(id)
+  const stack = useLabelStack(id)
   const far = useFlowStore(isFar)
   return (
     <div data-block-id={id} className="np-node" data-match={match}>
-      {/* De longe, o nome flutua em tamanho fixo na tela; some se cobrir um rótulo mais importante.
-          Só existe de longe: de perto o nome já está no cartão. */}
+      {/* De longe, o nome flutua em tamanho fixo na tela; se cobriria outro, sobe em degraus
+          (--stack). Só existe de longe: de perto o nome já está no cartão. */}
       {far && (
         <span
           className="np-far-label"
           aria-hidden="true"
-          data-hidden={labelHidden ? '' : undefined}
-          style={{ '--block-color': data.color } as React.CSSProperties}
+          data-testid="block-far-label"
+          data-hidden={stack < 0 ? '' : undefined}
+          style={
+            { '--block-color': data.color, '--stack': Math.max(0, stack) } as React.CSSProperties
+          }
         >
           {data.name}
         </span>
@@ -381,13 +407,10 @@ const AreaNodeView = memo(function AreaNodeView({
   data
 }: NodeProps<AreaNode>): React.JSX.Element {
   const actions = useActions()
-  const renaming = useContext(RenamingContext) === id
-  const labelHidden = useLabelHidden(id)
   return (
     <div
       data-area-id={id}
       className="np-area-node"
-      data-label-hidden={labelHidden ? '' : undefined}
       style={{ '--area-color': data.color } as React.CSSProperties}
     >
       <NodeResizer
@@ -400,16 +423,9 @@ const AreaNodeView = memo(function AreaNodeView({
           actions.onAreaResize(id, { x: p.x, y: p.y, w: p.width, h: p.height })
         }
       />
-      <AreaCard
+      <AreaBody
         {...data}
-        renaming={renaming}
-        onRename={(name) => actions.onAreaRename(id, name)}
-        onRenameCancel={actions.onAreaRenameCancel}
-        onRecolor={(color) => actions.onAreaRecolor(id, color)}
         onToggleCollapse={() => actions.onAreaToggleCollapse(id)}
-        onArrange={() => actions.onAreaArrange(id)}
-        onDelete={() => actions.onAreaDelete(id)}
-        onReview={() => actions.onAreaReview(id)}
         onFocus={() => actions.onAreaFocus(id)}
       />
     </div>
@@ -418,73 +434,101 @@ const AreaNodeView = memo(function AreaNodeView({
 
 const nodeTypes = { note: NoteNodeView, block: BlockNodeView, area: AreaNodeView }
 
-type AreaLabelNode = Extract<CanvasProps['nodes'][number], { kind: 'area' }>
-
 /**
- * Nomes das áreas no zoom de mapa, numa camada por cima do canvas: dentro do nó da área eles
- * ficariam embaixo das notas (a área fica sob tudo). Só existe no zoom de mapa.
+ * Camada por cima das notas e dos fios (dentro do React Flow, sob a barra e os controles): a aba de
+ * cada área, em qualquer zoom e sempre do mesmo tamanho na tela, e, no zoom de mapa, o nome grande.
+ * No nó da área (que fica sob tudo) as notas e os fios pegariam o clique antes da aba.
  */
-function AreaMapLabels({
+function AreaOverlay({
   areas,
-  onFocus
+  renamingId,
+  onGrab
 }: {
-  areas: AreaLabelNode[]
-  onFocus: (id: string) => void
+  areas: AreaNode[]
+  renamingId: string | null
+  onGrab: (id: string, event: React.PointerEvent<HTMLElement>, onTap?: () => void) => void
 }): React.JSX.Element | null {
-  const tier = useFlowStore(tierOf)
-  if (tier !== 'map' || areas.length === 0) return null
-  return <AreaMapLabelLayer areas={areas} onFocus={onFocus} />
-}
-
-function AreaMapLabelLayer({
-  areas,
-  onFocus
-}: {
-  areas: AreaLabelNode[]
-  onFocus: (id: string) => void
-}): React.JSX.Element {
+  const actions = useActions()
   const [tx, ty, zoom] = useFlowStore((s) => s.transform)
+  const tier = zoomTier(zoom)
   const labels = useContext(LabelContext)!
-  // Assina os rótulos de todas as áreas: muda quando um deles some ou volta.
-  const hidden = useSyncExternalStore(
+  // Assina os degraus dos nomes de todas as áreas: muda quando um deles sobe, desce ou some.
+  const stacks = useSyncExternalStore(
     (listener) => {
       const stops = areas.map((a) => labels.subscribe(a.id, listener))
       return () => stops.forEach((stop) => stop())
     },
-    () =>
-      areas
-        .filter((a) => labels.get(a.id))
-        .map((a) => a.id)
-        .join(' ')
+    () => areas.map((a) => labels.get(a.id) ?? 0).join(' ')
   )
-  const gone = new Set(hidden.split(' '))
+  const stackOf = new Map(stacks.split(' ').map((v, i) => [areas[i]?.id, Number(v)]))
+  const visible = areas.filter((a) => !a.hidden)
+  if (visible.length === 0) return null
+  const place = (a: AreaNode) => ({
+    left: a.position.x * zoom + tx,
+    top: a.position.y * zoom + ty,
+    w: (a.width ?? 0) * zoom,
+    h: (a.height ?? 0) * zoom
+  })
   return (
-    <div className="area-map-labels">
-      {areas
-        .filter((a) => !a.hidden && !gone.has(a.id))
-        .map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            className="area-map-label"
-            data-testid="area-map-label"
-            title="Ir para esta área"
-            style={
-              {
-                left: (a.position.x + a.size.w / 2) * zoom + tx,
-                top: (a.position.y + a.size.h / 2) * zoom + ty,
-                '--area-color': a.color
-              } as React.CSSProperties
-            }
-            onClick={() => onFocus(a.id)}
-          >
-            <span className="area-label-name">{a.name}</span>
-            <span className="area-label-count">
-              {a.noteCount === 1 ? '1 nota' : `${a.noteCount} notas`}
-              {a.reviewable && a.dueCount > 0 && ` · ${a.dueCount} para revisar`}
-            </span>
-          </button>
-        ))}
+    <div className="area-overlay">
+      {/* Os nomes grandes primeiro: assim a aba de uma área pequena fica por cima do nome dela. */}
+      {tier === 'map' &&
+        visible.map((a) => {
+          const { left, top, w, h } = place(a)
+          const step = stackOf.get(a.id) ?? 0
+          if (step < 0) return null
+          return (
+            <button
+              key={`label-${a.id}`}
+              type="button"
+              className="area-map-label"
+              data-testid="area-map-label"
+              title="Arraste para mover a área; clique para ir até ela"
+              style={
+                {
+                  left: left + w / 2,
+                  top: top + h / 2 - step * STACK_EM * AREA_LABEL_PX,
+                  '--area-color': a.data.color
+                } as React.CSSProperties
+              }
+              // No mapa o nome grande é a alça da área: arrastar move, um toque aproxima.
+              onPointerDown={(e) => {
+                if (e.button === 0) onGrab(a.id, e, () => actions.onAreaFocus(a.id))
+              }}
+              // Só pelo teclado (Enter/Espaço): o toque com o mouse já é tratado ao soltar.
+              onClick={(e) => {
+                if (e.detail === 0) actions.onAreaFocus(a.id)
+              }}
+            >
+              <span className="area-label-name">{a.data.name}</span>
+              <span className="area-label-count">
+                {a.data.noteCount === 1 ? '1 nota' : `${a.data.noteCount} notas`}
+                {a.data.reviewable && a.data.dueCount > 0 && ` · ${a.data.dueCount} para revisar`}
+              </span>
+            </button>
+          )
+        })}
+      {/* No mapa a aba sairia por cima do nome grande, que faz o papel dela. */}
+      {tier !== 'map' &&
+        visible.map((a) => {
+          const { left, top } = place(a)
+          return (
+            <AreaTab
+              key={a.id}
+              {...a.data}
+              style={{ left: left + 10, top: top + 8 }}
+              renaming={renamingId === a.id}
+              onRename={(name) => actions.onAreaRename(a.id, name)}
+              onRenameCancel={actions.onAreaRenameCancel}
+              onRecolor={(color) => actions.onAreaRecolor(a.id, color)}
+              onToggleCollapse={() => actions.onAreaToggleCollapse(a.id)}
+              onArrange={() => actions.onAreaArrange(a.id)}
+              onDelete={() => actions.onAreaDelete(a.id)}
+              onReview={() => actions.onAreaReview(a.id)}
+              onGrab={(e) => onGrab(a.id, e)}
+            />
+          )
+        })}
     </div>
   )
 }
@@ -643,7 +687,8 @@ function CanvasInner({
   const [matchStore] = useState(createMatchStore)
   const [inkStore] = useState(() => createKeyedStore<InkLevel>())
   const [edgeHover] = useState(createEdgeHover)
-  const [labelStore] = useState(() => createKeyedStore<true>())
+  const [labelStore] = useState(() => createKeyedStore<number>())
+  const [measure] = useState(createMeasure)
   const [peek] = useState(() => createValueStore<string | null>(null))
   useLayoutEffect(() => {
     matchStore.set(matchStates(nodes, highlight))
@@ -743,8 +788,9 @@ function CanvasInner({
       return next
     })
   }
-  // Rótulos de longe: entre os que se cobrem na tela, fica o bloco com mais notas; as áreas (só
-  // no zoom de mapa) ganham de todos.
+  // Rótulos de longe: os que se cobririam na tela sobem em degraus, empilhados acima do seu bloco.
+  // Fica no lugar o bloco com mais notas; os nomes das áreas (só no mapa) nunca saem do lugar.
+  // Usa os nós do React Flow: posição de agora (também durante um arrasto) e largura medida.
   const tier = useFlowStore(tierOf)
   const zoom = useFlowStore(zoomStep)
   useLayoutEffect(() => {
@@ -752,31 +798,42 @@ function CanvasInner({
       labelStore.set(new Map())
       return
     }
-    const lift = labelPx(zoom) * 0.9
     const candidates: LabelCandidate[] = []
-    for (const n of nodes) {
+    for (const n of flowNodes) {
       if (n.hidden) continue
-      if (n.kind === 'block') {
+      if (n.type === 'block') {
+        const w = n.measured?.width ?? BLOCK_FOOTPRINT.w
         candidates.push({
           id: n.id,
-          anchor: { x: n.position.x + BLOCK_FOOTPRINT.w / 2, y: n.position.y - lift },
-          text: n.name,
-          priority: n.noteCount
+          anchor: { x: n.position.x + w / 2, y: n.position.y },
+          text: n.data.name,
+          priority: n.data.noteCount,
+          font: BLOCK_LABEL_PX,
+          // A base do rótulo fica 0,25em acima do bloco; o centro, mais meia altura (0,7em).
+          lift: BLOCK_LABEL_PX * 0.95
         })
-      } else if (n.kind === 'area' && tier === 'map') {
+      } else if (n.type === 'area' && tier === 'map') {
         candidates.push({
           id: n.id,
-          anchor: { x: n.position.x + n.size.w / 2, y: n.position.y + n.size.h / 2 },
-          text: n.name,
-          priority: 1e9 + n.size.w * n.size.h,
-          scale: 2
+          anchor: {
+            x: n.position.x + (n.width ?? 0) / 2,
+            y: n.position.y + (n.height ?? 0) / 2
+          },
+          text: n.data.name,
+          priority: 1e9 + (n.width ?? 0) * (n.height ?? 0),
+          font: AREA_LABEL_PX,
+          // Maiúsculas com 0,04em entre as letras, e 0,5em de folga de cada lado.
+          width: measure(n.data.name.toUpperCase(), AREA_LABEL_PX) * 1.04 + AREA_LABEL_PX * 0.1,
+          // Nome + linha da contagem + folga.
+          height: AREA_LABEL_PX * 1.9
         })
       }
     }
-    labelStore.set(new Map([...hiddenLabels(candidates, zoom)].map((id) => [id, true] as const)))
-  }, [labelStore, nodes, tier, zoom])
+    labelStore.set(stackLabels(candidates, zoom, measure))
+  }, [labelStore, flowNodes, tier, zoom, measure])
 
-  // Arrastar uma área leva junto, na tela, tudo o que está dentro dela (a pasta faz o mesmo ao soltar).
+  // Arrastar uma área (pela aba) leva junto, na tela, tudo o que está dentro dela; ao soltar, a
+  // pasta faz o mesmo. Quem arrasta é a aba, na camada de cima, então o arrasto é feito aqui.
   const areaDrag = useRef<{ id: string; start: XY; members: Map<string, XY> } | null>(null)
   function startAreaDrag(node: FlowNode): void {
     if (node.type !== 'area') return
@@ -790,17 +847,60 @@ function CanvasInner({
     )
     areaDrag.current = { id: node.id, start: node.position, members }
   }
-  function followAreaDrag(node: FlowNode): void {
+  /** A área e o que está dentro dela, já deslocados para a área ficar em `position`. */
+  function followAreaDrag(position: XY): void {
     const drag = areaDrag.current
-    if (!drag || drag.id !== node.id || drag.members.size === 0) return
-    const dx = node.position.x - drag.start.x
-    const dy = node.position.y - drag.start.y
+    if (!drag) return
+    const dx = position.x - drag.start.x
+    const dy = position.y - drag.start.y
     setFlowNodes((ns) =>
       ns.map((n) => {
+        if (n.id === drag.id) return { ...n, position }
         const from = drag.members.get(n.id)
         return from ? { ...n, position: { x: from.x + dx, y: from.y + dy } } : n
       })
     )
+  }
+
+  /**
+   * Botão apertado na aba (ou, no mapa, no nome grande) de uma área: segue o ponteiro até soltar,
+   * 3 px antes de valer. Soltar sem ter arrastado é um toque (`onTap`).
+   */
+  function grabArea(id: string, event: React.PointerEvent<HTMLElement>, onTap?: () => void): void {
+    const node = flowNodes.find((n) => n.id === id)
+    if (!node) return
+    event.preventDefault()
+    const scale = getZoom()
+    const from = { x: event.clientX, y: event.clientY }
+    let moved = false
+    let last = node.position
+    startAreaDrag(node)
+    peek.set(null)
+    const onMove = (e: PointerEvent) => {
+      if (!moved && Math.hypot(e.clientX - from.x, e.clientY - from.y) < 3) return
+      if (!moved) actions.onUserNavigating?.(true)
+      moved = true
+      last = {
+        x: node.position.x + (e.clientX - from.x) / scale,
+        y: node.position.y + (e.clientY - from.y) / scale
+      }
+      followAreaDrag(last)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onUp)
+      areaDrag.current = null
+      if (!moved) {
+        onTap?.()
+        return
+      }
+      actions.onUserNavigating?.(false)
+      actions.onNodeMoved(id, 'area', last)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
   }
 
   const wrapper = useRef<HTMLDivElement>(null)
@@ -819,8 +919,21 @@ function CanvasInner({
       return
     }
     if (focus.fit) {
-      void fitView({ nodes: [{ id: nodeId }], maxZoom: 1, padding: 0.12, duration })
-      return
+      // Uma área que acabou de nascer chega alguns quadros depois: espera ela existir.
+      let cancelled = false
+      let frames = 0
+      const fit = () => {
+        if (cancelled) return
+        if (!getNode(nodeId) && frames++ < MAX_WAIT_FRAMES) {
+          requestAnimationFrame(fit)
+          return
+        }
+        void fitView({ nodes: [{ id: nodeId }], maxZoom: 1, padding: 0.12, duration })
+      }
+      fit()
+      return () => {
+        cancelled = true
+      }
     }
     const center = (ms: number) => {
       const node = getNode(nodeId)
@@ -855,13 +968,15 @@ function CanvasInner({
     }
   }, [focus, getNode, getZoom, setCenter, fitView])
 
-  const areaNodes = useMemo(
-    () => nodes.filter((n): n is AreaLabelNode => n.kind === 'area'),
+  const areaList = useMemo(
+    () =>
+      nodes.flatMap((n) => (n.kind === 'area' ? [{ id: n.id, name: n.name, color: n.color }] : [])),
     [nodes]
   )
-  const areaList = useMemo(
-    () => areaNodes.map((n) => ({ id: n.id, name: n.name, color: n.color })),
-    [areaNodes]
+  // As abas seguem os nós do React Flow (a posição de agora, também durante o arrasto).
+  const flowAreas = useMemo(
+    () => flowNodes.filter((n): n is AreaNode => n.type === 'area'),
+    [flowNodes]
   )
 
   function viewportCenter() {
@@ -898,152 +1013,141 @@ function CanvasInner({
           <OpenNoteContext.Provider value={openNoteId}>
             <HoverContext.Provider value={edgeHover}>
               <LabelContext.Provider value={labelStore}>
-                <RenamingContext.Provider value={renamingAreaId}>
-                  <div
-                    className={highlight ? 'canvas searching' : 'canvas'}
-                    data-testid="canvas"
-                    data-inherit-colors={inheritColors ? '' : undefined}
-                    ref={wrapper}
-                    onDoubleClick={(e) => {
-                      if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
-                        actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+                <div
+                  className={highlight ? 'canvas searching' : 'canvas'}
+                  data-testid="canvas"
+                  data-inherit-colors={inheritColors ? '' : undefined}
+                  ref={wrapper}
+                  onDoubleClick={(e) => {
+                    if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
+                      actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
+                    }
+                  }}
+                >
+                  <ReactFlow<FlowNode, FlowEdge>
+                    nodes={flowNodes}
+                    edges={flowEdges}
+                    nodeTypes={nodeTypes}
+                    edgeTypes={edgeTypes}
+                    onSelectionChange={onSelectionChange}
+                    onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
+                    onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
+                    onNodesChange={(changes: NodeChange<FlowNode>[]) =>
+                      setFlowNodes((ns) => applyNodeChanges(changes, ns))
+                    }
+                    onNodeClick={(_event, node) => {
+                      if (node.type === 'note') actions.onNoteSelect(node.id)
+                    }}
+                    onNodeContextMenu={(event, node) => {
+                      if (node.type !== 'note') return
+                      event.preventDefault()
+                      actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
+                    }}
+                    onNodeMouseEnter={(_event, node) => {
+                      if (node.type === 'note') peek.set(node.id)
+                    }}
+                    onNodeMouseLeave={() => peek.set(null)}
+                    onNodeDragStart={() => {
+                      actions.onUserNavigating?.(true)
+                      peek.set(null)
+                    }}
+                    onNodeDragStop={(_event, _node, dragged) => {
+                      actions.onUserNavigating?.(false)
+                      for (const n of dragged)
+                        actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
+                    }}
+                    // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
+                    onReconnect={() => {}}
+                    onReconnectEnd={(event, edge) => {
+                      const target = targetUnderPointer(event)
+                      if (target?.kind === 'block' && target.id !== edge.source) {
+                        actions.onNoteCategoryMove(edge.target, edge.source, target.id)
                       }
                     }}
-                  >
-                    <ReactFlow<FlowNode, FlowEdge>
-                      nodes={flowNodes}
-                      edges={flowEdges}
-                      nodeTypes={nodeTypes}
-                      edgeTypes={edgeTypes}
-                      onSelectionChange={onSelectionChange}
-                      onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
-                      onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
-                      onNodesChange={(changes: NodeChange<FlowNode>[]) =>
-                        setFlowNodes((ns) => applyNodeChanges(changes, ns))
+                    // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
+                    // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
+                    onConnectEnd={(event, state) => {
+                      const from = state.fromNode
+                      // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
+                      const handle = state.fromHandle?.id
+                      if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
+                      const target = targetUnderPointer(event)
+                      if (!from || !target || target.id === from.id) return
+                      if (from.type === 'note' && target.kind === 'note') {
+                        actions.onLinkCreate(from.id, target.id)
+                      } else if (from.type === 'note' && target.kind === 'block') {
+                        actions.onNoteCategoryAdd(from.id, target.id)
+                      } else if (from.type === 'block' && target.kind === 'note') {
+                        actions.onNoteCategoryAdd(target.id, from.id)
                       }
-                      onNodeClick={(_event, node) => {
-                        if (node.type === 'note') actions.onNoteSelect(node.id)
-                      }}
-                      onNodeContextMenu={(event, node) => {
-                        if (node.type !== 'note') return
-                        event.preventDefault()
-                        actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
-                      }}
-                      onNodeMouseEnter={(_event, node) => {
-                        if (node.type === 'note') peek.set(node.id)
-                      }}
-                      onNodeMouseLeave={() => peek.set(null)}
-                      onNodeDragStart={(_event, node) => {
-                        actions.onUserNavigating?.(true)
-                        peek.set(null)
-                        startAreaDrag(node)
-                      }}
-                      onNodeDrag={(_event, node) => followAreaDrag(node)}
-                      onNodeDragStop={(_event, _node, dragged) => {
-                        areaDrag.current = null
-                        actions.onUserNavigating?.(false)
-                        for (const n of dragged)
-                          actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
-                      }}
-                      // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
-                      onReconnect={() => {}}
-                      onReconnectEnd={(event, edge) => {
-                        const target = targetUnderPointer(event)
-                        if (target?.kind === 'block' && target.id !== edge.source) {
-                          actions.onNoteCategoryMove(edge.target, edge.source, target.id)
-                        }
-                      }}
-                      // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
-                      // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
-                      onConnectEnd={(event, state) => {
-                        const from = state.fromNode
-                        // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
-                        const handle = state.fromHandle?.id
-                        if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
-                        const target = targetUnderPointer(event)
-                        if (!from || !target || target.id === from.id) return
-                        if (from.type === 'note' && target.kind === 'note') {
-                          actions.onLinkCreate(from.id, target.id)
-                        } else if (from.type === 'note' && target.kind === 'block') {
-                          actions.onNoteCategoryAdd(from.id, target.id)
-                        } else if (from.type === 'block' && target.kind === 'note') {
-                          actions.onNoteCategoryAdd(target.id, from.id)
-                        }
-                      }}
-                      onEdgesChange={onEdgesChange}
-                      // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
-                      onEdgesDelete={(deleted) => {
-                        for (const e of deleted) {
-                          if (e.data?.kind === 'note-block')
-                            actions.onNoteCategoryRemove(e.target, e.source)
-                          else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
-                        }
-                      }}
-                      deleteKeyCode={['Delete', 'Backspace']}
-                      zoomOnDoubleClick={false}
-                      minZoom={0.05}
-                      maxZoom={4}
-                      fitView={!opensOnNode}
-                      fitViewOptions={{ maxZoom: 1 }}
-                      // Com evento = foi a mão do usuário; sem evento = a própria câmera.
-                      onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
-                      onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
-                      onlyRenderVisibleElements
-                      proOptions={{ hideAttribution: true }}
-                    >
-                      <ZoomStyle target={wrapper} />
-                      <Background />
-                      <Controls showInteractive={false} />
-                      {showMinimap && (
-                        <MiniMap<FlowNode>
-                          nodeColor={minimapColor}
-                          nodeStrokeWidth={0}
-                          pannable
-                          zoomable
-                          ariaLabel="Minimapa"
-                        />
-                      )}
-                      <Panel position="top-left" className="canvas-toolbar">
-                        <button
-                          type="button"
-                          onClick={() => actions.onCreateNote(viewportCenter())}
-                        >
-                          Nova nota
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => actions.onCreateBlock(viewportCenter())}
-                        >
-                          Novo bloco
-                        </button>
-                        <button
-                          type="button"
-                          title="Uma região colorida que agrupa notas e blocos; arraste cartões para dentro. Para envolver a seleção: Ctrl+G"
-                          onClick={() => actions.onCreateArea(viewportCenter())}
-                        >
-                          Nova área
-                        </button>
-                        <button
-                          type="button"
-                          title="Cada nota embaixo do seu bloco; as sem categoria, à esquerda. Cada clique organiza de um jeito: grade, coluna, duas colunas, por título, mais recentes"
-                          onClick={actions.onArrangeAll}
-                        >
-                          Organizar tudo
-                        </button>
-                        <ViewMenu
-                          inheritColors={inheritColors}
-                          onInheritColors={actions.onInheritColors}
-                          showMinimap={showMinimap}
-                          onShowMinimap={actions.onShowMinimap}
-                          areas={areaList}
-                          onGoToArea={actions.onAreaFocus}
-                        />
-                      </Panel>
-                    </ReactFlow>
-                    <AreaMapLabels areas={areaNodes} onFocus={actions.onAreaFocus} />
-                    <Peek store={peek} />
-                  </div>
-                </RenamingContext.Provider>
+                    }}
+                    onEdgesChange={onEdgesChange}
+                    // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
+                    onEdgesDelete={(deleted) => {
+                      for (const e of deleted) {
+                        if (e.data?.kind === 'note-block')
+                          actions.onNoteCategoryRemove(e.target, e.source)
+                        else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+                      }
+                    }}
+                    deleteKeyCode={['Delete', 'Backspace']}
+                    zoomOnDoubleClick={false}
+                    minZoom={0.05}
+                    maxZoom={4}
+                    fitView={!opensOnNode}
+                    fitViewOptions={{ maxZoom: 1 }}
+                    // Com evento = foi a mão do usuário; sem evento = a própria câmera.
+                    onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
+                    onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
+                    onlyRenderVisibleElements
+                    proOptions={{ hideAttribution: true }}
+                  >
+                    <ZoomStyle target={wrapper} />
+                    <AreaOverlay areas={flowAreas} renamingId={renamingAreaId} onGrab={grabArea} />
+                    <Background />
+                    <Controls showInteractive={false} />
+                    {showMinimap && (
+                      <MiniMap<FlowNode>
+                        nodeColor={minimapColor}
+                        nodeStrokeWidth={0}
+                        pannable
+                        zoomable
+                        ariaLabel="Minimapa"
+                      />
+                    )}
+                    <Panel position="top-left" className="canvas-toolbar">
+                      <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
+                        Nova nota
+                      </button>
+                      <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
+                        Novo bloco
+                      </button>
+                      <button
+                        type="button"
+                        title="Uma região colorida que agrupa notas e blocos; arraste cartões para dentro. Para envolver a seleção: Ctrl+G"
+                        onClick={() => actions.onCreateArea(viewportCenter())}
+                      >
+                        Nova área
+                      </button>
+                      <button
+                        type="button"
+                        title="Cada nota embaixo do seu bloco; as sem categoria, à esquerda. Cada clique organiza de um jeito: grade, coluna, duas colunas, por título, mais recentes"
+                        onClick={actions.onArrangeAll}
+                      >
+                        Organizar tudo
+                      </button>
+                      <ViewMenu
+                        inheritColors={inheritColors}
+                        onInheritColors={actions.onInheritColors}
+                        showMinimap={showMinimap}
+                        onShowMinimap={actions.onShowMinimap}
+                        areas={areaList}
+                        onGoToArea={actions.onAreaFocus}
+                      />
+                    </Panel>
+                  </ReactFlow>
+                  <Peek store={peek} />
+                </div>
               </LabelContext.Provider>
             </HoverContext.Provider>
           </OpenNoteContext.Provider>

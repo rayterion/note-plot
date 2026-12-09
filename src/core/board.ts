@@ -155,6 +155,13 @@ export interface CreateAreaInput {
   around?: Id[]
 }
 
+export interface CreatedArea {
+  area: Area
+  /** Notas e blocos fora da seleção que cairiam dentro e foram afastados ("Agrupar em área"). */
+  notes: NoteView[]
+  blocks: Block[]
+}
+
 export interface AreaPatch {
   name?: string
   color?: string
@@ -263,7 +270,11 @@ export interface NoteBoard {
   moveBlock(id: Id, position: Point): Promise<MovedBlock>
   createLink(fromNoteId: Id, toNoteId: Id): Promise<Link>
   removeLink(id: Id): Promise<void>
-  createArea(input: CreateAreaInput): Promise<Area>
+  /**
+   * Área nova. Num retângulo, vai para a vaga vazia mais perto (nunca nasce em cima de cartões ou de
+   * outra área). Em volta da seleção, envolve só ela: o que mais cairia dentro é afastado.
+   */
+  createArea(input: CreateAreaInput): Promise<CreatedArea>
   updateArea(id: Id, patch: AreaPatch): Promise<Area>
   /** Move a área e tudo o que está dentro dela (pelo centro), inclusive áreas menores. */
   moveArea(id: Id, position: Point): Promise<MovedArea>
@@ -1031,14 +1042,45 @@ export function createBoard({ notes: files, meta, newId, now }: BoardDeps): Note
         base = areaAround(rects)
       }
       if (!base) throw new Error('Diga onde fica a área ou o que ela envolve')
-      const area: Area = {
+      const areaRects = [...s.areas.values()].filter((a) => spaceOf(a) === space).map((a) => a.rect)
+      let bounds = clampAreaRect(base, [])
+      if (!around) {
+        // Vazia de verdade: a área vai para onde não cobre nenhum cartão nem outra área.
+        const spot = findFreeSpot(bounds, [...occupied(s, space), ...areaRects], bounds)
+        bounds = { ...bounds, ...spot }
+      }
+      const area = await saveArea({
         id: newId(),
         name: name?.trim() || 'Nova área',
         space,
-        rect: clampAreaRect(base, []),
+        rect: bounds,
         color: color ?? AREA_COLORS[s.areas.size % AREA_COLORS.length]!.hex
+      })
+      const result: CreatedArea = { area, notes: [], blocks: [] }
+      if (!around) return result
+      // Só a seleção fica dentro: quem mais caiu ali vai para a vaga livre mais perto, fora dela.
+      const chosen = new Set(around)
+      const intruders = membersOf(area, areaItems(space)).filter((id) => !chosen.has(id))
+      const taken: Rect[] = [...occupied(s, space), ...areaRects, area.rect]
+      for (const id of intruders) {
+        const note = s.notes.get(id)
+        const block = s.blocks.get(id)
+        if (note) {
+          const others = taken.filter((r) => r.x !== note.position.x || r.y !== note.position.y)
+          const position = findFreeSpot(note.position, others, NOTE_FOOTPRINT)
+          taken.push(rectAt(position, NOTE_FOOTPRINT))
+          result.notes.push(await saveMeta({ ...note, position }))
+        } else if (block) {
+          const others = taken.filter((r) => r.x !== block.position.x || r.y !== block.position.y)
+          const position = findFreeSpot(block.position, others, BLOCK_FOOTPRINT)
+          taken.push(rectAt(position, BLOCK_FOOTPRINT))
+          const moved = { ...block, position }
+          await meta.blocks.write(moved)
+          s.blocks.set(moved.id, moved)
+          result.blocks.push(moved)
+        }
       }
-      return saveArea(area)
+      return result
     },
 
     async updateArea(id, patch) {

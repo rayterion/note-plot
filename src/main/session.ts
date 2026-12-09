@@ -313,7 +313,10 @@ export function createSession(deps: SessionDeps): Session {
       const { block, notes } = await b.moveBlock(id, position)
       return { block, notes: notes.map(summary) }
     }),
-    createArea: onBoard((b, input) => b.createArea(input)),
+    createArea: onBoard(async (b, input) => {
+      const { area, notes, blocks } = await b.createArea(input)
+      return { area, blocks, notes: notes.map(summary) }
+    }),
     updateArea: onBoard((b, id, patch) => b.updateArea(id, patch)),
     moveArea: onBoard(async (b, id, position) => {
       const { areas, notes, blocks } = await b.moveArea(id, position)

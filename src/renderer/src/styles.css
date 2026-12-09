@@ -2976,8 +2976,8 @@ pre.review-question {
 }
 
 /* ---- Áreas e zoom de mapa ----
-   O canvas põe data-tier (detail | far | map), --np-label (tamanho dos rótulos que não encolhem)
-   e --np-scale (quanto crescer no canvas para manter o tamanho na tela). Ver farScale.ts. */
+   O canvas põe data-tier (detail | far | map) e --np-label (tamanho, no canvas, dos rótulos que
+   não encolhem na tela). Ver farScale.ts. As abas das áreas ficam em .area-overlay, já na tela. */
 
 .canvas {
   position: relative;
@@ -3014,12 +3014,23 @@ pre.review-question {
   background: color-mix(in srgb, var(--area-color) 32%, var(--paper));
 }
 
+.area-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  /* Por cima dos nós e dos fios (o React Flow os põe em 4, antes desta camada), sob a barra, os
+     controles e o minimapa (5). */
+  z-index: 4;
+  overflow: hidden;
+}
+
+/* A aba fica na camada de cima, sempre do mesmo tamanho na tela: dá para arrastar em qualquer zoom,
+   e nem notas nem fios pegam o clique antes dela. */
 .area-tab {
   pointer-events: all;
   position: absolute;
-  top: 12px;
-  left: 16px;
   display: flex;
+  max-width: 420px;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -3029,29 +3040,14 @@ pre.review-question {
   font-size: 14px;
   font-weight: 700;
   white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
   cursor: grab;
-  transform-origin: top left;
+  touch-action: none;
+  user-select: none;
 }
 
 .area-tab:active {
   cursor: grabbing;
-}
-
-/* De longe, a aba cresce no canvas para continuar do mesmo tamanho na tela: dá para arrastar a área
-   em qualquer zoom. */
-.canvas[data-tier='far'] .area-tab {
-  /* Depois de crescer, a aba ainda cabe na largura da área: o nome corta com reticências. */
-  max-width: calc((100% - 32px) / var(--np-scale, 1));
-  transform: scale(var(--np-scale, 1));
-}
-
-.canvas[data-tier='far'] .area-tab:not(:hover, :focus-within) .area-actions {
-  display: none;
-}
-
-/* No mapa, o nome grande por cima das notas faz o papel da aba (clique enquadra a área). */
-.canvas[data-tier='map'] .area-tab {
-  visibility: hidden;
 }
 
 .area-name {
@@ -3185,14 +3181,6 @@ pre.review-question {
   display: none;
 }
 
-.area-map-labels {
-  pointer-events: none;
-  position: absolute;
-  inset: 0;
-  z-index: 5;
-  overflow: hidden;
-}
-
 .area-map-label {
   pointer-events: all;
   position: absolute;
@@ -3212,7 +3200,9 @@ pre.review-question {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
-  cursor: zoom-in;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
 }
 
 .area-map-label:hover {
@@ -3269,8 +3259,7 @@ pre.review-question {
 }
 
 .area-resize-handle:hover,
-.area-resize-line:hover ~ .area-resize-handle,
-.np-area-node:has(.area-tab:hover) .area-resize-handle {
+.area-resize-line:hover ~ .area-resize-handle {
   opacity: 1;
 }
 
@@ -3287,7 +3276,8 @@ pre.review-question {
   padding: 0.1em 0.45em;
   border-radius: 0.35em;
   background: color-mix(in srgb, var(--block-color, #ccc) 40%, var(--paper));
-  transform: translateX(-50%);
+  /* Quando cobriria outro rótulo, sobe --stack degraus (labels.ts calcula, com STACK_EM). */
+  transform: translate(-50%, calc(var(--stack, 0) * -1.6em));
   color: var(--ink);
   font-size: calc(var(--np-label, 14px) * 1.15);
   font-weight: 800;

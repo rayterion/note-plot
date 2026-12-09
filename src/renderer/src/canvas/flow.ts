@@ -55,8 +55,6 @@ export const BLOCK_Z = -1
 export const EDGE_Z = -2
 export const AREA_Z = -3
 
-/** Classe da aba da área: só por ela a área se arrasta (o miolo deixa o canvas mexer e selecionar). */
-export const AREA_DRAG_HANDLE = 'area-drag'
 const AREA_CLASS = 'np-area'
 
 const DEFAULT_SIDES: Record<CanvasEdgeKind, Sides> = {
@@ -120,7 +118,8 @@ export function toFlowNodes(nodes: CanvasNode[], previous: FlowNode[]): FlowNode
       zIndex: AREA_Z,
       width: n.size.w,
       height: n.size.h,
-      dragHandle: `.${AREA_DRAG_HANDLE}`,
+      // Quem arrasta é a aba, na camada por cima do canvas (ver AreaOverlay no Canvas).
+      draggable: false,
       selectable: false
     }
   })

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AREA_COLORS } from '../../../core/areas'
+import { STACK_EM } from './labels'
 
 // O que cada nível de zoom mostra é decidido pelo CSS (o canvas só troca data-tier): lê de lá.
 const css = readFileSync(join(__dirname, '../styles.css'), 'utf8')
@@ -57,11 +58,20 @@ describe('what each zoom tier shows', () => {
     // No mapa o nome sai do nó (que fica embaixo das notas) e vai para uma camada por cima.
     expect(rule(".canvas[data-tier='map'] .area-card .area-label")).toMatch(/display:\s*none/)
     expect(rule('.area-map-label')).toMatch(/pointer-events:\s*all/)
-    expect(rule('.area-map-labels')).toMatch(/pointer-events:\s*none/)
   })
 
-  it('the tab steps aside on the map tier (the big name takes its place)', () => {
-    expect(rule(".canvas[data-tier='map'] .area-tab")).toMatch(/visibility:\s*hidden/)
+  it('the area tabs live in a layer above the notes and wires, below the toolbar and controls', () => {
+    const layer = rule('.area-overlay')
+    // O React Flow desenha os nós em z-index 4 e os painéis (barra, controles, minimapa) em 5.
+    expect(layer).toMatch(/z-index:\s*4\b/)
+    expect(layer).toMatch(/pointer-events:\s*none/)
+    expect(rule('.area-tab')).toMatch(/position:\s*absolute/)
+    expect(css).not.toMatch(/\.area-tab\s*{[^}]*transform:\s*scale/)
+  })
+
+  it('block labels that would collide climb by --stack, one STACK_EM step each', () => {
+    const body = rule('.np-far-label')
+    expect(body).toMatch(new RegExp(`calc\\(var\\(--stack, 0\\) \\* -${STACK_EM}em\\)`))
   })
 
   it('block names float when far or map, and hide when culled', () => {

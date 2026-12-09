@@ -80,9 +80,21 @@ export function createAreasSlice({ api, set, get, attempt }: Ctx): AreasSlice {
     return attempt(async () => putAreas([await api.updateArea(id, patch)]))
   }
 
-  function created(area: Area): void {
-    putAreas([area])
-    set({ renamingAreaId: area.id })
+  /** A área nova entra, os cartões afastados vão para o lugar novo e a câmera vai até ela. */
+  function created({ area, notes, blocks }: Awaited<ReturnType<NotePlotApi['createArea']>>): void {
+    set({
+      areas: { ...get().areas, [area.id]: area },
+      notes: { ...get().notes, ...byId(notes) },
+      blocks: { ...get().blocks, ...byId(blocks) },
+      renamingAreaId: area.id
+    })
+    const moved = notes.length + blocks.length
+    if (moved > 0) {
+      toast(
+        `Área criada; ${moved === 1 ? '1 cartão fora da seleção foi afastado' : `${moved} cartões fora da seleção foram afastados`}`
+      )
+    }
+    get().focusArea(area.id)
   }
 
   const view = loadViewPrefs()

@@ -1,12 +1,12 @@
-// Área no canvas: um retângulo colorido com uma aba (nome, cor, ações). O miolo deixa passar o
-// mouse para o canvas; de longe (ou recolhida), o nome aparece grande no meio.
+// Área no canvas, em duas partes. O corpo (o retângulo colorido) fica no canvas, sob as notas, e o
+// miolo deixa passar o mouse. A aba (nome, cor, ações, arrastar) fica numa camada por cima de tudo:
+// no corpo ela ficaria embaixo das notas e dos fios, que pegariam o clique antes dela.
 
 import { ChevronsDownUp, ChevronsUpDown, LayoutGrid, Palette, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { AREA_COLORS } from '../../../core/areas'
-import { AREA_DRAG_HANDLE } from './flow'
 
-export interface AreaCardProps {
+interface AreaInfo {
   name: string
   color: string
   collapsed: boolean
@@ -14,6 +14,9 @@ export interface AreaCardProps {
   dueCount: number
   /** Só na aba Estudos. */
   reviewable: boolean
+}
+
+export interface AreaTabProps extends AreaInfo {
   /** Acabou de nascer: o nome já vem aberto para digitar. */
   renaming: boolean
   onRename: (name: string) => void
@@ -23,7 +26,15 @@ export interface AreaCardProps {
   onArrange: () => void
   onDelete: () => void
   onReview: () => void
-  /** Clique no nome grande: enquadra a área. */
+  /** Botão principal apertado na aba (fora dos botões e do campo): começa a arrastar a área. */
+  onGrab: (event: React.PointerEvent<HTMLDivElement>) => void
+  /** Onde a aba fica na tela (a camada de cima a posiciona). */
+  style?: React.CSSProperties
+}
+
+export interface AreaBodyProps extends AreaInfo {
+  onToggleCollapse: () => void
+  /** Clique no nome grande (recolhida): enquadra a área. */
   onFocus: () => void
 }
 
@@ -66,7 +77,8 @@ function ColorPalette({
   )
 }
 
-export function AreaCard({
+/** Aba da área: arrastar por ela move a área com tudo o que está dentro. */
+export function AreaTab({
   name,
   color,
   collapsed,
@@ -81,8 +93,9 @@ export function AreaCard({
   onArrange,
   onDelete,
   onReview,
-  onFocus
-}: AreaCardProps): React.JSX.Element {
+  onGrab,
+  style
+}: AreaTabProps): React.JSX.Element {
   const [draft, setDraft] = useState<string | null>(renaming ? name : null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const cancelled = useRef(false)
@@ -113,115 +126,133 @@ export function AreaCard({
 
   return (
     <div
+      className="area-tab"
+      data-testid="area-tab"
+      title="Arraste para mover a área com o que está dentro; duplo clique no nome renomeia"
+      style={{ ...style, '--area-color': color } as React.CSSProperties}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        if ((e.target as HTMLElement).closest('button, input, .area-palette')) return
+        onGrab(e)
+      }}
+    >
+      {draft !== null ? (
+        <input
+          ref={input}
+          className="area-name-input"
+          aria-label="Nome da área"
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={finish}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.currentTarget.blur()
+            if (e.key === 'Escape') {
+              cancelled.current = true
+              e.currentTarget.blur()
+            }
+          }}
+        />
+      ) : (
+        <span className="area-name" onDoubleClick={() => setDraft(name)}>
+          {name}
+        </span>
+      )}
+      <span className="area-count">{notesLabel(noteCount)}</span>
+      <span className="area-actions">
+        <button
+          type="button"
+          className="area-color-button"
+          aria-label="Cor da área"
+          title="Cor da área"
+          aria-expanded={paletteOpen}
+          onClick={() => setPaletteOpen((open) => !open)}
+        >
+          <Palette size={13} aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label="Organizar"
+          title="Organizar as notas desta área dentro dela. Cada clique organiza de um jeito"
+          onClick={onArrange}
+        >
+          <LayoutGrid size={13} aria-hidden />
+        </button>
+        <button
+          type="button"
+          aria-label={collapsed ? 'Expandir' : 'Recolher'}
+          title={
+            collapsed
+              ? 'Mostrar de novo as notas desta área'
+              : 'Esconder as notas desta área (ficam no lugar)'
+          }
+          onClick={onToggleCollapse}
+        >
+          {collapsed ? (
+            <ChevronsUpDown size={13} aria-hidden />
+          ) : (
+            <ChevronsDownUp size={13} aria-hidden />
+          )}
+        </button>
+        {reviewable && (
+          <button
+            type="button"
+            className="area-review"
+            aria-label={`Revisar (${dueCount})`}
+            title="Revisar os cards vencidos desta área"
+            onClick={onReview}
+          >
+            Revisar{dueCount > 0 && <span className="area-due">{dueCount}</span>}
+          </button>
+        )}
+        <button
+          type="button"
+          className="area-delete"
+          aria-label="Excluir área"
+          title="Excluir a área (as notas ficam onde estão)"
+          onClick={onDelete}
+        >
+          <Trash2 size={13} aria-hidden />
+        </button>
+      </span>
+      {paletteOpen && (
+        <ColorPalette
+          color={color}
+          onPick={(picked) => {
+            setPaletteOpen(false)
+            onRecolor(picked)
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+/** O retângulo colorido; recolhida, mostra o nome grande e quantas notas há. */
+export function AreaBody({
+  name,
+  color,
+  collapsed,
+  noteCount,
+  dueCount,
+  reviewable,
+  onToggleCollapse,
+  onFocus
+}: AreaBodyProps): React.JSX.Element {
+  return (
+    <div
       className={collapsed ? 'area-card collapsed' : 'area-card'}
       data-testid="area-card"
       style={{ '--area-color': color } as React.CSSProperties}
     >
-      <div className={`area-tab ${AREA_DRAG_HANDLE}`} data-testid="area-tab">
-        {draft !== null ? (
-          <input
-            ref={input}
-            className="area-name-input nodrag"
-            aria-label="Nome da área"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={finish}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') e.currentTarget.blur()
-              if (e.key === 'Escape') {
-                cancelled.current = true
-                e.currentTarget.blur()
-              }
-            }}
-          />
-        ) : (
-          <span
-            className="area-name"
-            title="Duplo clique para renomear; arraste a aba para mover a área com o que está dentro"
-            onDoubleClick={() => setDraft(name)}
-          >
-            {name}
-          </span>
-        )}
-        <span className="area-count">{notesLabel(noteCount)}</span>
-        <span className="area-actions">
-          <button
-            type="button"
-            className="area-color-button nodrag"
-            aria-label="Cor da área"
-            title="Cor da área"
-            aria-expanded={paletteOpen}
-            onClick={() => setPaletteOpen((open) => !open)}
-          >
-            <Palette size={13} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="nodrag"
-            aria-label="Organizar"
-            title="Organizar as notas desta área dentro dela. Cada clique organiza de um jeito"
-            onClick={onArrange}
-          >
-            <LayoutGrid size={13} aria-hidden />
-          </button>
-          <button
-            type="button"
-            className="nodrag"
-            aria-label={collapsed ? 'Expandir' : 'Recolher'}
-            title={
-              collapsed
-                ? 'Mostrar de novo as notas desta área'
-                : 'Esconder as notas desta área (ficam no lugar)'
-            }
-            onClick={onToggleCollapse}
-          >
-            {collapsed ? (
-              <ChevronsUpDown size={13} aria-hidden />
-            ) : (
-              <ChevronsDownUp size={13} aria-hidden />
-            )}
-          </button>
-          {reviewable && (
-            <button
-              type="button"
-              className="area-review nodrag"
-              aria-label={`Revisar (${dueCount})`}
-              title="Revisar os cards vencidos desta área"
-              onClick={onReview}
-            >
-              Revisar{dueCount > 0 && <span className="area-due">{dueCount}</span>}
-            </button>
-          )}
-          <button
-            type="button"
-            className="area-delete nodrag"
-            aria-label="Excluir área"
-            title="Excluir a área (as notas ficam onde estão)"
-            onClick={onDelete}
-          >
-            <Trash2 size={13} aria-hidden />
-          </button>
-        </span>
-        {paletteOpen && (
-          <ColorPalette
-            color={color}
-            onPick={(picked) => {
-              setPaletteOpen(false)
-              onRecolor(picked)
-            }}
-          />
-        )}
-      </div>
-      {/* Recolhida, o nome aparece grande no meio. No zoom de mapa quem mostra é o canvas, por cima das notas. */}
       {collapsed && (
         <button
           type="button"
           className="area-label nodrag nopan"
-          title={collapsed ? 'Duplo clique para expandir' : 'Ir para esta área'}
+          title="Duplo clique para expandir"
           onClick={onFocus}
           onDoubleClick={(e) => {
             e.stopPropagation()
-            if (collapsed) onToggleCollapse()
+            onToggleCollapse()
           }}
         >
           <span className="area-label-name">{name}</span>

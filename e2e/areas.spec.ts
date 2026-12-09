@@ -146,8 +146,8 @@ test('de longe: zoom de mapa mostra o nome grande da área, os nomes dos blocos 
     [box.x + box.width / 2, box.y + box.height / 2]
   )
   expect(onTop).toBe(true)
-  // A aba sai da frente no mapa.
-  await expect(win.getByTestId('area-tab')).toBeHidden()
+  // No mapa o nome grande faz o papel da aba (que ficaria por cima dele).
+  await expect(win.getByTestId('area-tab')).toHaveCount(0)
   await expect(win.locator('.np-far-label', { hasText: 'Células' })).toBeVisible()
   // O cartão vira cor com a inicial, sem o título.
   await expect(node('NA').locator('.far-glyph')).toBeVisible()
@@ -172,6 +172,8 @@ test('recolher esconde as notas de dentro; expandir mostra de novo', async () =>
   await win.getByTestId('area-tab').hover()
   await win.getByRole('button', { name: 'Recolher' }).click()
   await expect(node('NA')).toBeHidden()
+  // A câmera foi até a área nova; enquadra tudo para ver a nota de fora.
+  await win.locator('.react-flow__controls-fitview').click()
   await expect(node('NFORA')).toBeVisible()
   await expect(win.locator('.area-label')).toBeVisible()
   await expect.poll(async () => (await readAreas())[0].collapsed).toBe(true)
@@ -244,4 +246,97 @@ test('Visão: nota sem cor usa a cor do bloco (de longe), minimapa e ir para ár
     'aria-checked',
     'true'
   )
+})
+
+type Box = { x: number; y: number; width: number; height: number }
+const overlap = (a: Box, b: Box) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+
+test('de longe, nomes de blocos vizinhos sobem em degraus em vez de se cobrirem', async () => {
+  await launched.app.close()
+  folder = await tempDir('stack')
+  await seedFolder(folder, {
+    blocks: [
+      { id: 'B1', name: 'Células', position: { x: 0, y: 0 } },
+      { id: 'B2', name: 'Genética Básica', position: { x: 260, y: 0 } },
+      { id: 'B3', name: 'Ecologia', position: { x: 520, y: 0 } },
+      { id: 'B4', name: 'Evolução das Espécies', position: { x: 0, y: 140 } },
+      { id: 'B5', name: 'Bioquímica', position: { x: 260, y: 140 } }
+    ],
+    notes: [{ id: 'N1', text: 'Mitose\nfases', position: { x: 3000, y: 3000 }, categoryId: null }]
+  })
+  launched = await launch(await tempDir('cfg'))
+  await pickFolder(launched, folder)
+  win = launched.win
+
+  for (let i = 0; i < 14 && (await tier()) !== 'map'; i++) {
+    await win.locator('.react-flow__controls-zoomout').click()
+  }
+  for (let i = 0; i < 4; i++) await win.locator('.react-flow__controls-zoomout').click()
+
+  const labels = win.getByTestId('block-far-label')
+  await expect(labels).toHaveCount(5)
+  // Espera os degraus assentarem (calculados depois do zoom).
+  await expect
+    .poll(async () => {
+      const boxes = (await Promise.all((await labels.all()).map((l) => l.boundingBox()))) as Box[]
+      let ok = boxes.every(Boolean)
+      for (let i = 0; i < boxes.length && ok; i++) {
+        for (let j = i + 1; j < boxes.length; j++) if (overlap(boxes[i]!, boxes[j]!)) ok = false
+      }
+      return ok
+    })
+    .toBe(true)
+  // Todos à vista: nenhum foi escondido para abrir espaço.
+  for (const l of await labels.all()) await expect(l).toBeVisible()
+  await shot('7-rotulos-empilhados')
+})
+
+test('no zoom de mapa o nome grande arrasta a área, mesmo com fios por perto; um toque aproxima', async () => {
+  await groupNotes('NA', 'NB')
+  await win.getByRole('textbox', { name: 'Nome da área' }).press('Enter')
+  await expect.poll(async () => (await readAreas()).length).toBe(1)
+  for (let i = 0; i < 14 && (await tier()) !== 'map'; i++) {
+    await win.locator('.react-flow__controls-zoomout').click()
+  }
+  const before = await positionOf('NA')
+  const label = win.getByTestId('area-map-label')
+  const box = (await label.boundingBox())!
+
+  await win.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await win.mouse.down()
+  for (let i = 1; i <= 6; i++) {
+    await win.mouse.move(box.x + box.width / 2 + i * 10, box.y + box.height / 2)
+  }
+  await win.mouse.up()
+
+  // 60 px na tela, num zoom abaixo de 0,2: mais de 300 no canvas. E arrastar não aproximou.
+  await expect.poll(async () => (await positionOf('NA')).x).toBeGreaterThan(before.x + 250)
+  expect(await tier()).toBe('map')
+
+  await label.click()
+  await expect.poll(tier, { timeout: 5000 }).not.toBe('map')
+})
+
+test('"Nova área" no meio das notas nasce numa vaga vazia, sem pegar nenhuma, e a câmera vai até ela', async () => {
+  // O centro da tela está em cima das notas semeadas.
+  await win.getByRole('button', { name: 'Nova área' }).click()
+  await expect.poll(async () => (await readAreas()).length).toBe(1)
+  await win.getByRole('textbox', { name: 'Nome da área' }).press('Enter')
+
+  const [area] = await readAreas()
+  const metas = await readNoteMetas(folder)
+  for (const m of metas) {
+    const p = m['position'] as { x: number; y: number }
+    const clear =
+      p.x + 240 <= area.rect.x ||
+      area.rect.x + area.rect.w <= p.x ||
+      p.y + 180 <= area.rect.y ||
+      area.rect.y + area.rect.h <= p.y
+    expect(clear, String(m['id'])).toBe(true)
+  }
+  await expect(win.getByTestId('area-tab')).toContainText('0 notas')
+  // A câmera foi até ela: a área inteira está à vista.
+  await expect(win.locator(`[data-area-id="${area.id}"]`)).toBeInViewport({ ratio: 0.9 })
+  await shot('8-nova-area')
 })

@@ -6,7 +6,6 @@ import {
   inkAttributes,
   findDropTarget,
   matchStates,
-  AREA_DRAG_HANDLE,
   AREA_Z,
   BLOCK_Z,
   EDGE_Z,
@@ -557,9 +556,9 @@ describe('toFlowNodes — areas', () => {
     expect(AREA_Z).toBeLessThan(BLOCK_Z)
   })
 
-  it('is dragged only by its tab and never selected (selecting would lift it over the notes)', () => {
+  it('React Flow never drags or selects it: the tab, above the canvas, moves it', () => {
     const [node] = toFlowNodes([areaNode()], [])
-    expect(node).toMatchObject({ dragHandle: `.${AREA_DRAG_HANDLE}`, selectable: false })
+    expect(node).toMatchObject({ draggable: false, selectable: false })
     expect(node!.className).toContain('np-area')
   })
 

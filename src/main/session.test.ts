@@ -560,7 +560,8 @@ describe('createSession (watching)', () => {
     const session = createSession(deps)
     await session.openFolder('/notas')
     const note = await session.createNote({ position: { x: 100, y: 100 } })
-    const area = await session.createArea({ around: [note.id], name: 'Bio' })
+    const { area, notes } = await session.createArea({ around: [note.id], name: 'Bio' })
+    expect(notes).toEqual([])
     expect(area).toMatchObject({ name: 'Bio', space: 'notes' })
 
     const renamed = await session.updateArea(area.id, { name: 'Biologia', collapsed: true })

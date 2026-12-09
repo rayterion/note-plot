@@ -15,6 +15,7 @@ const area = (over: Partial<Area> = {}): Area => ({
   space: 'notes',
   ...over
 })
+const created = (a: Area) => ({ area: a, notes: [], blocks: [] })
 const block: Block = {
   id: 'B1',
   name: 'Casa',
@@ -60,7 +61,7 @@ describe('areas in the store', () => {
 
 describe('creating an area', () => {
   it('"Nova área" puts one centered on the point, in the open tab', async () => {
-    const createArea = vi.fn(async (_input: CreateAreaInput) => area({ id: 'NEW' }))
+    const createArea = vi.fn(async (_input: CreateAreaInput) => created(area({ id: 'NEW' })))
     const { store } = await openStore({ createArea })
 
     await store.getState().createArea({ x: 500, y: 400 })
@@ -72,10 +73,12 @@ describe('creating an area', () => {
     expect(store.getState().areas.NEW).toBeDefined()
     // A área nova já abre o nome para editar.
     expect(store.getState().renamingAreaId).toBe('NEW')
+    // E a câmera vai até onde ela nasceu (pode ter ido para uma vaga longe do centro).
+    expect(store.getState().focus).toMatchObject({ nodeId: 'NEW', fit: true })
   })
 
   it('"Agrupar em área" wraps the selected notes and blocks', async () => {
-    const createArea = vi.fn(async () => area({ id: 'G' }))
+    const createArea = vi.fn(async () => created(area({ id: 'G' })))
     const { store } = await openStore({ createArea })
     store.getState().setSelection(['IN', 'OUT'])
     store.getState().setSelectedBlocks(['B1'])
@@ -84,10 +87,29 @@ describe('creating an area', () => {
 
     expect(createArea).toHaveBeenCalledWith({ around: ['IN', 'OUT', 'B1'], space: 'notes' })
     expect(store.getState().renamingAreaId).toBe('G')
+    expect(store.getState().focus).toMatchObject({ nodeId: 'G', fit: true })
+  })
+
+  it('cards moved out of the way by "Agrupar" take their new places, and the toast says so', async () => {
+    const createArea = vi.fn(async () => ({
+      area: area({ id: 'G' }),
+      notes: [summary({ id: 'OUT', position: { x: 1200, y: 0 } })],
+      blocks: [{ ...block, position: { x: 1200, y: 300 } }]
+    }))
+    const { store } = await openStore({ createArea })
+    store.getState().setSelection(['IN'])
+
+    await store.getState().groupSelection()
+
+    expect(store.getState().notes.OUT!.position).toEqual({ x: 1200, y: 0 })
+    expect(store.getState().blocks.B1!.position).toEqual({ x: 1200, y: 300 })
+    expect(store.getState().toast?.message).toBe(
+      'Área criada; 2 cartões fora da seleção foram afastados'
+    )
   })
 
   it('grouping with nothing selected does nothing', async () => {
-    const createArea = vi.fn(async () => area())
+    const createArea = vi.fn(async () => created(area()))
     const { store } = await openStore({ createArea })
     await store.getState().groupSelection()
     expect(createArea).not.toHaveBeenCalled()
@@ -119,7 +141,7 @@ describe('editing an area', () => {
   })
 
   it('finishing a rename clears the renaming flag', async () => {
-    const createArea = vi.fn(async () => area({ id: 'NEW' }))
+    const createArea = vi.fn(async () => created(area({ id: 'NEW' })))
     const updateArea = vi.fn(async () => area({ id: 'NEW', name: 'X' }))
     const { store } = await openStore({ createArea, updateArea })
     await store.getState().createArea({ x: 0, y: 0 })
