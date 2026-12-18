@@ -7,8 +7,8 @@
 // - nenhum intervalo passa de um ano: a nota muda com o tempo e precisa ser revista.
 
 import { createEmptyCard, fsrs, generatorParameters, State, type Card, type FSRS } from 'ts-fsrs'
-import type { CardPhase, CardState, Rating } from '../../core/model'
-import type { Scheduler } from '../../core/ports'
+import type { CardPhase, CardState, Rating } from '../core/model'
+import type { Scheduler } from '../core/ports'
 
 export const MAX_INTERVAL_DAYS = 365
 const DAY_MS = 86_400_000

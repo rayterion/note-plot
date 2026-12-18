@@ -26,7 +26,7 @@ import { fsMetadata } from './adapters/FsEntityRepository'
 import { JsonLocalConfigStore } from './adapters/JsonLocalConfigStore'
 import { folderExists } from './adapters/folderExists'
 import { useTempDir } from './adapters/testing'
-import { FsrsScheduler } from './adapters/FsrsScheduler'
+import { FsrsScheduler } from '../shared/FsrsScheduler'
 import { createMathChecker } from '../shared/math'
 import { createSession, type SessionDeps } from './session'
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { CardState, Rating } from '../../core/model'
-import { replay } from '../../core/study'
+import type { CardState, Rating } from '../core/model'
+import { replay } from '../core/study'
 import { FsrsScheduler, MAX_INTERVAL_DAYS } from './FsrsScheduler'
 
 const now = new Date(2026, 10, 3, 10)

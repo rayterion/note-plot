@@ -402,7 +402,7 @@ Também ficam valendo os padrões propostos para as perguntas que não foram fei
     - Revisar depois de dormir aproveita a consolidação da memória durante o sono (Diekelmann & Born, 2010, _Nature Reviews Neuroscience_). Por isso o mínimo é o dia seguinte.
     - O que mais pesa é o tamanho do intervalo, mais do que crescer aos poucos ou ficar constante (Karpicke & Bauernschmidt, 2011, _JEP: Learning, Memory, and Cognition_). O FSRS (Ye et al., 2022, KDD) já calcula esse tamanho a partir de um modelo da memória, então agenda desde a primeira resposta.
 
-    **Agora** (`src/main/adapters/FsrsScheduler.ts`):
+    **Agora** (`src/shared/FsrsScheduler.ts`):
     - **Sem passos de aprendizado nem de reaprendizado.** Primeira resposta: Errei 1 d, Difícil 2 d, Bom 3 d, Fácil 8 d.
     - **Esqueceu, volta amanhã.** "Errei" num card já aprendido marca a revisão para o dia seguinte. A estabilidade calculada pelo FSRS não muda; só a data é antecipada.
     - **Teto de 1 ano por intervalo.** As notas mudam com o tempo, e todo card volta pelo menos uma vez por ano.
