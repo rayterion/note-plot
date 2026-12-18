@@ -387,6 +387,27 @@ describe('concurrency and reconfiguring', () => {
     expect((await phone.info()).state).toBe('idle')
   })
 
+  it('turning the sync off in the middle of a run stops it before anything else is sent', async () => {
+    world.reviews = [review('R1', 'A')]
+    let release: () => void = () => {}
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const phone = make({
+      read: async () => {
+        const read = source()
+        await gate
+        return read
+      }
+    })
+
+    const running = phone.sync()
+    await phone.configure(null)
+    release()
+    const info = await running
+
+    expect(remote.calls).toEqual([])
+    expect(info.state).toBe('off')
+  })
+
   it('new settings start over: the deck is sent again and reviews are pulled from the start', async () => {
     const phone = make()
     await phone.sync()

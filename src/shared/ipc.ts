@@ -19,7 +19,18 @@ import type {
   TrashItem
 } from '../core/board'
 import type { InkLevel } from '../core/ink'
-import type { Area, Block, Id, Link, Point, Rating, Space, StudySettings } from '../core/model'
+import type {
+  Area,
+  Block,
+  Id,
+  Link,
+  PhoneSyncConfig,
+  Point,
+  Rating,
+  Space,
+  StudySettings
+} from '../core/model'
+import type { PhoneSyncInfo } from '../core/phoneSync'
 import type { NoteVersion } from '../core/ports'
 import type { QueueItem, StudyStats } from '../core/study'
 import type { PreviewOption, StudyBadge } from '../core/studyService'
@@ -181,6 +192,12 @@ export interface IpcHandlers {
   setStudySettings: (
     patch: Partial<StudySettings>
   ) => Promise<{ settings: StudySettings; board: BoardSummary }>
+  /** Como está a sincronização com o celular. Os segredos nunca vêm: só se estão preenchidos. */
+  getPhoneSync: () => Promise<PhoneSyncInfo>
+  /** Guarda (ou, com null, apaga) o endereço, o token e a frase-senha, e começa a sincronizar. */
+  setPhoneSync: (config: PhoneSyncConfig | null) => Promise<PhoneSyncInfo>
+  /** Sincroniza agora. Nunca rejeita por falha de rede: o erro vem em `lastError`. */
+  syncPhone: () => Promise<PhoneSyncInfo>
   getSemanticStatus: () => Promise<SemanticStatus>
   getRecentFolders: () => Promise<RecentFolder[]>
   getUpdateStatus: () => Promise<UpdateStatus>
@@ -256,6 +273,9 @@ export const IPC_CHANNELS = [
   'buryCard',
   'getStudySettings',
   'setStudySettings',
+  'getPhoneSync',
+  'setPhoneSync',
+  'syncPhone',
   'getSemanticStatus',
   'getRecentFolders',
   'getUpdateStatus',

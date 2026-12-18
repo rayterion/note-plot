@@ -1,17 +1,25 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { AiStatus } from '../core/aiBridge'
 import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
 import { FakeScheduler, FakeUpdater, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
 import { createUpdates } from '../core/update'
+import { SyncError } from '../core/sync'
 import { NO_BLOCK } from '../core/study'
 import { createStudy } from '../core/studyService'
 import type { LocalConfig } from '../core/model'
 import type { FolderChange, FolderWatcher, LocalConfigStore } from '../core/ports'
-import { MemoryAiChannel, MemoryNoteRepository, memoryMetadata } from '../core/testing/memory'
+import {
+  MemoryAiChannel,
+  MemoryNoteRepository,
+  MemoryRemote,
+  memoryMetadata
+} from '../core/testing/memory'
+import { open as openSealed } from '../core/seal'
+import { parseSnapshot } from '../core/phoneSnapshot'
 import { createUlid } from '../core/ulid'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
 import { fsMetadata } from './adapters/FsEntityRepository'
@@ -2212,5 +2220,215 @@ describe('AI mode: formulas, formatting warnings and links', () => {
     await expect(session.openExternal(undefined as never)).rejects.toThrow(/não pode ser aberto/)
 
     expect(opened).toEqual(['https://exemplo.com/a', 'mailto:alguem@exemplo.com'])
+  })
+})
+
+describe('createSession (phone sync)', () => {
+  const CONFIG = { serverUrl: 'https://sync.example.test', token: 'tok', passphrase: 'frase' }
+  let remote: MemoryRemote
+  let config: MemoryConfig
+  let study: ReturnType<typeof memoryStudy>
+  let notified: BoardSummary[]
+  let clock: number
+  let sessions: ReturnType<typeof createSession>[]
+
+  function build(over: Partial<SessionDeps> = {}) {
+    let n = 0
+    const session = createSession({
+      config,
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () =>
+        createBoard({
+          notes: new MemoryNoteRepository(),
+          meta: memoryMetadata(),
+          newId: createUlid(),
+          now: () => new Date(clock)
+        }),
+      appInfo: () => ({ name: 'note-plot', version: '1.0.0', platform: 'linux' }),
+      watcher: new FakeWatcher(),
+      notify: (s) => notified.push(s),
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(clock),
+      writeClipboard: () => {},
+      createStudy: () =>
+        createStudy({
+          repo: study,
+          scheduler: () => new FakeScheduler(),
+          newId: () => `R${++n}`,
+          now: () => new Date(clock),
+          installId: 'pc1'
+        }),
+      createPhoneRemote: () => remote,
+      phoneSync: { debounceMs: 20, pollMs: 60_000 },
+      ...over
+    })
+    sessions.push(session)
+    return session
+  }
+
+  const card = (session: ReturnType<typeof createSession>, title = 'Mitose') =>
+    session.createNote({
+      position: { x: 0, y: 0 },
+      title,
+      text: 'Pergunta?\n---\nResposta',
+      space: 'study'
+    })
+
+  beforeEach(() => {
+    remote = new MemoryRemote()
+    config = new MemoryConfig()
+    study = memoryStudy()
+    notified = []
+    clock = new Date(2026, 10, 3, 10).getTime()
+    sessions = []
+  })
+
+  afterEach(() => {
+    for (const s of sessions) s.dispose()
+  })
+
+  it('is off, and harmless, when this build has no sync server client', async () => {
+    const session = build({ createPhoneRemote: undefined })
+
+    expect(await session.getPhoneSync()).toMatchObject({ state: 'off' })
+    expect(await session.syncPhone()).toMatchObject({ state: 'off' })
+    await expect(session.setPhoneSync(CONFIG)).rejects.toThrow(/não está disponível/)
+  })
+
+  it('stores the settings, tells the window only whether secrets are set, and syncs the deck', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    await card(session)
+
+    const info = await session.setPhoneSync(CONFIG)
+    const after = await session.syncPhone()
+
+    expect(info).toMatchObject({ serverUrl: CONFIG.serverUrl, tokenSet: true, passphraseSet: true })
+    expect(JSON.stringify(info)).not.toContain('frase')
+    expect(after).toMatchObject({ state: 'idle', lastError: null })
+    expect(config.config.phoneSync).toEqual(CONFIG)
+
+    const snapshot = parseSnapshot(await openSealed(remote.deck?.sealed ?? '', CONFIG.passphrase))
+    expect(snapshot?.cards.map((c) => c.title)).toEqual(['Mitose'])
+    expect(snapshot?.cards[0]?.text).toBe('Pergunta?\n---\nResposta')
+  })
+
+  it('only Estudos cards go to the phone, never the plain notes', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    await card(session)
+    await session.createNote({
+      position: { x: 0, y: 0 },
+      title: 'Segredo',
+      text: 'x',
+      space: 'notes'
+    })
+    await session.setPhoneSync(CONFIG)
+
+    await session.syncPhone()
+
+    const snapshot = parseSnapshot(await openSealed(remote.deck?.sealed ?? '', CONFIG.passphrase))
+    expect(snapshot?.cards.map((c) => c.title)).toEqual(['Mitose'])
+  })
+
+  it('reviews made on the phone count here: the card leaves the queue and the window is refreshed', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.setPhoneSync(CONFIG)
+    expect(await session.getStudyQueue()).toHaveLength(1)
+    notified = []
+    remote.reviews = [
+      {
+        id: 'PHONE1',
+        noteId: note.id,
+        at: new Date(clock).toISOString(),
+        rating: 3,
+        durationMs: 2000,
+        contentHash: 'h',
+        installId: 'iphone'
+      }
+    ]
+
+    const info = await session.syncPhone()
+
+    expect(info.lastImported).toBe(1)
+    expect(await session.getStudyQueue()).toEqual([])
+    expect(study.reviews.items.has('PHONE1')).toBe(true)
+    expect(notified.at(-1)?.notes.find((n) => n.id === note.id)?.study?.status).not.toBe('new')
+  })
+
+  it('a review made here goes to the server by itself, after a quiet moment', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.setPhoneSync(CONFIG)
+    await session.syncPhone()
+
+    await session.reviewCard(note.id, 3, 1500)
+
+    await vi.waitFor(() => expect(remote.reviews.map((r) => r.noteId)).toEqual([note.id]))
+  })
+
+  it('opening a folder starts syncing without anyone asking', async () => {
+    config.config = { lastFolder: null, recentFolders: [], phoneSync: CONFIG }
+    const session = build()
+
+    await session.openFolder('/notas')
+
+    await vi.waitFor(() => expect(remote.deck).not.toBeNull())
+  })
+
+  it('a card edit also reaches the phone by itself', async () => {
+    config.config = { lastFolder: null, recentFolders: [], phoneSync: CONFIG }
+    const session = build()
+    await session.openFolder('/notas')
+    await vi.waitFor(() => expect(remote.deck).not.toBeNull())
+    const before = remote.deck?.fingerprint
+
+    await card(session, 'Nova')
+
+    await vi.waitFor(() => expect(remote.deck?.fingerprint).not.toBe(before))
+  })
+
+  it('turning the sync off forgets the secrets and stops sending', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    await card(session)
+    await session.setPhoneSync(CONFIG)
+
+    const off = await session.setPhoneSync(null)
+
+    expect(off.state).toBe('off')
+    expect(config.config.phoneSync).toBeUndefined()
+    expect((await session.syncPhone()).state).toBe('off')
+    expect(remote.deck).toBeNull()
+  })
+
+  it('a server that is down never breaks the app: the window gets the error to show', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    await session.setPhoneSync(CONFIG)
+    remote.failNext = new SyncError('network', 'Sem conexão com o servidor')
+
+    const info = await session.syncPhone()
+
+    expect(info.lastError).toEqual({ kind: 'network', message: 'Sem conexão com o servidor' })
+    expect(await session.getStudyQueue()).toEqual([])
+  })
+
+  it('after dispose nothing is sent any more', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.setPhoneSync(CONFIG)
+    await session.syncPhone()
+    await session.reviewCard(note.id, 3, 1500)
+
+    session.dispose()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+
+    expect(remote.reviews).toEqual([])
   })
 })

@@ -58,6 +58,17 @@ export interface PhoneSyncInfo {
   lastImported: number
 }
 
+/** Como a tela mostra a sincronização quando não há com quem sincronizar. */
+export const PHONE_SYNC_OFF: PhoneSyncInfo = {
+  state: 'off',
+  serverUrl: '',
+  tokenSet: false,
+  passphraseSet: false,
+  lastSyncAt: null,
+  lastError: null,
+  lastImported: 0
+}
+
 export interface PhoneSync {
   info(): Promise<PhoneSyncInfo>
   /** Guarda (ou, com null, apaga) a configuração e recomeça do zero. */
@@ -90,11 +101,14 @@ export function createPhoneSync(deps: PhoneSyncDeps): PhoneSync {
   let lastError: PhoneSyncError | null = null
   let lastImported = 0
 
+  // Sobe a cada `configure`: um ciclo que começou com a configuração antiga para antes de falar com a rede.
+  let generation = 0
   let inFlight: Promise<PhoneSyncInfo> | null = null
   let debounceTimer: ReturnType<typeof setTimeout> | null = null
   let pollTimer: ReturnType<typeof setInterval> | null = null
 
   function forget(): void {
+    generation++
     known = new Set()
     cursor = 0
     deckFingerprint = null
@@ -119,9 +133,10 @@ export function createPhoneSync(deps: PhoneSyncDeps): PhoneSync {
   async function cycle(): Promise<void> {
     const cfg = (await deps.config.load()).phoneSync
     if (!cfg) return
+    const mine = generation
     try {
       const source = await deps.read()
-      if (!source) return
+      if (!source || mine !== generation) return
       const remote = deps.createRemote(cfg)
 
       const snapshot = buildSnapshot({
@@ -131,11 +146,13 @@ export function createPhoneSync(deps: PhoneSyncDeps): PhoneSync {
         settings: source.data.settings,
         now: deps.now()
       })
-      deckFingerprint = (await uploadDeck(remote, snapshot, cfg.passphrase, deckFingerprint))
-        .fingerprint
+      const sent = await uploadDeck(remote, snapshot, cfg.passphrase, deckFingerprint)
+      if (mine !== generation) return
+      deckFingerprint = sent.fingerprint
 
       const pending = source.data.reviews.filter((r) => !known.has(r.id))
       const done = await syncReviews(remote, { cursor, pending })
+      if (mine !== generation) return
       for (const r of pending) known.add(r.id)
       for (const r of done.incoming) known.add(r.id)
       cursor = done.cursor

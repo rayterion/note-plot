@@ -1,5 +1,6 @@
 // Aba Estudos: abas, painel de estudos, aviso de atraso e a sessão de revisão.
 
+import type { PhoneSyncApi } from '../study/PhoneSyncSection'
 import type { NoteSummary } from '../../../core/board'
 import type { InkLevel } from '../../../core/ink'
 import { loadInkEnabled, saveInkEnabled } from '../study/inkPrefs'
@@ -113,6 +114,8 @@ export interface StudySlice {
   openStudySettings(): Promise<void>
   closeStudySettings(): void
   saveStudySettings(patch: Partial<StudySettings>): Promise<void>
+  /** Sincronização com o celular (seção das configurações de estudo). */
+  phoneSync: PhoneSyncApi
 }
 
 interface Ctx {
@@ -484,6 +487,12 @@ export function createStudySlice({
     },
 
     studySettings: null,
+
+    phoneSync: {
+      info: () => api.getPhoneSync(),
+      save: (config) => api.setPhoneSync(config),
+      syncNow: () => api.syncPhone()
+    },
 
     openStudySettings: () =>
       attempt(async () => set({ studySettings: await api.getStudySettings() })),

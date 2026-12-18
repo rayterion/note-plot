@@ -11,8 +11,16 @@ import {
   type NoteSummary,
   type NoteView
 } from '../core/board'
+import type { PhoneSyncConfig } from '../core/model'
+import { PHONE_SYNC_OFF, createPhoneSync, type PhoneSync } from '../core/phoneSync'
 import type { StudyService } from '../core/studyService'
-import type { AiChannel, FolderWatcher, LocalConfigStore, Unsubscribe } from '../core/ports'
+import type {
+  AiChannel,
+  FolderWatcher,
+  LocalConfigStore,
+  SyncRemote,
+  Unsubscribe
+} from '../core/ports'
 import { parseQuery } from '../core/query'
 import type { Search } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
@@ -54,12 +62,17 @@ export interface SessionDeps {
   openExternal?: (url: string) => void | Promise<void>
   /** Diz por que uma fórmula não renderiza (null = renderiza); ausente = a IA não é avisada. */
   checkMath?: (tex: string, display: boolean) => string | null
+  /** Cliente do servidor de sincronização do celular; ausente = sincronização desligada. */
+  createPhoneRemote?: (config: PhoneSyncConfig) => SyncRemote
+  /** Tempos da sincronização com o celular (os testes encurtam). */
+  phoneSync?: { debounceMs?: number; pollMs?: number }
 }
 
 /** Só endereços de navegador e e-mail: um link de nota nunca abre arquivo nem roda programa. */
 const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
 const NO_STUDY = 'A aba Estudos não está disponível'
+const NO_PHONE_SYNC = 'A sincronização com o celular não está disponível'
 
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
 
@@ -87,6 +100,35 @@ export function createSession(deps: SessionDeps): Session {
     chain = run.catch(() => {})
     return run
   }
+
+  // Sincronização com o celular (só existe se o app trouxe um cliente do servidor).
+  const phoneSync: PhoneSync | null = deps.createPhoneRemote
+    ? createPhoneSync({
+        config: deps.config,
+        createRemote: deps.createPhoneRemote,
+        now: deps.now,
+        onError: deps.onError,
+        debounceMs: deps.phoneSync?.debounceMs,
+        pollMs: deps.phoneSync?.pollMs,
+        read: () =>
+          exclusive(async () =>
+            board && study
+              ? {
+                  notes: board.snapshot().notes,
+                  blocks: board.snapshot().blocks,
+                  data: study.data()
+                }
+              : null
+          ),
+        importReviews: (reviews) =>
+          exclusive(async () => {
+            const added = (await study?.importReviews(reviews)) ?? 0
+            // As revisões do celular mudam selos e tinta: a janela precisa ver.
+            if (added > 0 && board) deps.notify(summarize(board.snapshot()))
+            return added
+          })
+      })
+    : null
 
   function current(): NoteBoard {
     if (!board) throw new Error('Nenhuma pasta de notas aberta')
@@ -135,6 +177,7 @@ export function createSession(deps: SessionDeps): Session {
         syncSemantic(b)
         // Nota nova (ou movida) no espaço Estudos vira card.
         await study?.sync(b.snapshot().notes)
+        phoneSync?.changed()
         return result
       })
 
@@ -158,6 +201,7 @@ export function createSession(deps: SessionDeps): Session {
       const { changed, snapshot } = await target.reload()
       const studyChanged = (await study?.reload(snapshot.notes)) ?? false
       if ((changed || studyChanged) && board === target) {
+        phoneSync?.changed()
         deps.notify(summarize(snapshot))
         if (changed) syncSemantic(target)
         // Sem await: o mapa pede a mesma fila `exclusive` em que estamos.
@@ -231,6 +275,7 @@ export function createSession(deps: SessionDeps): Session {
           void ai?.poll()
         })
         await deps.config.save(rememberFolder(await deps.config.load(), opened))
+        phoneSync?.start()
         return { ok: true, folder: opened, snapshot: summarize(snapshot) } as const
       })
     },
@@ -394,20 +439,28 @@ export function createSession(deps: SessionDeps): Session {
       exclusive(async () => {
         const note = noteOf(current(), noteId)
         await currentStudy().review(note, rating, durationMs)
+        phoneSync?.changed()
         return summary(note)
       }),
 
-    undoReview: () => exclusive(() => currentStudy().undo()),
+    undoReview: () =>
+      exclusive(async () => {
+        const id = await currentStudy().undo()
+        phoneSync?.changed()
+        return id
+      }),
 
     suspendCard: (noteId, suspended) =>
       exclusive(async () => {
         await currentStudy().suspend(noteId, suspended)
+        phoneSync?.changed()
         return summary(noteOf(current(), noteId))
       }),
 
     buryCard: (noteId) =>
       exclusive(async () => {
         await currentStudy().bury(noteId)
+        phoneSync?.changed()
         return summary(noteOf(current(), noteId))
       }),
 
@@ -415,8 +468,19 @@ export function createSession(deps: SessionDeps): Session {
     setStudySettings: (patch) =>
       exclusive(async () => {
         const settings = await currentStudy().updateSettings(patch)
+        phoneSync?.changed()
         return { settings, board: summarize(current().snapshot()) }
       }),
+
+    getPhoneSync: async () => (phoneSync ? phoneSync.info() : PHONE_SYNC_OFF),
+    setPhoneSync: async (config) => {
+      if (!phoneSync) throw new Error(NO_PHONE_SYNC)
+      const info = await phoneSync.configure(config)
+      if (config) phoneSync.start()
+      else phoneSync.stop()
+      return info
+    },
+    syncPhone: async () => (phoneSync ? phoneSync.sync() : PHONE_SYNC_OFF),
 
     getSemanticStatus: async () => semanticStatus,
 
@@ -451,6 +515,7 @@ export function createSession(deps: SessionDeps): Session {
     },
 
     dispose() {
+      phoneSync?.stop()
       stopWatching?.()
       stopWatching = null
       void ai?.dispose()

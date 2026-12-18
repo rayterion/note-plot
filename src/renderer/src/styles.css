@@ -3497,3 +3497,24 @@ pre.review-question {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+
+/* Sincronização com o celular (configurações de estudo) */
+.phone-sync {
+  margin-top: 14px;
+  padding-top: 10px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.phone-sync legend {
+  padding: 0;
+}
+.phone-sync h3 {
+  margin: 0;
+  font-size: 1em;
+}
+.phone-sync-server {
+  margin: 6px 0 2px;
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+  word-break: break-all;
+}

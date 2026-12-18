@@ -16,6 +16,7 @@ import { ElectronUpdater, updateConfigYml } from './adapters/ElectronUpdater'
 import { FsAiChannel } from './adapters/FsAiChannel'
 import { fsMetadata } from './adapters/FsEntityRepository'
 import { FsNoteRepository } from './adapters/FsNoteRepository'
+import { HttpSyncRemote } from '../shared/httpSyncRemote'
 import { JsonLocalConfigStore, ensureInstallId } from './adapters/JsonLocalConfigStore'
 import { FsrsScheduler } from './adapters/FsrsScheduler'
 import { fsStudy } from './adapters/FsStudyRepository'
@@ -152,7 +153,9 @@ const session = createSession({
   notifyAiFocus: (target) => mainWindow?.webContents.send(eventChannel('aiFocus'), target),
   aiStepMs: AI_STEP_MS,
   openExternal: (url) => shell.openExternal(url),
-  checkMath: createMathChecker()
+  checkMath: createMathChecker(),
+  createPhoneRemote: (config) =>
+    new HttpSyncRemote({ baseUrl: config.serverUrl, token: config.token })
 })
 
 function createWindow(): void {

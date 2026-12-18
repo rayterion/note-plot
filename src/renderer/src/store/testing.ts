@@ -129,6 +129,9 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
       reviewsPerDay: null
     }),
     setStudySettings: fail,
+    getPhoneSync: fail,
+    setPhoneSync: fail,
+    syncPhone: fail,
     getSemanticStatus: async () => ({ state: 'idle' }),
     getRecentFolders: async () => [],
     getUpdateStatus: async () => ({ state: 'disabled' }),

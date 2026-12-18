@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react'
 import type { StudySettings } from '../../../core/model'
+import { PhoneSyncSection, type PhoneSyncApi } from './PhoneSyncSection'
 
 export interface SettingsForm {
   /** Em porcentagem, como o usuário digita. */
@@ -76,12 +77,15 @@ interface StudySettingsDialogProps {
   /** Só o que mudou. */
   onSave: (patch: Partial<StudySettings>) => void
   onClose: () => void
+  /** Sincronização com o celular; ausente = a seção não aparece. */
+  phone?: PhoneSyncApi
 }
 
 export function StudySettingsDialog({
   settings,
   onSave,
-  onClose
+  onClose,
+  phone
 }: StudySettingsDialogProps): React.JSX.Element {
   const [form, setForm] = useState(() => toForm(settings))
   const id = useId()
@@ -190,6 +194,8 @@ export function StudySettingsDialog({
             />
           </div>
         </fieldset>
+
+        {phone && <PhoneSyncSection phone={phone} />}
 
         {!read.ok && (
           <p className="settings-error" role="alert">

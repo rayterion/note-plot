@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { StudySettings } from '../../../core/model'
+import { PHONE_SYNC_OFF } from '../../../core/phoneSync'
 import { StudySettingsDialog, readSettingsForm } from './StudySettingsDialog'
 
 afterEach(cleanup)
@@ -136,6 +137,41 @@ describe('StudySettingsDialog', () => {
     const { user, onSave } = setup()
     await user.clear(field(/retenção/i))
     await user.type(field(/retenção/i), '95{Enter}')
+    expect(onSave).toHaveBeenCalledWith({ retention: 0.95 })
+  })
+})
+
+describe('StudySettingsDialog with phone sync', () => {
+  const phone = {
+    info: vi.fn().mockResolvedValue(PHONE_SYNC_OFF),
+    save: vi.fn(),
+    syncNow: vi.fn()
+  }
+
+  it('shows the phone section only when the app offers it', async () => {
+    cleanup()
+    render(<StudySettingsDialog settings={defaults} onSave={vi.fn()} onClose={vi.fn()} />)
+    expect(screen.queryByRole('heading', { name: /celular/i })).toBeNull()
+
+    cleanup()
+    render(
+      <StudySettingsDialog settings={defaults} onSave={vi.fn()} onClose={vi.fn()} phone={phone} />
+    )
+    expect(await screen.findByRole('heading', { name: /celular/i })).toBeTruthy()
+  })
+
+  it('study settings still save normally with the section there', async () => {
+    const onSave = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <StudySettingsDialog settings={defaults} onSave={onSave} onClose={vi.fn()} phone={phone} />
+    )
+    await screen.findByRole('heading', { name: /celular/i })
+
+    await user.clear(field(/retenção/i))
+    await user.type(field(/retenção/i), '95')
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+
     expect(onSave).toHaveBeenCalledWith({ retention: 0.95 })
   })
 })

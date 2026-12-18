@@ -500,6 +500,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
           settings={state.studySettings}
           onSave={(patch) => void state.saveStudySettings(patch)}
           onClose={state.closeStudySettings}
+          phone={state.phoneSync}
         />
       )}
       {state.history && (
