@@ -75,6 +75,8 @@ export interface StudyService {
   review(note: NoteView, rating: Rating, durationMs: number): Promise<void>
   /** Desfaz a última revisão feita nesta sessão, nesta máquina. Devolve a nota. */
   undo(): Promise<Id | null>
+  /** A revisão que `undo` desfaria agora, sem desfazer; null = nada a desfazer. */
+  peekUndo(): Review | null
   suspend(noteId: Id, suspended: boolean): Promise<void>
   /** Adia até o próximo dia de estudo. */
   bury(noteId: Id): Promise<void>
@@ -344,6 +346,8 @@ export function createStudy({
       undoStack.push(review)
       fingerprint = currentFingerprint()
     },
+
+    peekUndo: () => (undoStack.at(-1) ? { ...(undoStack.at(-1) as Review) } : null),
 
     async undo() {
       const last = undoStack.pop()

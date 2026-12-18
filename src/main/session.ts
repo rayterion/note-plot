@@ -72,6 +72,7 @@ export interface SessionDeps {
 const SAFE_URL = /^(https?:\/\/|mailto:)/i
 
 const NO_STUDY = 'A aba Estudos não está disponível'
+const REVIEW_ALREADY_SENT = 'Esta revisão já foi enviada ao celular e não pode mais ser desfeita'
 const NO_PHONE_SYNC = 'A sincronização com o celular não está disponível'
 
 const countWords = (text: string) => text.split(/\s+/).filter(Boolean).length
@@ -445,6 +446,9 @@ export function createSession(deps: SessionDeps): Session {
 
     undoReview: () =>
       exclusive(async () => {
+        const last = currentStudy().peekUndo()
+        // Já no servidor, a revisão voltaria na próxima sincronização: melhor dizer que não dá.
+        if (last && phoneSync?.isSent(last.id)) throw new Error(REVIEW_ALREADY_SENT)
         const id = await currentStudy().undo()
         phoneSync?.changed()
         return id

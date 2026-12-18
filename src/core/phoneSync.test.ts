@@ -282,6 +282,33 @@ describe('sync', () => {
   })
 })
 
+describe('isSent', () => {
+  it('is true once the server has the review (pushed or pulled), false before and after a reset', async () => {
+    world.reviews = [review('R1', 'A')]
+    remote.reviews = [review('P1', 'A', 'iphone')]
+    const phone = make()
+    expect(phone.isSent('R1')).toBe(false)
+
+    await phone.sync()
+
+    expect(phone.isSent('R1')).toBe(true)
+    expect(phone.isSent('P1')).toBe(true)
+    expect(phone.isSent('NOVA')).toBe(false)
+
+    await phone.configure(CONFIG)
+    expect(phone.isSent('R1')).toBe(false)
+  })
+
+  it('stays false for a review made after the last run (it can still be undone)', async () => {
+    const phone = make()
+    await phone.sync()
+
+    world.reviews.push(review('R2', 'A'))
+
+    expect(phone.isSent('R2')).toBe(false)
+  })
+})
+
 describe('failures', () => {
   it('a network failure is reported, never thrown, and the next try completes the job', async () => {
     world.reviews = [review('R1', 'A')]

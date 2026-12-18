@@ -74,6 +74,8 @@ export interface PhoneSync {
   /** Guarda (ou, com null, apaga) a configuração e recomeça do zero. */
   configure(config: PhoneSyncConfig | null): Promise<PhoneSyncInfo>
   sync(): Promise<PhoneSyncInfo>
+  /** O servidor já tem esta revisão? Se tem, desfazê-la aqui não adianta: ela voltaria. */
+  isSent(reviewId: string): boolean
   /** Algo mudou (nota, card, revisão): sincroniza daqui a pouco, uma vez só. */
   changed(): void
   /** Sincroniza agora e depois de tempos em tempos. */
@@ -216,6 +218,8 @@ export function createPhoneSync(deps: PhoneSyncDeps): PhoneSync {
     },
 
     sync,
+
+    isSent: (reviewId) => known.has(reviewId),
 
     changed() {
       clearDebounce()

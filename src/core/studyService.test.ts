@@ -646,3 +646,40 @@ describe('exchange with the phone (data / importReviews)', () => {
     await expect(study.importReviews([])).resolves.toBe(0)
   })
 })
+
+describe('peekUndo', () => {
+  it('shows the review that undo would take back, without taking it back', async () => {
+    const study = createStudy(deps())
+    const notes = [note('A')]
+    await study.load(notes)
+    await study.review(notes[0]!, 3, 1000)
+
+    expect(study.peekUndo()).toMatchObject({ noteId: 'A', rating: 3 })
+    expect(study.peekUndo()).toMatchObject({ noteId: 'A' })
+    expect(repo.reviews.items.size).toBe(1)
+  })
+
+  it('is null with nothing to undo, after the undo, and for reviews that came from outside', async () => {
+    const study = createStudy(deps())
+    const notes = [note('A')]
+    await study.load(notes)
+    expect(study.peekUndo()).toBeNull()
+
+    await study.review(notes[0]!, 3, 1000)
+    await study.undo()
+    expect(study.peekUndo()).toBeNull()
+
+    await study.importReviews([
+      {
+        id: 'P1',
+        noteId: 'A',
+        at: '2026-11-03T09:00:00.000Z',
+        rating: 3,
+        durationMs: 1,
+        contentHash: 'h',
+        installId: 'phone'
+      }
+    ])
+    expect(study.peekUndo()).toBeNull()
+  })
+})

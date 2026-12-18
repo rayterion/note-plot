@@ -2418,6 +2418,44 @@ describe('createSession (phone sync)', () => {
     expect(await session.getStudyQueue()).toEqual([])
   })
 
+  it('a review that already reached the server can no longer be undone (it would come back)', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.setPhoneSync(CONFIG)
+    await session.syncPhone()
+    await session.reviewCard(note.id, 3, 1500)
+    await session.syncPhone()
+
+    await expect(session.undoReview()).rejects.toThrow(/já foi enviada/)
+
+    expect(await session.getStudyQueue()).toEqual([])
+    expect(study.reviews.items.size).toBe(1)
+  })
+
+  it('a review not sent yet is undone as always', async () => {
+    const session = build({ phoneSync: { debounceMs: 60_000, pollMs: 60_000 } })
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.setPhoneSync(CONFIG)
+    await session.syncPhone()
+    await session.reviewCard(note.id, 3, 1500)
+
+    await expect(session.undoReview()).resolves.toBe(note.id)
+
+    expect(study.reviews.items.size).toBe(0)
+    expect(await session.getStudyQueue()).toHaveLength(1)
+  })
+
+  it('without phone sync, undo is untouched', async () => {
+    const session = build({ createPhoneRemote: undefined })
+    await session.openFolder('/notas')
+    const note = await card(session)
+    await session.reviewCard(note.id, 3, 1500)
+
+    await expect(session.undoReview()).resolves.toBe(note.id)
+  })
+
   it('after dispose nothing is sent any more', async () => {
     const session = build()
     await session.openFolder('/notas')
