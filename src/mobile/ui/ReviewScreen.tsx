@@ -1,8 +1,8 @@
 import { Undo2, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { RATING_LABELS, type Rating } from '../../core/model'
 import { RichInline, RichText, hasInlineMath } from '../../renderer/src/rich/RichText'
-import type { Engine } from '../engine/engine'
+import type { CardView, Engine } from '../engine/engine'
 import { plural } from './messages'
 
 interface ReviewScreenProps {
@@ -19,53 +19,24 @@ const openLink = (href: string) => void window.open(href, '_blank', 'noopener')
 
 export function ReviewScreen({ engine, blockIds, onExit }: ReviewScreenProps): React.JSX.Element {
   const [done, setDone] = useState(0)
-  const [revealed, setRevealed] = useState(false)
   const [, refresh] = useState(0)
-  const shownAt = useRef(Date.now())
 
   const queue = engine.queue(blockIds)
   const current = queue[0]?.noteId
-  const view = current ? engine.card(current) : null
 
-  // Cada card novo na tela começa com a resposta escondida e o relógio zerado.
-  useEffect(() => {
-    setRevealed(false)
-    shownAt.current = Date.now()
-  }, [current])
+  async function answer(noteId: string, rating: Rating, durationMs: number) {
+    await engine.answer(noteId, rating, durationMs)
+    setDone((n) => n + 1)
+  }
 
-  const answer = useCallback(
-    async (rating: Rating) => {
-      if (!current) return
-      await engine.answer(current, rating, Date.now() - shownAt.current)
-      setDone((n) => n + 1)
-    },
-    [engine, current]
-  )
-
-  const undo = useCallback(async () => {
+  async function undo() {
     if (await engine.undo()) {
       setDone((n) => Math.max(0, n - 1))
-      setRevealed(false)
       refresh((n) => n + 1)
     }
-  }, [engine])
+  }
 
-  // Teclado (testes e iPad com teclado): espaço revela, 1 a 4 respondem.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === ' ' && view && !revealed) {
-        e.preventDefault()
-        setRevealed(true)
-      } else if (/^[1-4]$/.test(e.key) && revealed && !e.ctrlKey && !e.metaKey) {
-        e.preventDefault()
-        void answer(Number(e.key) as Rating)
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [view, revealed, answer])
-
-  if (!view) {
+  if (!current) {
     return (
       <main className="screen review-done">
         <h1>Tudo revisado por agora!</h1>
@@ -80,8 +51,6 @@ export function ReviewScreen({ engine, blockIds, onExit }: ReviewScreenProps): R
       </main>
     )
   }
-
-  const hasBack = view.front === null || view.back.trim() !== ''
 
   return (
     <main className="screen review">
@@ -102,7 +71,44 @@ export function ReviewScreen({ engine, blockIds, onExit }: ReviewScreenProps): R
           <Undo2 size={22} aria-hidden />
         </button>
       </header>
+      {/* Um card por vez, com a chave do card: a resposta escondida e o relógio recomeçam sozinhos. */}
+      <Card
+        key={current}
+        view={engine.card(current)}
+        onAnswer={(rating, durationMs) => answer(current, rating, durationMs)}
+      />
+    </main>
+  )
+}
 
+interface CardProps {
+  view: CardView
+  onAnswer: (rating: Rating, durationMs: number) => Promise<void>
+}
+
+function Card({ view, onAnswer }: CardProps): React.JSX.Element {
+  const [revealed, setRevealed] = useState(false)
+  const [shownAt] = useState(() => Date.now())
+
+  // Teclado (testes e iPad com teclado): espaço revela, 1 a 4 respondem.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === ' ' && !revealed) {
+        e.preventDefault()
+        setRevealed(true)
+      } else if (/^[1-4]$/.test(e.key) && revealed && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault()
+        void onAnswer(Number(e.key) as Rating, Date.now() - shownAt)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [revealed, onAnswer, shownAt])
+
+  const hasBack = view.front === null || view.back.trim() !== ''
+
+  return (
+    <>
       <div
         className="review-card"
         data-testid="review-card"
@@ -142,7 +148,7 @@ export function ReviewScreen({ engine, blockIds, onExit }: ReviewScreenProps): R
               key={rating}
               type="button"
               className={`answer answer-${rating}`}
-              onClick={() => void answer(rating)}
+              onClick={() => void onAnswer(rating, Date.now() - shownAt)}
             >
               {RATING_LABELS[rating]}
               <small>{view.preview.find((p) => p.rating === rating)?.label}</small>
@@ -150,6 +156,6 @@ export function ReviewScreen({ engine, blockIds, onExit }: ReviewScreenProps): R
           ))}
         </div>
       )}
-    </main>
+    </>
   )
 }

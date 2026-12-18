@@ -7,3 +7,5 @@ playwright-report/
 *.tsbuildinfo
 .models/
 dist/
+dist-mobile/
+.wrangler/

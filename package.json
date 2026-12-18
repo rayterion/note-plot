@@ -21,6 +21,8 @@
     "check": "npm run typecheck && npm run lint && npm test",
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
+    "build:mobile": "vite build --config vite.mobile.config.ts",
+    "dev:mobile": "vite --config vite.mobile.config.ts --host",
     "models:download": "node scripts/download-models.mjs",
     "dist:linux": "npm run build && electron-builder --linux",
     "dist:win": "npm run build && electron-builder --win",

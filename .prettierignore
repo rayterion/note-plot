@@ -1,4 +1,6 @@
 out
 dist
+dist-mobile
+.wrangler
 node_modules
 package-lock.json
