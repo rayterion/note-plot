@@ -2314,6 +2314,29 @@ describe('createSession (phone sync)', () => {
     expect(snapshot?.cards[0]?.text).toBe('Pergunta?\n---\nResposta')
   })
 
+  it('turning it on reports how the first sync went, right away (not a stale "never synced")', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    await card(session)
+
+    const info = await session.setPhoneSync(CONFIG)
+
+    expect(info).toMatchObject({ state: 'idle', lastError: null })
+    expect(info.lastSyncAt).not.toBeNull()
+    expect(remote.deck).not.toBeNull()
+  })
+
+  it('a refused token shows up the moment you turn it on', async () => {
+    const session = build()
+    await session.openFolder('/notas')
+    remote.failNext = new SyncError('auth', 'Token recusado pelo servidor')
+
+    const info = await session.setPhoneSync(CONFIG)
+
+    expect(info.lastError).toEqual({ kind: 'auth', message: 'Token recusado pelo servidor' })
+    expect(info.lastSyncAt).toBeNull()
+  })
+
   it('only Estudos cards go to the phone, never the plain notes', async () => {
     const session = build()
     await session.openFolder('/notas')
@@ -2397,13 +2420,14 @@ describe('createSession (phone sync)', () => {
     await session.openFolder('/notas')
     await card(session)
     await session.setPhoneSync(CONFIG)
+    const sentBefore = remote.deck
 
     const off = await session.setPhoneSync(null)
 
     expect(off.state).toBe('off')
     expect(config.config.phoneSync).toBeUndefined()
     expect((await session.syncPhone()).state).toBe('off')
-    expect(remote.deck).toBeNull()
+    expect(remote.deck).toBe(sentBefore)
   })
 
   it('a server that is down never breaks the app: the window gets the error to show', async () => {

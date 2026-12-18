@@ -19,6 +19,7 @@ const connected: PhoneSyncInfo = {
 }
 
 function fakeApi(initial: PhoneSyncInfo = PHONE_SYNC_OFF): PhoneSyncApi & {
+  info: ReturnType<typeof vi.fn>
   save: ReturnType<typeof vi.fn>
   syncNow: ReturnType<typeof vi.fn>
 } {
@@ -118,6 +119,62 @@ describe('PhoneSyncSection when off', () => {
     await setup()
 
     expect(screen.getByText(/não há como recuperar/i)).toBeTruthy()
+  })
+})
+
+describe('PhoneSyncSection keeps itself up to date', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('a background sync that finishes while the dialog is open updates the text', async () => {
+    const api = fakeApi({ ...connected, lastSyncAt: null })
+    render(<PhoneSyncSection phone={api} pollMs={50} />)
+    expect(await screen.findByText(/ainda não sincronizou/i)).toBeTruthy()
+
+    api.info.mockResolvedValue({ ...connected, lastImported: 2 })
+
+    expect(await screen.findByText(/última sincronização/i)).toBeTruthy()
+    expect(screen.getByText(/2 revisões novas do celular/i)).toBeTruthy()
+  })
+
+  it('an error that appears in the background is shown too', async () => {
+    const api = fakeApi(connected)
+    render(<PhoneSyncSection phone={api} pollMs={50} />)
+    await screen.findByText(/última sincronização/i)
+
+    api.info.mockResolvedValue({ ...connected, lastError: { kind: 'network', message: 'x' } })
+
+    expect((await screen.findByRole('alert')).textContent).toMatch(/sem conexão/i)
+  })
+
+  it('stops asking once the dialog is closed', async () => {
+    const api = fakeApi(connected)
+    const { unmount } = render(<PhoneSyncSection phone={api} pollMs={20} />)
+    await screen.findByText(/última sincronização/i)
+
+    unmount()
+    const calls = api.info.mock.calls.length
+    await new Promise((resolve) => setTimeout(resolve, 100))
+
+    expect(api.info.mock.calls.length).toBe(calls)
+  })
+
+  it('never lets a slow poll overwrite the answer of a button you just pressed', async () => {
+    const api = fakeApi(connected)
+    let slow: (info: PhoneSyncInfo) => void = () => {}
+    render(<PhoneSyncSection phone={api} pollMs={30} />)
+    await screen.findByText(/última sincronização/i)
+    api.info
+      .mockReturnValueOnce(new Promise<PhoneSyncInfo>((resolve) => (slow = resolve)))
+      .mockResolvedValue(PHONE_SYNC_OFF)
+    api.save.mockResolvedValue(PHONE_SYNC_OFF)
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /desligar/i }))
+    slow(connected)
+
+    expect(await screen.findByLabelText(/endereço do servidor/i)).toBeTruthy()
+    await new Promise((resolve) => setTimeout(resolve, 80))
+    expect(screen.queryByText(/última sincronização/i)).toBeNull()
   })
 })
 

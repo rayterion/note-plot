@@ -480,9 +480,13 @@ export function createSession(deps: SessionDeps): Session {
     setPhoneSync: async (config) => {
       if (!phoneSync) throw new Error(NO_PHONE_SYNC)
       const info = await phoneSync.configure(config)
-      if (config) phoneSync.start()
-      else phoneSync.stop()
-      return info
+      if (!config) {
+        phoneSync.stop()
+        return info
+      }
+      phoneSync.start()
+      // Responde com o resultado da primeira sincronização (o ciclo é único: isto só espera pelo que já corre).
+      return phoneSync.sync()
     },
     syncPhone: async () => (phoneSync ? phoneSync.sync() : PHONE_SYNC_OFF),
 

@@ -1,7 +1,7 @@
 // Sincronização com o celular, dentro das configurações de estudo: liga, mostra como está e desliga.
 // Os segredos (token e frase-senha) só são digitados aqui; depois disso a tela só sabe que existem.
 
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { PhoneSyncConfig } from '../../../core/model'
 import type { PhoneSyncInfo } from '../../../core/phoneSync'
 
@@ -32,7 +32,16 @@ function explain({ kind, message }: Failure): string {
   }
 }
 
-export function PhoneSyncSection({ phone }: { phone: PhoneSyncApi }): React.JSX.Element {
+/** De quanto em quanto tempo a seção pergunta como está a sincronização, que roda em segundo plano. */
+const REFRESH_MS = 2000
+
+export function PhoneSyncSection({
+  phone,
+  pollMs = REFRESH_MS
+}: {
+  phone: PhoneSyncApi
+  pollMs?: number
+}): React.JSX.Element {
   const id = useId()
   const [info, setInfo] = useState<PhoneSyncInfo | null>(null)
   const [busy, setBusy] = useState(false)
@@ -50,13 +59,36 @@ export function PhoneSyncSection({ phone }: { phone: PhoneSyncApi }): React.JSX.
     }
   }, [phone])
 
+  // Cada ação do usuário invalida as leituras em andamento: uma resposta lenta nunca desfaz o que ele acabou de fazer.
+  const epoch = useRef(0)
+
+  useEffect(() => {
+    let alive = true
+    const timer = setInterval(() => {
+      const started = epoch.current
+      phone.info().then(
+        (next) => {
+          if (alive && started === epoch.current) setInfo(next)
+        },
+        () => {} // a próxima rodada tenta de novo
+      )
+    }, pollMs)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [phone, pollMs])
+
   const ready = form.serverUrl.trim() !== '' && form.token.trim() !== '' && form.passphrase !== ''
 
   async function run(action: () => Promise<PhoneSyncInfo>, onDone?: () => void) {
     setBusy(true)
     setProblem(null)
+    epoch.current += 1
     try {
-      setInfo(await action())
+      const next = await action()
+      epoch.current += 1
+      setInfo(next)
       onDone?.()
     } catch (error) {
       setProblem((error as Error).message ?? String(error))
