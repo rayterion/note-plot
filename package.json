@@ -23,6 +23,7 @@
     "test:e2e": "npm run build && npm run build:mobile && playwright test",
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "dev:mobile": "vite --config vite.mobile.config.ts --host",
+    "verify:worker": "node scripts/verify-worker.mjs",
     "models:download": "node scripts/download-models.mjs",
     "dist:linux": "npm run build && electron-builder --linux",
     "dist:win": "npm run build && electron-builder --win",
@@ -60,6 +61,7 @@
     "typescript-eslint": "^8.72.1",
     "vite": "^8.3.5",
     "vitest": "^5.1.0",
+    "wrangler": "^4.176.0",
     "zustand": "^5.0.16"
   },
   "dependencies": {
