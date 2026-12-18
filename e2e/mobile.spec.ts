@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // O app do celular de verdade: o build (dist-mobile) no Chrome com tela e toque de iPhone, falando com
 // o servidor de sincronização de verdade (handler + HTTP). Cobre o que os testes de unidade não veem:
 // bundle, KaTeX, IndexedDB, service worker e o uso sem internet.
