@@ -2,6 +2,7 @@
 
 import type {
   CardState,
+  LocalConfig,
   Id,
   NoteContent,
   Rating,
@@ -19,6 +20,7 @@ import type {
   FileStat,
   HistoryRepository,
   IndexedDoc,
+  LocalConfigStore,
   MetadataRepository,
   NoteRepository,
   NoteVersion,
@@ -374,5 +376,20 @@ export class MemoryRemote implements SyncRemote {
     const slice = this.reviews.slice(after, after + limit + 1)
     const page = slice.slice(0, limit)
     return { reviews: page, cursor: after + page.length, more: slice.length > limit }
+  }
+}
+
+/** Config local na memória; guarda uma cópia para o teste ver o que foi gravado. */
+export class MemoryConfigStore implements LocalConfigStore {
+  saves = 0
+  constructor(public config: LocalConfig = { lastFolder: null, recentFolders: [] }) {}
+
+  async load(): Promise<LocalConfig> {
+    return structuredClone(this.config)
+  }
+
+  async save(config: LocalConfig): Promise<void> {
+    this.saves++
+    this.config = structuredClone(config)
   }
 }
