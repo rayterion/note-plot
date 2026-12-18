@@ -66,6 +66,13 @@ export interface Engine {
   /** Lê o aparelho. Chame uma vez ao abrir o app. */
   start(): Promise<EngineStatus>
   status(): EngineStatus
+  /**
+   * Testa uma conexão sem guardar nada: endereço, token e frase-senha. Rejeita com SyncError (ou
+   * Error se faltar campo). Quem conecta chama isto antes de `configure`.
+   */
+  verify(config: MobileConfig): Promise<void>
+  /** O endereço do servidor conectado; null = desconectado. */
+  serverUrl(): string | null
   /** Guarda a conexão (null desconecta e apaga baralho e revisões). Outro servidor recomeça do zero. */
   configure(config: MobileConfig | null): Promise<EngineStatus>
   /** Envia as revisões, traz as novas e baixa o baralho se mudou. Nunca rejeita: o erro vai no status. */
@@ -82,7 +89,19 @@ export interface Engine {
 
 const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, '')
 
-function describe(error: unknown): EngineError {
+function cleanConfig(config: MobileConfig): MobileConfig {
+  const clean = {
+    serverUrl: normalizeUrl(config.serverUrl),
+    token: config.token.trim(),
+    passphrase: config.passphrase
+  }
+  if (!clean.serverUrl || !clean.token || !clean.passphrase) {
+    throw new Error('Preencha o endereço, o token e a frase-senha')
+  }
+  return clean
+}
+
+export function describeError(error: unknown): EngineError {
   if (error instanceof SyncError) return { kind: error.kind, message: error.message }
   return { kind: 'unknown', message: 'Falha inesperada ao sincronizar' }
 }
@@ -194,7 +213,7 @@ export function createEngine(deps: EngineDeps): Engine {
       meta = { ...meta, lastSyncAt: deps.now().toISOString() }
       await store.setMeta({ lastSyncAt: meta.lastSyncAt })
     } catch (error) {
-      lastError = describe(error)
+      lastError = describeError(error)
     }
   }
 
@@ -233,6 +252,16 @@ export function createEngine(deps: EngineDeps): Engine {
 
     status,
 
+    async verify(candidate) {
+      const clean = cleanConfig(candidate)
+      const remote = deps.createRemote(clean)
+      await remote.ping()
+      // Com baralho no servidor, abrir é a prova de que a frase-senha está certa.
+      await downloadDeck(remote, clean.passphrase, null)
+    },
+
+    serverUrl: () => (config ? normalizeUrl(config.serverUrl) : null),
+
     async configure(next) {
       if (next === null) {
         const installId = meta.installId
@@ -244,14 +273,7 @@ export function createEngine(deps: EngineDeps): Engine {
         outbox = new Set()
         meta = { cursor: 0, installId, lastSyncAt: null }
       } else {
-        const clean: MobileConfig = {
-          serverUrl: normalizeUrl(next.serverUrl),
-          token: next.token.trim(),
-          passphrase: next.passphrase
-        }
-        if (!clean.serverUrl || !clean.token || !clean.passphrase) {
-          throw new Error('Preencha o endereço, o token e a frase-senha')
-        }
+        const clean = cleanConfig(next)
         const otherServer = config !== null && normalizeUrl(config.serverUrl) !== clean.serverUrl
         if (otherServer) {
           const installId = meta.installId

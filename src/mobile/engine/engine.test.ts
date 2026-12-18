@@ -463,6 +463,86 @@ describe('syncing reviews', () => {
   })
 })
 
+describe('verify (try a connection without committing to it)', () => {
+  it('passes for the right server, token and passphrase, and changes nothing', async () => {
+    await publish([note('A')])
+    const engine = make()
+    await engine.start()
+
+    await expect(engine.verify(CONFIG)).resolves.toBeUndefined()
+
+    expect(engine.status().configured).toBe(false)
+    expect(await store.getConfig()).toBeNull()
+    expect(await store.getDeck()).toBeNull()
+  })
+
+  it('passes when the computer has not sent the deck yet (nothing to check the passphrase against)', async () => {
+    const engine = make()
+    await engine.start()
+
+    await expect(engine.verify(CONFIG)).resolves.toBeUndefined()
+  })
+
+  it('a wrong token fails as "auth"', async () => {
+    const engine = make()
+    await engine.start()
+    remote.failNext = new SyncError('auth', 'Token recusado pelo servidor')
+
+    await expect(engine.verify(CONFIG)).rejects.toMatchObject({ kind: 'auth' })
+  })
+
+  it('a wrong passphrase fails as "passphrase"', async () => {
+    await publish([note('A')])
+    const engine = make()
+    await engine.start()
+
+    await expect(engine.verify({ ...CONFIG, passphrase: 'errada' })).rejects.toMatchObject({
+      kind: 'passphrase'
+    })
+  })
+
+  it('an unreachable server fails as "network"', async () => {
+    const engine = make()
+    await engine.start()
+    remote.failNext = new SyncError('network', 'Sem conexão com o servidor')
+
+    await expect(engine.verify(CONFIG)).rejects.toMatchObject({ kind: 'network' })
+  })
+
+  it('a failed check leaves a working connection exactly as it was', async () => {
+    const engine = await ready()
+    await engine.answer('A', 3, 1000)
+    remote.failNext = new SyncError('auth', 'Token recusado pelo servidor')
+
+    await expect(engine.verify({ ...CONFIG, token: 'outro' })).rejects.toBeInstanceOf(SyncError)
+
+    expect(engine.status()).toMatchObject({ configured: true, hasDeck: true, pending: 1 })
+    expect(await store.getConfig()).toEqual(CONFIG)
+  })
+
+  it('blank fields are refused before any network call', async () => {
+    const engine = make()
+    await engine.start()
+
+    await expect(engine.verify({ ...CONFIG, passphrase: '' })).rejects.toThrow(/preencha/i)
+    expect(remote.calls).toEqual([])
+  })
+})
+
+describe('serverUrl', () => {
+  it('is null until connected, then the address as saved', async () => {
+    const engine = make()
+    expect(engine.serverUrl()).toBeNull()
+    await engine.start()
+    await engine.configure({ ...CONFIG, serverUrl: ` ${CONFIG.serverUrl}/ ` })
+
+    expect(engine.serverUrl()).toBe(CONFIG.serverUrl)
+
+    await engine.configure(null)
+    expect(engine.serverUrl()).toBeNull()
+  })
+})
+
 describe('changing or removing the server', () => {
   it('another server starts clean: the old deck and reviews are not mixed with the new ones', async () => {
     const engine = await ready()
