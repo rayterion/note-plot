@@ -28,3 +28,5 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      # O app do celular precisa continuar compilando (o que vai para o servidor de sincronização).
+      - run: npm run build:mobile

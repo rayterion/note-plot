@@ -20,7 +20,7 @@
     "test:fast": "vitest run --exclude src/main/perf.test.ts --exclude src/main/adapters/ElectronUpdater.test.ts --exclude src/main/adapters/TransformersEmbedder.test.ts --exclude src/main/adapters/ChokidarFolderWatcher.test.ts",
     "check": "npm run typecheck && npm run lint && npm test",
     "test:watch": "vitest",
-    "test:e2e": "npm run build && playwright test",
+    "test:e2e": "npm run build && npm run build:mobile && playwright test",
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "dev:mobile": "vite --config vite.mobile.config.ts --host",
     "models:download": "node scripts/download-models.mjs",
