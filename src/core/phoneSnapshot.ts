@@ -1,13 +1,14 @@
 // O "baralho" que vai do computador para o celular: os cards da aba Estudos, os blocos que viram
-// seções, as configurações de estudo e o histórico de revisões.
+// seções e as configurações de estudo.
 //
 // O celular não tem pasta de notas: recebe isto (cifrado, ver shared/seal.ts), recria as notas na
-// memória e roda o mesmo serviço de estudo do computador. O que volta do celular são só revisões,
-// que nunca são editadas: juntar as duas pontas é uma união por id, sem conflito possível.
+// memória e roda o mesmo serviço de estudo do computador. As revisões NÃO vão aqui: viajam num canal
+// próprio (ver reviewSync.ts), porque nunca são editadas (juntar as duas pontas é uma união por id,
+// sem conflito) e porque estudar não deve obrigar a enviar o baralho inteiro de novo.
 
 import type { NoteView } from './board'
 import { contentHash } from './hash'
-import { isReview, isStudySettings } from './guards'
+import { isStudySettings } from './guards'
 import type { Block, Id, Review, StudyCardMeta, StudySettings } from './model'
 import { sortReviews } from './study'
 
@@ -36,7 +37,6 @@ export interface PhoneSnapshot {
   createdAt: string
   blocks: PhoneBlock[]
   cards: PhoneCard[]
-  reviews: Review[]
   settings: StudySettings
 }
 
@@ -44,7 +44,6 @@ export interface SnapshotSource {
   notes: NoteView[]
   blocks: Block[]
   cards: StudyCardMeta[]
-  reviews: Review[]
   settings: StudySettings
   now: Date
 }
@@ -55,7 +54,6 @@ export function buildSnapshot({
   notes,
   blocks,
   cards,
-  reviews,
   settings,
   now
 }: SnapshotSource): PhoneSnapshot {
@@ -76,7 +74,6 @@ export function buildSnapshot({
       }
     })
     .sort(byId)
-  const cardIds = new Set(phoneCards.map((c) => c.id))
   const usedBlocks = new Set(phoneCards.flatMap((c) => c.blockIds))
   return {
     version: SNAPSHOT_VERSION,
@@ -86,22 +83,20 @@ export function buildSnapshot({
       .map((b) => ({ id: b.id, name: b.name }))
       .sort(byId),
     cards: phoneCards,
-    reviews: sortReviews(reviews.filter((r) => cardIds.has(r.noteId))),
     settings: { ...settings }
   }
 }
 
 /**
  * Identifica o conteúdo do baralho (sem a hora em que foi montado): o computador só envia de novo
- * quando isto muda.
+ * quando isto muda. Revisões não entram: estudar não muda o baralho.
  */
 export function snapshotFingerprint(snapshot: PhoneSnapshot): string {
-  const { blocks, cards, reviews, settings } = snapshot
+  const { blocks, cards, settings } = snapshot
   return contentHash(
     JSON.stringify({
       blocks: [...blocks].sort(byId),
       cards: [...cards].sort(byId),
-      reviews: sortReviews(reviews),
       settings
     })
   )
@@ -134,8 +129,6 @@ export function isPhoneSnapshot(v: unknown): v is PhoneSnapshot {
     v.blocks.every(isPhoneBlock) &&
     Array.isArray(v.cards) &&
     v.cards.every(isPhoneCard) &&
-    Array.isArray(v.reviews) &&
-    v.reviews.every(isReview) &&
     isStudySettings(v.settings)
   )
 }

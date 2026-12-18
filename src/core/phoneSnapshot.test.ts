@@ -71,7 +71,6 @@ function build(over: Partial<Parameters<typeof buildSnapshot>[0]> = {}): PhoneSn
     notes: [note('A', { categoryIds: ['B1'] }), note('B')],
     blocks: [block('B1', 'Biologia'), block('B2', 'Vazio')],
     cards: [meta('A'), meta('B', { suspended: true })],
-    reviews: [review('R1', 'A', '2026-11-04T09:00:00.000Z')],
     settings: DEFAULT_STUDY_SETTINGS,
     now: NOW,
     ...over
@@ -121,17 +120,6 @@ describe('buildSnapshot', () => {
     expect(snap.cards[0]).toMatchObject({ suspended: false, addedAt: '2026-11-01T10:00:00.000Z' })
   })
 
-  it('drops reviews of notes that are not cards (deleted or moved out of Estudos)', () => {
-    const snap = build({
-      reviews: [
-        review('R1', 'A', '2026-11-04T09:00:00.000Z'),
-        review('R2', 'GONE', '2026-11-04T09:00:00.000Z')
-      ]
-    })
-
-    expect(snap.reviews.map((r) => r.id)).toEqual(['R1'])
-  })
-
   it('carries the study settings and the creation time', () => {
     const settings: StudySettings = { ...DEFAULT_STUDY_SETTINGS, newPerDay: 7, retention: 0.85 }
     const snap = build({ settings })
@@ -163,7 +151,11 @@ describe('snapshotFingerprint', () => {
     expect(snapshotFingerprint(a)).toBe(snapshotFingerprint(b))
   })
 
-  it('changes when a card text, a review, a block name or a setting changes', () => {
+  it('does not depend on reviews at all: studying never forces a new upload', () => {
+    expect('reviews' in build()).toBe(false)
+  })
+
+  it('changes when a card text, a block name, a card flag or a setting changes', () => {
     const base = snapshotFingerprint(build())
 
     expect(
@@ -171,7 +163,11 @@ describe('snapshotFingerprint', () => {
         build({ notes: [note('A', { text: 'outro', categoryIds: ['B1'] }), note('B')] })
       )
     ).not.toBe(base)
-    expect(snapshotFingerprint(build({ reviews: [] }))).not.toBe(base)
+    expect(
+      snapshotFingerprint(
+        build({ cards: [meta('A', { suspended: true }), meta('B', { suspended: true })] })
+      )
+    ).not.toBe(base)
     expect(snapshotFingerprint(build({ blocks: [block('B1', 'Bio')] }))).not.toBe(base)
     expect(
       snapshotFingerprint(build({ settings: { ...DEFAULT_STUDY_SETTINGS, newPerDay: 3 } }))
@@ -196,7 +192,6 @@ describe('parseSnapshot / isPhoneSnapshot', () => {
       JSON.stringify({ ...snap, version: 2 }),
       JSON.stringify({ ...snap, cards: 'x' }),
       JSON.stringify({ ...snap, cards: [{ id: 'A' }] }),
-      JSON.stringify({ ...snap, reviews: [{ id: 'R' }] }),
       JSON.stringify({ ...snap, settings: { retention: 'alta' } }),
       JSON.stringify({ ...snap, blocks: [{ id: 1 }] })
     ]) {
@@ -205,7 +200,7 @@ describe('parseSnapshot / isPhoneSnapshot', () => {
   })
 
   it('isPhoneSnapshot accepts an empty deck', () => {
-    expect(isPhoneSnapshot(build({ notes: [], cards: [], reviews: [] }))).toBe(true)
+    expect(isPhoneSnapshot(build({ notes: [], cards: [] }))).toBe(true)
   })
 })
 

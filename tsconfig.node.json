@@ -13,6 +13,7 @@
     "src/core/**/*",
     "src/shared/**/*",
     "e2e/**/*",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "server/**/*.ts"
   ]
 }

@@ -1,0 +1,19 @@
+# Servidor de sincronização do celular (Cloudflare Workers, plano gratuito).
+# Passo a passo e comandos: docs/PLANO-CELULAR.md (seção "Servidor").
+
+name = "note-plot-sync"
+main = "worker.ts"
+compatibility_date = "2026-11-01"
+
+# A página do celular (npm run build:mobile gera dist-mobile/). Só /api/* passa pelo Worker.
+[assets]
+directory = "../dist-mobile"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+# `wrangler d1 create note-plot-sync` imprime o database_id; cole aqui.
+[[d1_databases]]
+binding = "DB"
+database_name = "note-plot-sync"
+database_id = "COLE-O-ID-AQUI"
