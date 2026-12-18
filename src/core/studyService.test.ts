@@ -537,3 +537,112 @@ describe('memory (tinta)', () => {
     expect(ubuntu.memory([a]).A).toBeDefined()
   })
 })
+
+describe('exchange with the phone (data / importReviews)', () => {
+  const review = (id: string, noteId: string, at: string, rating: 1 | 2 | 3 | 4 = 3) => ({
+    id,
+    noteId,
+    at,
+    rating,
+    durationMs: 3000,
+    contentHash: contentHash(`conteúdo ${noteId}`),
+    installId: 'phone'
+  })
+
+  it('data() hands out the cards, every review and the settings, as they are now', async () => {
+    const study = createStudy(deps())
+    const notes = [note('A'), note('B')]
+    await study.load(notes)
+    await study.review(notes[0]!, 3, 1000)
+    await study.suspend('B', true)
+
+    const data = study.data()
+
+    expect(data.cards.map((c) => [c.id, c.suspended])).toEqual([
+      ['A', false],
+      ['B', true]
+    ])
+    expect(data.reviews).toHaveLength(1)
+    expect(data.reviews[0]).toMatchObject({ noteId: 'A', rating: 3 })
+    expect(data.settings).toEqual(study.settings())
+  })
+
+  it('data() is a copy: changing it never changes the study state', async () => {
+    const study = createStudy(deps())
+    await study.load([note('A')])
+
+    study.data().cards.length = 0
+    study.data().reviews.push(review('X', 'A', '2026-11-03T09:00:00.000Z'))
+
+    expect(study.data().cards).toHaveLength(1)
+    expect(study.data().reviews).toHaveLength(0)
+  })
+
+  it('a review that came from the phone is written to disk and counts for the card', async () => {
+    const study = createStudy(deps())
+    const notes = [note('A')]
+    await study.load(notes)
+
+    const added = await study.importReviews([review('P1', 'A', '2026-11-03T09:00:00.000Z')])
+
+    expect(added).toBe(1)
+    expect(repo.reviews.items.has('P1')).toBe(true)
+    expect(study.queue(notes)).toEqual([])
+    expect(study.badge(notes[0]!)).toMatchObject({ status: 'scheduled' })
+  })
+
+  it('importing the same reviews again adds nothing (idempotent) and does not touch the disk', async () => {
+    const study = createStudy(deps())
+    await study.load([note('A')])
+    await study.importReviews([review('P1', 'A', '2026-11-03T09:00:00.000Z')])
+    const writes = repo.reviews.items.size
+
+    const again = await study.importReviews([
+      review('P1', 'A', '2026-11-03T09:00:00.000Z'),
+      review('P2', 'A', '2026-11-03T09:30:00.000Z')
+    ])
+
+    expect(again).toBe(1)
+    expect(repo.reviews.items.size).toBe(writes + 1)
+  })
+
+  it('an imported review is not undoable: undo only takes back what was done here', async () => {
+    const study = createStudy(deps())
+    await study.load([note('A')])
+    await study.importReviews([review('P1', 'A', '2026-11-03T09:00:00.000Z')])
+
+    await expect(study.undo()).resolves.toBeNull()
+    expect(repo.reviews.items.has('P1')).toBe(true)
+  })
+
+  it('the history replays in time order whichever order the reviews arrive', async () => {
+    const early = review('P1', 'A', '2026-11-02T09:00:00.000Z', 1)
+    const late = review('P2', 'A', '2026-11-03T09:00:00.000Z', 3)
+    const forward = createStudy(deps())
+    await forward.load([note('A')])
+    await forward.importReviews([early, late])
+    const backward = createStudy(deps({ repo: memoryStudy() }))
+    await backward.load([note('A')])
+    await backward.importReviews([late, early])
+
+    expect(backward.badge(note('A'))).toEqual(forward.badge(note('A')))
+  })
+
+  it('an import counts as a change for the next reload check (the window gets refreshed)', async () => {
+    const study = createStudy(deps())
+    const notes = [note('A')]
+    await study.load(notes)
+
+    await study.importReviews([review('P1', 'A', '2026-11-03T09:00:00.000Z')])
+
+    // O estado em memória já tem a revisão: reler a pasta não acusa mudança "por fora".
+    await expect(study.reload(notes)).resolves.toBe(false)
+  })
+
+  it('imports nothing and writes nothing for an empty list', async () => {
+    const study = createStudy(deps())
+    await study.load([note('A')])
+
+    await expect(study.importReviews([])).resolves.toBe(0)
+  })
+})

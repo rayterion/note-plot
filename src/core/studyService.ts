@@ -80,6 +80,19 @@ export interface StudyService {
   bury(noteId: Id): Promise<void>
   settings(): StudySettings
   updateSettings(patch: Partial<StudySettings>): Promise<StudySettings>
+  /** Cópia do estado de estudo agora (cards, histórico e configurações): o que vai para o celular. */
+  data(): StudyData
+  /**
+   * Grava as revisões que chegaram de fora (do celular) e já as conta no estado. Ignora as que já
+   * existem (por id); devolve quantas eram novas. Não entram no "desfazer".
+   */
+  importReviews(reviews: Review[]): Promise<number>
+}
+
+export interface StudyData {
+  cards: StudyCardMeta[]
+  reviews: Review[]
+  settings: StudySettings
 }
 
 export interface StudyDeps {
@@ -352,6 +365,22 @@ export function createStudy({
       }),
 
     settings: () => settings,
+
+    data: () => ({
+      cards: [...metas.values()].map((m) => ({ ...m })).sort((a, b) => a.id.localeCompare(b.id)),
+      reviews: sortReviews([...byNote.values()].flat()).map((r) => ({ ...r })),
+      settings: { ...settings }
+    }),
+
+    async importReviews(incoming) {
+      const known = new Set([...byNote.values()].flatMap((rs) => rs.map((r) => r.id)))
+      const fresh = sortReviews(incoming.filter((r) => !known.has(r.id)))
+      if (fresh.length === 0) return 0
+      for (const review of fresh) await repo.reviews.add(review)
+      indexReviews([...byNote.values(), fresh].flat())
+      fingerprint = currentFingerprint()
+      return fresh.length
+    },
 
     async updateSettings(patch) {
       const next = validate({ ...settings, ...patch })

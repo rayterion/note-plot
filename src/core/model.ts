@@ -89,6 +89,16 @@ export interface LocalConfig {
   recentFolders: string[]
   /** Identifica esta máquina nas revisões (Fase 7). */
   installId?: string
+  /** Sincronização com o celular. Só nesta máquina: o token nunca vai para a pasta de notas. */
+  phoneSync?: PhoneSyncConfig
+}
+
+/** Como falar com o servidor de sincronização do celular (server/). */
+export interface PhoneSyncConfig {
+  serverUrl: string
+  token: string
+  /** Cifra o baralho: o servidor só guarda texto ilegível. */
+  passphrase: string
 }
 
 // ---- Revisão espaçada (Fase 7) ----

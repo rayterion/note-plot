@@ -38,6 +38,57 @@ describe('JsonLocalConfigStore', () => {
   })
 })
 
+describe('phone sync settings', () => {
+  const phoneSync = { serverUrl: 'https://sync.example.test', token: 'tok', passphrase: 'frase' }
+
+  it('are saved and loaded with the rest of the config', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+
+    await store.save({ lastFolder: '/notas', recentFolders: ['/notas'], phoneSync })
+
+    expect(await store.load()).toEqual({
+      lastFolder: '/notas',
+      recentFolders: ['/notas'],
+      phoneSync
+    })
+  })
+
+  it('are absent by default, and saving without them removes them', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+    await store.save({ lastFolder: null, recentFolders: [], phoneSync })
+
+    await store.save({ lastFolder: null, recentFolders: [] })
+
+    expect((await store.load()).phoneSync).toBeUndefined()
+  })
+
+  it('are ignored when incomplete or of the wrong type', async () => {
+    const dir = await tempDir()
+    const file = join(dir, 'config.json')
+    for (const bad of [
+      { serverUrl: 'https://x.test', token: 'tok' },
+      { serverUrl: 1, token: 'tok', passphrase: 'f' },
+      'texto',
+      null
+    ]) {
+      await writeFile(file, JSON.stringify({ lastFolder: null, recentFolders: [], phoneSync: bad }))
+      expect((await new JsonLocalConfigStore(file).load()).phoneSync).toBeUndefined()
+    }
+  })
+
+  it('survive ensureInstallId (it must not wipe what it does not know)', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+    await store.save({ lastFolder: null, recentFolders: [], phoneSync })
+
+    await ensureInstallId(store)
+
+    expect((await store.load()).phoneSync).toEqual(phoneSync)
+  })
+})
+
 describe('installId', () => {
   it('is created once per machine and kept', async () => {
     const dir = await tempDir()

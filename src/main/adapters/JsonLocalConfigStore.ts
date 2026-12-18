@@ -1,8 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
-import type { LocalConfig } from '../../core/model'
+import type { LocalConfig, PhoneSyncConfig } from '../../core/model'
 import type { LocalConfigStore } from '../../core/ports'
 import { writeFileAtomic } from './atomicWrite'
+
+function readPhoneSync(value: unknown): PhoneSyncConfig | undefined {
+  if (typeof value !== 'object' || value === null) return undefined
+  const { serverUrl, token, passphrase } = value as Record<string, unknown>
+  return typeof serverUrl === 'string' &&
+    typeof token === 'string' &&
+    typeof passphrase === 'string'
+    ? { serverUrl, token, passphrase }
+    : undefined
+}
 
 /** Config local da máquina. O caminho vem de fora (userData do Electron). */
 export class JsonLocalConfigStore implements LocalConfigStore {
@@ -21,7 +31,8 @@ export class JsonLocalConfigStore implements LocalConfigStore {
       recentFolders: Array.isArray(raw.recentFolders)
         ? raw.recentFolders.filter((f): f is string => typeof f === 'string')
         : [],
-      ...(typeof raw.installId === 'string' ? { installId: raw.installId } : {})
+      ...(typeof raw.installId === 'string' ? { installId: raw.installId } : {}),
+      ...(readPhoneSync(raw.phoneSync) ? { phoneSync: readPhoneSync(raw.phoneSync) } : {})
     }
   }
 

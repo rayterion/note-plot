@@ -59,6 +59,13 @@ describe('rememberFolder', () => {
     expect(config.recentFolders[0]).toBe('/f14')
   })
 
+  it('keeps every other setting of this machine (install id, phone sync)', () => {
+    const phoneSync = { serverUrl: 'https://x.test', token: 't', passphrase: 'p' }
+    const config = { lastFolder: null, recentFolders: [], installId: 'abc', phoneSync }
+
+    expect(rememberFolder(config, '/notas')).toMatchObject({ installId: 'abc', phoneSync })
+  })
+
   it('does not mutate the input', () => {
     const config = { lastFolder: null, recentFolders: ['/x'] }
     rememberFolder(config, '/y')
