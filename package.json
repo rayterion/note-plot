@@ -23,6 +23,7 @@
     "test:e2e": "npm run build && npm run build:mobile && playwright test",
     "build:mobile": "vite build --config vite.mobile.config.ts",
     "dev:mobile": "vite --config vite.mobile.config.ts --host",
+    "deploy:server": "npm run build:mobile && wrangler deploy --config server/wrangler.toml",
     "verify:worker": "node scripts/verify-worker.mjs",
     "models:download": "node scripts/download-models.mjs",
     "dist:linux": "npm run build && electron-builder --linux",

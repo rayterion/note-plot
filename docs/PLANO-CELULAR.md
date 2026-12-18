@@ -1,178 +1,98 @@
-# Note Plot — Plano para o celular
+# Note Plot no celular (iPhone)
 
-Dois objetivos: **ter os arquivos também no celular** e **ter uma versão do app para o celular**.
-Nada daqui está implementado. As escolhas de tecnologia abaixo são recomendações; as decisões em
-aberto estão no fim, e nada é fixado antes de você responder.
+O celular só **estuda**: mostra os cards da aba Estudos como o Anki, você revela, responde Errei / Difícil / Bom / Fácil, e as respostas voltam para o computador. Sem canvas, sem editar. As decisões e o porquê estão na decisão 71 de [PROJETO.md](PROJETO.md).
 
-## Ponto de partida
+**Custo: zero.** Nada de conta da Apple nem de Mac. O servidor roda no plano gratuito da Cloudflare (confira os limites em [developers.cloudflare.com/workers/platform/pricing](https://developers.cloudflare.com/workers/platform/pricing/): um estudante sozinho fica muito abaixo, mas os números são deles e mudam).
 
-O que já existe ajuda bastante:
+## Como funciona
 
-- **A pasta é a fonte da verdade** e o app só aponta para ela. Qualquer coisa que copie a pasta para o
-  celular já entrega as notas, legíveis em qualquer editor.
-- **O formato já tolera duas máquinas:** um arquivo por nota, por bloco e por fio; uma revisão por
-  arquivo, nunca editada; escrita atômica; conflito detectado pelo hash do texto. Foi pensado para
-  Windows e Ubuntu na mesma pasta e vale igual para um celular.
-- **O núcleo não depende do Electron.** `src/core` é TypeScript puro atrás de interfaces
-  (`NoteRepository`, `MetadataRepository`, `StudyRepository`, `FolderWatcher`, `TextIndex`,
-  `Scheduler`), e `createSession` (`src/main/session.ts`) recebe tudo por parâmetro. Trocar os
-  adaptadores de disco é o trabalho principal; as regras (fila de estudo, busca, lixeira, histórico)
-  vêm de graça.
+```
+ Computador (Note Plot)                 Servidor (Worker + D1)                iPhone (PWA)
+ ┌──────────────────────┐   baralho     ┌───────────────────┐   baralho    ┌───────────────────┐
+ │ pasta de notas       │ ── cifrado ─▶ │ só texto ilegível │ ── cifrado ─▶│ IndexedDB         │
+ │ aba Estudos          │               │                   │              │ mesmo motor FSRS  │
+ │                      │ ◀─ revisões ─▶│ revisões (ids,    │◀─ revisões ─▶│ responde offline  │
+ └──────────────────────┘               │ hora, nota)       │              └───────────────────┘
+                                        └───────────────────┘
+```
 
-O que não serve no celular como está:
+- O **baralho** (cards, blocos, configurações de estudo) é cifrado no computador com a sua **frase-senha** e só o celular consegue abrir. O servidor nunca vê as notas.
+- As **revisões** andam nos dois sentidos e só se acrescentam. Estudar no celular e no computador no mesmo dia dá o mesmo resultado nos dois, sem conflito.
+- O celular **funciona sem internet**: responde e guarda; envia quando a rede volta.
 
-- **O canvas infinito.** Arrastar cartões e puxar fios numa tela de 6 polegadas é ruim. O celular
-  precisa de telas próprias.
-- **Os adaptadores de Node:** `fs`, chokidar, área de transferência do Electron e o atualizador.
-- **A busca por significado:** o modelo tem ~118 MB e roda num worker do Node. Fica desligada no
-  celular na primeira versão.
+## Montar o servidor (uma vez, ~10 minutos)
 
-## Parte 1 — Os arquivos no celular
+Tudo roda de dentro desta pasta (nada é instalado fora dela). O `wrangler` já vem nas dependências do projeto.
 
-O app continua sem fazer sync (princípio do projeto). Quem leva a pasta até o celular é uma
-ferramenta de sync, e o app do celular abre a pasta local, como o do computador.
+1. **Conta grátis na Cloudflare:** [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). Se pedirem cartão no cadastro, confira na página de preços acima antes de continuar.
+2. **Entrar pelo terminal:** `npx wrangler login` (abre o navegador).
+3. **Criar o banco:** `npx wrangler d1 create note-plot-sync`. Copie o `database_id` que ele imprime e cole em [server/wrangler.toml](../server/wrangler.toml), no lugar de `COLE-O-ID-AQUI`.
+4. **Criar as tabelas:** `npx wrangler d1 execute note-plot-sync --remote --file server/schema.sql --config server/wrangler.toml`
+5. **Publicar:** `npm run deploy:server`. No fim ele imprime o endereço, algo como `https://note-plot-sync.SEU-USUARIO.workers.dev`. Esse endereço serve a página do celular **e** a API. Enquanto não houver token (próximo passo), o servidor recusa tudo: é seguro.
+6. **Criar o token** (a senha de acesso ao servidor). Gere um aleatório e guarde num gerenciador de senhas:
+   ```bash
+   node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
+   npx wrangler secret put TOKEN --config server/wrangler.toml   # cole o token quando pedir
+   ```
 
-| Opção                                               | Como funciona                                                                                                                 | A favor                                                                                                             | Contra                                                                                                                                       |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Syncthing** (recomendada no Android)           | Sincroniza a pasta direto entre os aparelhos, sem nuvem. No Android, pelo app Syncthing-Fork.                                 | Grátis, sem conta, sem limite; a pasta no celular é uma pasta de verdade; funciona na rede de casa e pela internet. | Precisa instalar e parear nos dois lados; só sincroniza com os dois aparelhos ligados; no iPhone depende de app de terceiros com restrições. |
-| **B. Nuvem + app de espelho**                       | A pasta fica no Google Drive, OneDrive ou Dropbox (como o `G:/notas` de hoje) e um app no celular a espelha numa pasta local. | Aproveita a nuvem que você já usa; sincroniza com o computador desligado.                                           | Mais uma peça para configurar; conflitos viram cópias "(1)"; os apps de espelho têm versões pagas.                                           |
-| **C. O app do celular fala com a nuvem**            | O app lê e grava direto na API do Google Drive (ou outra), com login.                                                         | Nada para instalar além do app.                                                                                     | O app passa a fazer sync, contra o princípio; login, cota e modo offline viram responsabilidade do app; prende a um provedor.                |
-| **D. iCloud Drive** (só iPhone)                     | A pasta fica no iCloud e o app a abre pelo seletor de arquivos do sistema.                                                    | É o caminho natural no iPhone.                                                                                      | No Windows e no Ubuntu o iCloud é fraco ou não existe.                                                                                       |
-| **E. Sync pela rede local, feito pelo próprio app** | O app do computador serve a pasta na rede de casa e o do celular troca arquivos com ele.                                      | Sem terceiros.                                                                                                      | Só funciona em casa; é escrever um sync do zero, com todos os riscos.                                                                        |
+Para a Cloudflare não receber estatísticas de uso do `wrangler`: `export WRANGLER_SEND_METRICS=false`.
 
-**Recomendação:** A (Syncthing) se o celular é Android; B se você prefere manter tudo no Google
-Drive. C e E ficam de fora: reescrevem o que ferramentas maduras já fazem e criam risco de perda de
-dados.
+## Ligar o computador
 
-### O que o app precisa aguentar com um sync no meio
+No Note Plot: aba Estudos → **Configurações de estudo** → seção **Sincronizar com o celular**. Cole o endereço, o token e invente uma **frase-senha** (anote junto do token; se perder, não há como recuperar, só configurar de novo). **Ligar**. Daí em diante ele sincroniza sozinho: ao abrir a pasta, a cada 3 minutos e 5 segundos depois de qualquer mudança. **Sincronizar agora** força.
 
-São mudanças pequenas no núcleo, úteis também no computador (o Drive já causa isso hoje):
+## Ligar o iPhone
 
-- [ ] **.txt que chega antes do metadado.** Hoje um .txt sem metadado vira nota órfã na hora, com id
-      novo. Se o sync entrega o .txt segundos antes do `.json`, a nota aparece duplicada. Regra nova:
-      um .txt com nome do app (`<ULID>-slug.txt`) espera o metadado dele por um tempo (duas releituras)
-      antes de ser adotado; só .txt com nome livre é adotado na hora.
-- [ ] **Cópias de conflito do sync** (`nota.sync-conflict-….txt`, `nota (1).txt`): o .txt aparece
-      como nota nova, o que é aceitável (nada se perde e fica à vista). Já um
-      `.noteplot/notes/<id>.sync-conflict-….json` hoje seria lido como outra entidade com o mesmo id.
-      Regra nova: metadado só vale se o nome do arquivo é `<id>.json` com o mesmo id de dentro; os
-      outros são ignorados e mantidos.
-- [ ] **Releitura ao voltar para o app.** No celular não há vigia de pasta confiável: reler ao abrir,
-      ao voltar do segundo plano e por um botão "Atualizar".
-- [ ] **Pastas que não precisam viajar:** `.noteplot/ai/` (modo IA) pode ficar fora do sync. Documentar
-      o padrão de exclusão para cada ferramenta.
-- [ ] **Teste de duas máquinas com atraso:** estender os testes que já simulam Windows + Ubuntu para
-      entregar os arquivos fora de ordem e com cópias de conflito.
+1. No **Safari** do iPhone, abra o endereço do servidor.
+2. Toque em **Compartilhar** → **Adicionar à Tela de Início** → **Adicionar**. (Precisa ser pelo Safari; o ícone abre o app em tela cheia.)
+3. Abra o ícone. O endereço já vem preenchido; digite o **token** e a **frase-senha** e toque em **Conectar**.
+4. Pronto: os baralhos (um por bloco de Estudos) aparecem com quantos cards vencem hoje. Toque em um baralho, ou em **Estudar tudo**.
 
-Revisões (um arquivo por revisão), histórico de versões e lixeira já são seguros: só criam arquivos
-novos.
+Dica: cole o token e a frase do gerenciador de senhas do iPhone para não digitar.
 
-## Parte 2 — O app do celular
+## Usar
 
-| Opção                               | O que é                                                                                                             | Reaproveita                                                                                                         | Custo                                                                                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A. Capacitor** (recomendada)      | O mesmo código web (React + TypeScript) dentro de um app nativo, com plugins para arquivos e área de transferência. | Núcleo inteiro, store da janela, editor, revisão, busca e estilos. Só as telas novas e os adaptadores são escritos. | Sensação um pouco menos nativa; acesso a pastas fora do app exige permissão especial no Android.                                                |
-| B. React Native / Expo              | App nativo em React.                                                                                                | Só o núcleo (`src/core`). Toda a interface é reescrita; o React Flow e o CodeMirror não rodam ali.                  | Bem mais trabalho; duas interfaces para manter.                                                                                                 |
-| C. PWA (site instalável)            | O app roda no navegador do celular.                                                                                 | Quase tudo.                                                                                                         | O navegador do celular não dá acesso estável a uma pasta do aparelho (a confirmar por versão); sem isso não há como abrir a pasta sincronizada. |
-| D. Nativo (Kotlin/Swift) ou Flutter | App escrito do zero.                                                                                                | Nada: núcleo e regras seriam reescritos e teriam de dar os mesmos resultados (FSRS, busca, histórico).              | O maior custo e o maior risco de as duas versões divergirem.                                                                                    |
+- **Revisar:** toque no card (ou em _Mostrar resposta_) e escolha como foi. O botão mostra quando o card volta ("1 d", "8 d"). **↶** desfaz a última resposta enquanto ela ainda não foi enviada.
+- **Atualizar:** o app sincroniza ao abrir, ao voltar para ele, ao terminar uma revisão e a cada 5 minutos. O botão ⟳ força.
+- **Ajustes (⚙):** mostra o servidor, o que está esperando para enviar, permite trocar o token/frase e desconectar.
 
-**Recomendação:** A. A arquitetura do projeto (núcleo atrás de interfaces) foi feita para trocar
-adaptadores, e é isso que o Capacitor pede.
+## Limites conhecidos
 
-### O que o celular faz na primeira versão
+- **Só estudar:** editar, suspender, adiar e buscar são do computador. Mudou um card lá? Chega ao celular na próxima sincronização, e o histórico de respostas fica.
+- **Desfazer** não vale para uma resposta que já foi enviada ao servidor (ela voltaria): no computador o app avisa; no celular o botão fica desativado.
+- **As revisões não são cifradas** no servidor (só têm ids, hora e nota). O texto das notas é.
+- **Uma pasta por servidor.** Duas pastas diferentes sincronizando no mesmo servidor misturam os baralhos.
+- **Tema claro apenas.**
+- **iOS e dados do site:** o app instalado na Tela de Início é isento da limpeza de 7 dias do Safari para sites comuns, e o app pede armazenamento persistente. Se o iOS ainda assim limpar os dados, é só conectar de novo: o baralho e o histórico estão no computador e no servidor. Respostas ainda não enviadas nessa hora seriam perdidas; por isso o app envia a cada volta ao primeiro plano.
 
-Pensado para os dois usos do app, sem o canvas:
+## Ideias para depois
 
-1. **Buscar e copiar** (tela inicial): a busca de sempre, com os filtros; tocar copia o prompt,
-   segurar abre. É o uso diário dos prompts.
-2. **Revisar** (aba Estudos): a sessão de revisão inteira, com pergunta, lacunas e as quatro
-   respostas. Revisar no tempo livre é o maior ganho de ter o app no bolso.
-3. **Ler e editar** uma nota em tela cheia, com tags, tarefas (caixinhas) e destaque.
-4. **Captura rápida:** nota nova em dois toques; ela cai na coluna de entrada do canvas e é
-   arrumada depois no computador.
-5. **Lista por categoria** no lugar do canvas: blocos como seções, notas dentro deles.
+App de loja (Capacitor, US$ 99/ano da Apple, precisa de Mac ou macOS na nuvem; o código web já serve), tema escuro, link/QR que configura o celular sem digitar o token, importar `.apkg` do Anki, suspender/adiar no celular.
 
-Fica para depois: canvas no celular (só leitura, com pinça para zoom), busca por significado, modo
-IA, atualização automática.
+## Para quem mexe no código
 
-### Fases
+| Parte                                       | Onde                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| Baralho, cifra, ciclo de sync, cliente HTTP | `src/core/phoneSnapshot.ts`, `seal.ts`, `sync.ts`, `phoneSync.ts`; `src/shared/httpSyncRemote.ts` |
+| Servidor                                    | `server/` (`handler.ts`, `d1Store.ts`, `worker.ts`, `wrangler.toml`, `schema.sql`)                |
+| App do celular                              | `src/mobile/` (`engine/` sem tela, `ui/` telas, `public/` manifest e service worker)              |
+| Seção no computador                         | `src/renderer/src/study/PhoneSyncSection.tsx`, `src/main/session.ts`                              |
 
-**Fase A — Preparar o núcleo (no computador, sem celular ainda)**
+```bash
+npm run build:mobile      # gera dist-mobile/ (o que o servidor entrega)
+npm run dev:mobile        # app do celular com recarga, para mexer na tela
+npm test                  # inclui servidor, motor, telas e duas pontas conversando
+npm run verify:worker     # roda o Worker no runtime da Cloudflare (workerd + D1 local), sem conta
+npm run test:e2e          # inclui e2e/mobile.spec.ts: o PWA no Chrome com tela de iPhone, offline e KaTeX
+NOTE_PLOT_MOBILE_SHOTS=/pasta npx playwright test e2e/mobile.spec.ts   # salva prints de cada tela
+```
 
-- [ ] Tirar `session.ts` e o contrato `NotePlotApi` de `src/main` para um lugar neutro; a janela
-      passa a poder falar com a sessão direto (sem IPC), que é como o celular vai rodar.
-- [ ] Testes de contrato para as interfaces (`NoteRepository`, `EntityRepository`, `TrashRepository`,
-      `HistoryRepository`, `ReviewRepository`): a mesma bateria roda nos adaptadores de disco de hoje
-      e vai rodar nos do celular.
-- [ ] As regras de sync da Parte 1 (.txt antes do metadado, cópias de conflito).
+O `e2e/mobile.spec.ts` usa o Google Chrome instalado no sistema (não baixa navegador). Ele **não** substitui testar no iPhone de verdade (Safari tem particularidades): depois de publicar, confira o roteiro curto abaixo.
 
-**Fase B — Esqueleto do app**
+### Roteiro no iPhone, a cada versão
 
-- [ ] Projeto Capacitor dentro do repositório, com o build web próprio (sem Electron).
-- [ ] Adaptadores de arquivo do celular atrás das mesmas interfaces, passando nos testes de contrato.
-- [ ] Escolher a pasta e lembrar dela; permissão de acesso no Android.
-- [ ] Sem vigia de pasta: releitura ao voltar para o app.
-
-**Fase C — Telas**
-
-- [ ] Buscar e copiar; ler e editar; captura rápida.
-- [ ] Revisão (reaproveita `ReviewSession` com layout de toque).
-- [ ] Lista por categoria; tags, tarefas e destaques.
-
-**Fase D — Uso real**
-
-- [ ] Instalar no seu celular (APK direto, sem loja) e usar por duas semanas com a pasta de verdade.
-- [ ] Medir: abrir a pasta, buscar e reler com as suas notas; bateria com o sync ligado.
-- [ ] Só então decidir sobre loja, iPhone e canvas no celular.
-
-### Testes
-
-- **Núcleo:** os testes de hoje continuam valendo sem mudança (é o mesmo código).
-- **Adaptadores:** bateria de contrato, no computador e num emulador.
-- **Telas:** testes de componente como os de hoje; ponta a ponta no build web com tela de celular.
-- **Sync:** duas sessões na mesma pasta com entrega atrasada, fora de ordem e com cópias de conflito.
-- **No aparelho:** roteiro manual curto a cada versão (abrir, editar nos dois lados, revisar offline,
-  voltar a ter rede).
-
-### Riscos
-
-- **Acesso à pasta no Android.** Uma pasta sincronizada fora da área do app pede a permissão de
-  "acesso a todos os arquivos" ou o seletor de pastas do sistema, que é mais lento. Com APK instalado
-  direto isso é simples; na loja, a permissão pede justificativa. Validar logo na Fase B.
-- **iPhone.** Compilar exige um Mac e conta de desenvolvedor paga, e o Syncthing lá é limitado. Se o
-  seu celular é iPhone, a Parte 1 muda (iCloud) e o custo sobe.
-- **Editar a mesma nota nos dois aparelhos sem sync no meio.** O sync cria uma cópia de conflito; o
-  app mostra as duas e nada se perde, mas alguém tem de juntar à mão.
-- **Pasta grande.** Milhares de arquivos pequenos em `.noteplot/reviews` deixam o sync mais lento; a
-  compactação do histórico de revisões (ideia já anotada) passa a valer mais a pena.
-
-## Decisões em aberto
-
-Marquei a recomendada em cada uma. Responda com as letras (ex.: "1A 2A 3A 4A 5A").
-
-1. **Qual é o seu celular?**
-   - A. Android (recomendada, se for o seu caso: é o caminho mais simples)
-   - B. iPhone
-   - C. Os dois
-   - D. Outra resposta
-2. **Como os arquivos chegam ao celular?**
-   - A. Syncthing, direto entre os aparelhos (recomendada)
-   - B. Google Drive (ou outra nuvem) com um app de espelho no celular
-   - C. O app do celular fala direto com a nuvem
-   - D. iCloud Drive (só se a resposta 1 for iPhone)
-   - E. Outra resposta
-3. **Como o app do celular é feito?**
-   - A. Capacitor, reaproveitando o código atual (recomendada)
-   - B. React Native
-   - C. PWA
-   - D. Outra resposta
-4. **O que entra na primeira versão?**
-   - A. Buscar e copiar, revisar, ler e editar, captura rápida e lista por categoria, sem canvas
-     (recomendada)
-   - B. O mesmo, mais o canvas só para olhar
-   - C. Só leitura e revisão, sem editar
-   - D. Outra resposta
-5. **Como você instala?**
-   - A. APK direto no seu aparelho, sem loja (recomendada para começar)
-   - B. Loja (Play Store / App Store) desde o início
-   - C. Outra resposta
+1. Abrir o ícone: carrega e mostra os baralhos.
+2. Modo avião → fechar e abrir o app → ainda abre; responder um card.
+3. Desligar o modo avião → ⟳: "para enviar" some.
+4. No computador, _Sincronizar agora_: a resposta aparece como revisada.
+5. Estudar no computador, voltar ao iPhone: o card sai da fila.

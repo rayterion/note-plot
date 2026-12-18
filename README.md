@@ -16,7 +16,9 @@ Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fa
 - **Áreas:** "Nova área", ou selecione cartões e "Agrupar em área" (Ctrl+G). A área tem a cor que você escolher; arraste a aba para levar tudo o que está dentro, e as alças da borda mudam o tamanho. De longe, o nome dela aparece grande. `área:nome` na busca acha o que está dentro.
 - **De longe:** no zoom mais afastado cada cartão vira cor com ícone ou inicial, e os nomes de blocos e áreas continuam legíveis. Passe o mouse num cartão para espiar. O menu **Visão** liga a cor do bloco nas notas sem cor e o minimapa.
 
-Detalhes nas decisões 58 a 65, 69 e 70 de [docs/PROJETO.md](docs/PROJETO.md). Plano para o celular: [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+- **No iPhone:** os cards de Estudos viram um app de revisão (PWA, sem custo): revele, responda Errei/Difícil/Bom/Fácil, estude sem internet, e as respostas voltam para o computador. As notas vão cifradas por uma frase-senha. Em **Configurações de estudo → Sincronizar com o celular**; como montar o servidor e instalar no iPhone está em [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+
+Detalhes nas decisões 58 a 65, 69, 70 e 71 de [docs/PROJETO.md](docs/PROJETO.md).
 
 ## Usar com uma IA
 
@@ -36,7 +38,9 @@ Se o terminal tiver `ELECTRON_RUN_AS_NODE=1` (alguns hosts, como o VS Code, defi
 ```bash
 npm test               # unidade + integração (Vitest)
 npm run test:fast      # o mesmo, sem os testes lentos (desempenho, modelo, atualizador, observador): ~4 s
-npm run test:e2e       # ponta a ponta no Electron (Playwright); sem janela na tela no Linux
+npm run test:e2e       # ponta a ponta no Electron e no app do celular (Playwright; o do celular usa o Chrome do sistema); sem janela na tela no Linux
+npm run verify:worker  # roda o servidor de sincronização no runtime da Cloudflare (workerd + D1 local), sem conta
+npm run build:mobile   # gera o app do celular em dist-mobile/ (npm run dev:mobile para mexer na tela)
 npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
 npm run check          # typecheck + lint + testes, como no CI
 ```
