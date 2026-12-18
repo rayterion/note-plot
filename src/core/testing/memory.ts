@@ -22,9 +22,12 @@ import type {
   MetadataRepository,
   NoteRepository,
   NoteVersion,
+  RemoteDeck,
+  RemoteReviewPage,
   ReviewRepository,
   Scheduler,
   StudyRepository,
+  SyncRemote,
   TextHit,
   TextIndex,
   TrashEntry,
@@ -320,5 +323,56 @@ export class MemoryAiChannel implements AiChannel {
   }
   async writeGuide(markdown: string) {
     this.guide = markdown
+  }
+}
+
+/** Servidor de sincronização na memória (sem HTTP): o mesmo contrato do servidor de verdade. */
+export class MemoryRemote implements SyncRemote {
+  deck: RemoteDeck | null = null
+  reviews: Review[] = []
+  /** Chamadas feitas, na ordem (para testar o que foi ou não enviado). */
+  calls: string[] = []
+  /** Quando preenchido, a próxima chamada rejeita com este erro (uma vez). */
+  failNext: Error | null = null
+  private clock = 0
+
+  private maybeFail(): void {
+    if (this.failNext) {
+      const error = this.failNext
+      this.failNext = null
+      throw error
+    }
+  }
+
+  async ping(): Promise<void> {
+    this.calls.push('ping')
+    this.maybeFail()
+  }
+
+  async getDeck(knownFingerprint?: string): Promise<RemoteDeck | 'unchanged' | null> {
+    this.calls.push('getDeck')
+    this.maybeFail()
+    if (!this.deck) return null
+    return this.deck.fingerprint === knownFingerprint ? 'unchanged' : { ...this.deck }
+  }
+
+  async putDeck(sealed: string, fingerprint: string): Promise<void> {
+    this.calls.push('putDeck')
+    this.maybeFail()
+    this.deck = { sealed, fingerprint, updatedAt: new Date(++this.clock).toISOString() }
+  }
+
+  async pushReviews(reviews: Review[]): Promise<void> {
+    this.calls.push(`pushReviews:${reviews.length}`)
+    this.maybeFail()
+    for (const r of reviews) if (!this.reviews.some((x) => x.id === r.id)) this.reviews.push(r)
+  }
+
+  async pullReviews(after: number, limit = 500): Promise<RemoteReviewPage> {
+    this.calls.push(`pullReviews:${after}`)
+    this.maybeFail()
+    const slice = this.reviews.slice(after, after + limit + 1)
+    const page = slice.slice(0, limit)
+    return { reviews: page, cursor: after + page.length, more: slice.length > limit }
   }
 }

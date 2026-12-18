@@ -4,7 +4,7 @@
 import type { Review } from '../src/core/model'
 
 export interface StoredSnapshot {
-  /** Texto cifrado (ver src/shared/seal.ts): o servidor nunca vê as notas. */
+  /** Texto cifrado (ver src/core/seal.ts): o servidor nunca vê as notas. */
   sealed: string
   fingerprint: string
   updatedAt: string

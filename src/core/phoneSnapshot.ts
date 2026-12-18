@@ -1,7 +1,7 @@
 // O "baralho" que vai do computador para o celular: os cards da aba Estudos, os blocos que viram
 // seções e as configurações de estudo.
 //
-// O celular não tem pasta de notas: recebe isto (cifrado, ver shared/seal.ts), recria as notas na
+// O celular não tem pasta de notas: recebe isto (cifrado, ver seal.ts), recria as notas na
 // memória e roda o mesmo serviço de estudo do computador. As revisões NÃO vão aqui: viajam num canal
 // próprio (ver reviewSync.ts), porque nunca são editadas (juntar as duas pontas é uma união por id,
 // sem conflito) e porque estudar não deve obrigar a enviar o baralho inteiro de novo.

@@ -188,6 +188,34 @@ export interface StudyRepository {
   }
 }
 
+/** O baralho cifrado como o servidor o guarda. */
+export interface RemoteDeck {
+  sealed: string
+  fingerprint: string
+  updatedAt: string
+}
+
+export interface RemoteReviewPage {
+  reviews: Review[]
+  /** Posição da última revisão devolvida (opaca): guarde e passe de volta em `pullReviews`. */
+  cursor: number
+  more: boolean
+}
+
+/**
+ * O servidor de sincronização do celular (server/). O computador e o celular falam com ele pela
+ * mesma interface: o baralho cifrado desce e as revisões andam nos dois sentidos.
+ */
+export interface SyncRemote {
+  /** Confere o endereço e o token. Rejeita com SyncError. */
+  ping(): Promise<void>
+  /** null = nada enviado ainda; 'unchanged' = igual ao que `knownFingerprint` já tem. */
+  getDeck(knownFingerprint?: string): Promise<RemoteDeck | 'unchanged' | null>
+  putDeck(sealed: string, fingerprint: string): Promise<void>
+  pushReviews(reviews: Review[]): Promise<void>
+  pullReviews(after: number, limit?: number): Promise<RemoteReviewPage>
+}
+
 /** O que o atualizador avisa enquanto procura e baixa uma versão nova. */
 export type UpdateEvent =
   | { kind: 'checking' }
