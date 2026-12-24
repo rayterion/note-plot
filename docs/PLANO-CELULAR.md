@@ -31,6 +31,8 @@ Tudo roda de dentro desta pasta (nada é instalado fora dela). O `wrangler` já 
    ```
    Ele abre o navegador para você entrar (só na primeira vez), cria o banco e as tabelas, publica o servidor e a página do celular e cria o token. No fim imprime o **endereço** e o **token**: guarde os dois num gerenciador de senhas.
 
+Em conta nova, a Cloudflare ainda não tem um endereço `workers.dev` para você: no passo de publicar o `wrangler` pergunta se quer registrar um. Responda `y` e escolha um nome (ele vira parte do endereço, `https://note-plot-sync.NOME.workers.dev`).
+
 Pode rodar de novo à vontade (por exemplo depois de atualizar o app): ele reaproveita o banco e **mantém o token** que o celular já usa. Para trocar o token: `npm run setup:server -- --new-token` (o celular precisará do novo). Se parar no meio, rode de novo: o que já foi feito não se repete.
 
 Para só republicar a página depois de mexer no código: `npm run deploy:server`.

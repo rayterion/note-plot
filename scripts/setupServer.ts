@@ -81,6 +81,8 @@ export interface SetupResult {
   tokenIsNew: boolean
 }
 
+const NO_SUBDOMAIN = /register a workers\.dev subdomain/i
+
 function fail(step: string, result: RunResult): never {
   const tail = result.stdout.trim().split('\n').slice(-6).join('\n')
   throw new Error(`Falhou em "${step}".${tail ? `\n${tail}` : ''}`)
@@ -131,7 +133,21 @@ export async function runSetup(deps: SetupDeps): Promise<SetupResult> {
   if (schema.code !== 0) fail('criar as tabelas', schema)
 
   log('4/5 Publicando o servidor e a página do celular…')
-  const deploy = await run(['deploy', '--config', CONFIG])
+  const deployArgs = ['deploy', '--config', CONFIG]
+  let deploy = await run(deployArgs)
+  if (deploy.code !== 0 && NO_SUBDOMAIN.test(deploy.stdout)) {
+    // Conta nova: ainda não tem o endereço <nome>.workers.dev. Só o wrangler, com o terminal na mão, sabe perguntar e registrar.
+    log('    Sua conta ainda não tem um endereço workers.dev. O wrangler vai perguntar agora:')
+    log('    responda "y" e escolha um nome (ele vira parte do endereço do servidor).')
+    const registered = await run(deployArgs, { interactive: true })
+    if (registered.code !== 0) {
+      const link = /https:\/\/dash\.cloudflare\.com\/\S*onboarding/.exec(deploy.stdout)?.[0]
+      throw new Error(
+        `Falhou em "registrar o endereço workers.dev".\nRegistre em ${link ?? 'https://dash.cloudflare.com (Workers & Pages)'} e rode de novo.`
+      )
+    }
+    deploy = await run(deployArgs)
+  }
   if (deploy.code !== 0) fail('publicar o servidor', deploy)
   const url = parseWorkerUrl(deploy.stdout)
   if (!url) {
@@ -163,14 +179,15 @@ function npx(
   return new Promise((resolve) => {
     const child = spawn('npx', ['wrangler', ...args], {
       env: { ...process.env, WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' },
-      stdio: [io.interactive ? 'inherit' : 'pipe', 'pipe', 'pipe']
+      // Interativo = o terminal inteiro: o wrangler só pergunta se a saída também for um terminal.
+      stdio: io.interactive ? 'inherit' : ['pipe', 'pipe', 'pipe']
     })
     let stdout = ''
     const collect = (chunk: Buffer) => {
       const text = chunk.toString()
       stdout += text
-      // O deploy e o login mostram o andamento; o resto fica quieto para não vazar nada.
-      if (io.interactive || args[0] === 'deploy') process.stdout.write(text)
+      // O deploy mostra o andamento; o resto fica quieto para não vazar nada.
+      if (args[0] === 'deploy') process.stdout.write(text)
     }
     child.stdout?.on('data', collect)
     child.stderr?.on('data', collect)

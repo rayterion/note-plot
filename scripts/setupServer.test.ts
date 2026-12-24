@@ -110,11 +110,17 @@ function harness(
     existingDb?: boolean
     failOn?: string
     newToken?: boolean
+    noSubdomain?: boolean
+    subdomainStaysMissing?: boolean
   } = {}
 ) {
   const calls: Call[] = []
   const logs: string[] = []
-  const state = { toml: options.toml ?? TOML, loggedIn: options.loggedIn ?? true }
+  const state = {
+    toml: options.toml ?? TOML,
+    loggedIn: options.loggedIn ?? true,
+    subdomain: !options.noSubdomain
+  }
 
   const run: Run = async (args, io): Promise<RunResult> => {
     calls.push({ args, input: io?.input })
@@ -138,7 +144,18 @@ function harness(
           return { code: 0, stdout: JSON.stringify([{ uuid: ID, name: 'note-plot-sync' }]) }
         return { code: 0, stdout: 'ok' }
       case 'deploy':
-        return { code: 0, stdout: 'https://note-plot-sync.fulano.workers.dev' }
+        if (io?.interactive) {
+          // O próprio wrangler pergunta e registra o endereço, se o usuário aceitar.
+          state.subdomain = state.subdomain || !options.subdomainStaysMissing
+          return { code: state.subdomain ? 0 : 1, stdout: '' }
+        }
+        return state.subdomain
+          ? { code: 0, stdout: 'https://note-plot-sync.fulano.workers.dev' }
+          : {
+              code: 1,
+              stdout:
+                '✘ [ERROR] You can either deploy your worker to one or more routes by specifying them in your wrangler.toml file, or register a workers.dev subdomain here:\n https://dash.cloudflare.com/abc/workers/onboarding'
+            }
       case 'secret':
         if (args[1] === 'list') {
           return {
@@ -261,6 +278,37 @@ describe('runSetup run again', () => {
     await runSetup(h.deps)
     expect(databaseIdFromConfig(h.state.toml)).toBe(ID)
     expect(names(h.calls)).toContain('d1 list')
+  })
+})
+
+describe('runSetup on an account with no workers.dev address yet', () => {
+  it('lets wrangler ask for one in the terminal, then publishes and reads the address', async () => {
+    const h = harness({ noSubdomain: true })
+
+    const result = await runSetup(h.deps)
+
+    expect(result.url).toBe('https://note-plot-sync.fulano.workers.dev')
+    const deploys = h.calls.filter((c) => c.args[0] === 'deploy')
+    expect(deploys).toHaveLength(3) // sem terminal (falha), com terminal (registra), sem terminal (lê o endereço)
+    expect(names(h.calls)).toContain('secret put')
+  })
+
+  it('explains what is happening before it asks', async () => {
+    const h = harness({ noSubdomain: true })
+    await runSetup(h.deps)
+    expect(h.logs.join('\n')).toMatch(/endereço .*workers\.dev/i)
+  })
+
+  it('points to the dashboard if the address still was not registered', async () => {
+    const h = harness({ noSubdomain: true, subdomainStaysMissing: true })
+    await expect(runSetup(h.deps)).rejects.toThrow(/dash\.cloudflare\.com\/.*onboarding/)
+    expect(names(h.calls)).not.toContain('secret put')
+  })
+
+  it('does not bother the user when the address already exists', async () => {
+    const h = harness()
+    await runSetup(h.deps)
+    expect(h.calls.filter((c) => c.args[0] === 'deploy')).toHaveLength(1)
   })
 })
 
