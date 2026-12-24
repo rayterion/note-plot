@@ -20,22 +20,37 @@ O celular só **estuda**: mostra os cards da aba Estudos como o Anki, você reve
 - As **revisões** andam nos dois sentidos e só se acrescentam. Estudar no celular e no computador no mesmo dia dá o mesmo resultado nos dois, sem conflito.
 - O celular **funciona sem internet**: responde e guarda; envia quando a rede volta.
 
-## Montar o servidor (uma vez, ~10 minutos)
+## Montar o servidor (uma vez, ~5 minutos)
 
 Tudo roda de dentro desta pasta (nada é instalado fora dela). O `wrangler` já vem nas dependências do projeto.
 
 1. **Conta grátis na Cloudflare:** [dash.cloudflare.com/sign-up](https://dash.cloudflare.com/sign-up). Se pedirem cartão no cadastro, confira na página de preços acima antes de continuar.
-2. **Entrar pelo terminal:** `npx wrangler login` (abre o navegador).
-3. **Criar o banco:** `npx wrangler d1 create note-plot-sync`. Copie o `database_id` que ele imprime e cole em [server/wrangler.toml](../server/wrangler.toml), no lugar de `COLE-O-ID-AQUI`.
-4. **Criar as tabelas:** `npx wrangler d1 execute note-plot-sync --remote --file server/schema.sql --config server/wrangler.toml`
-5. **Publicar:** `npm run deploy:server`. No fim ele imprime o endereço, algo como `https://note-plot-sync.SEU-USUARIO.workers.dev`. Esse endereço serve a página do celular **e** a API. Enquanto não houver token (próximo passo), o servidor recusa tudo: é seguro.
-6. **Criar o token** (a senha de acesso ao servidor). Gere um aleatório e guarde num gerenciador de senhas:
+2. **Um comando:**
+   ```bash
+   npm run setup:server
+   ```
+   Ele abre o navegador para você entrar (só na primeira vez), cria o banco e as tabelas, publica o servidor e a página do celular e cria o token. No fim imprime o **endereço** e o **token**: guarde os dois num gerenciador de senhas.
+
+Pode rodar de novo à vontade (por exemplo depois de atualizar o app): ele reaproveita o banco e **mantém o token** que o celular já usa. Para trocar o token: `npm run setup:server -- --new-token` (o celular precisará do novo). Se parar no meio, rode de novo: o que já foi feito não se repete.
+
+Para só republicar a página depois de mexer no código: `npm run deploy:server`.
+
+<details>
+<summary>Os mesmos passos, à mão</summary>
+
+1. `npx wrangler login` (abre o navegador).
+2. `npx wrangler d1 create note-plot-sync`. Copie o `database_id` e cole em [server/wrangler.toml](../server/wrangler.toml), no lugar de `COLE-O-ID-AQUI`.
+3. `npx wrangler d1 execute note-plot-sync --remote --file server/schema.sql --config server/wrangler.toml`
+4. `npm run deploy:server`. No fim ele imprime o endereço, algo como `https://note-plot-sync.SEU-USUARIO.workers.dev`. Enquanto não houver token, o servidor recusa tudo: é seguro.
+5. Gere um token e guarde-o:
    ```bash
    node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
    npx wrangler secret put TOKEN --config server/wrangler.toml   # cole o token quando pedir
    ```
 
-Para a Cloudflare não receber estatísticas de uso do `wrangler`: `export WRANGLER_SEND_METRICS=false`.
+</details>
+
+O `setup:server` desliga as estatísticas de uso do `wrangler` (`WRANGLER_SEND_METRICS=false`). Precisa do Node 22.18 ou mais novo (roda o TypeScript direto).
 
 ## Ligar o computador
 
@@ -80,6 +95,7 @@ App de loja (Capacitor, US$ 99/ano da Apple, precisa de Mac ou macOS na nuvem; o
 
 ```bash
 npm run build:mobile      # gera dist-mobile/ (o que o servidor entrega)
+npm run setup:server      # monta o servidor na Cloudflare (login, banco, tabelas, publicar, token); pode repetir
 npm run dev:mobile        # app do celular com recarga, para mexer na tela
 npm test                  # inclui servidor, motor, telas e duas pontas conversando
 npm run verify:worker     # roda o Worker no runtime da Cloudflare (workerd + D1 local), sem conta

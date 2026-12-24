@@ -41,6 +41,7 @@ npm run test:fast      # o mesmo, sem os testes lentos (desempenho, modelo, atua
 npm run test:e2e       # ponta a ponta no Electron e no app do celular (Playwright; o do celular usa o Chrome do sistema); sem janela na tela no Linux
 npm run verify:worker  # roda o servidor de sincronização no runtime da Cloudflare (workerd + D1 local), sem conta
 npm run build:mobile   # gera o app do celular em dist-mobile/ (npm run dev:mobile para mexer na tela)
+npm run setup:server   # monta o servidor do celular na Cloudflare num comando (veja docs/PLANO-CELULAR.md)
 npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
 npm run check          # typecheck + lint + testes, como no CI
 ```
