@@ -140,6 +140,7 @@ test('computer and phone study the same deck and see each other’s answers', as
 
   // 5. Computador: estuda o outro card e sincroniza.
   await win.getByRole('button', { name: /revisar agora/i }).click()
+  await win.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await win.keyboard.press('4')
   await expect(win.getByText(/tudo revisado por agora/i)).toBeVisible()
@@ -172,6 +173,7 @@ test('after studying on the phone, undo on the computer is refused for a sent an
   await dialog.getByRole('button', { name: 'Cancelar' }).click()
 
   await win.getByRole('button', { name: /revisar agora/i }).click()
+  await win.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await win.keyboard.press('4')
   await expect(win.getByRole('heading', { level: 1 }).first()).toBeVisible()

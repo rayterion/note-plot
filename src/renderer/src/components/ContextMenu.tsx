@@ -78,11 +78,12 @@ export function NoteContextMenu({
   // Abre onde o usuário clicou, mas sempre inteiro dentro da janela.
   const [position, setPosition] = useState({ left: x, top: y })
   useLayoutEffect(() => {
-    const rect = root.current!.getBoundingClientRect()
+    // offset*, não getBoundingClientRect: o menu abre encolhido (np-pop) e pareceria menor do que é.
+    const { offsetWidth: width, offsetHeight: height } = root.current!
     const margin = 8
     setPosition({
-      left: Math.max(margin, Math.min(x, window.innerWidth - rect.width - margin)),
-      top: Math.max(margin, Math.min(y, window.innerHeight - rect.height - margin))
+      left: Math.max(margin, Math.min(x, window.innerWidth - width - margin)),
+      top: Math.max(margin, Math.min(y, window.innerHeight - height - margin))
     })
   }, [x, y])
 

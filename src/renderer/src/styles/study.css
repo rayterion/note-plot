@@ -31,10 +31,10 @@
   top: 12px;
   right: 12px;
   width: 300px;
-  padding: 12px 14px;
+  padding: 14px;
   border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--paper);
+  border-radius: var(--r-l);
+  background: var(--raised);
   box-shadow: var(--shadow-2);
   font-size: 13px;
 }
@@ -56,7 +56,72 @@
   background: transparent;
 }
 
+/* Anel do dia: feitas de hoje sobre feitas + pendentes. */
+.study-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ring {
+  position: relative;
+  flex: none;
+}
+
+.ring svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke-width: 5;
+}
+
+.ring-track {
+  stroke: var(--sunken);
+}
+
+.ring-value {
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--t-move) var(--ease);
+}
+
+.ring-sweep .ring-value {
+  animation: np-ring 900ms var(--ease) 1;
+}
+
+.ring-middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.ring-middle strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ring-middle small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.ring-middle .lucide {
+  width: 46px;
+  height: 46px;
+  color: var(--accent);
+  transform: none;
+}
+
 .study-counts {
+  flex: 1;
   display: flex;
   justify-content: space-between;
   gap: 8px;
@@ -86,13 +151,18 @@
 
 .study-review {
   width: 100%;
-  margin: 10px 0;
-  padding: 8px;
+  margin: 10px 0 12px;
+  padding: 9px;
   border: 0;
-  border-radius: var(--r-s);
-  background: var(--accent);
+  border-radius: 11px;
+  background: var(--aurora-button);
   color: var(--on-accent);
   font-weight: 600;
+}
+
+.study-review:hover:not(:disabled) {
+  background: var(--aurora-button);
+  filter: brightness(1.06);
 }
 
 /* Seções (blocos) a revisar: chips no painel de estudos e no topo da sessão */
@@ -110,18 +180,19 @@
   align-items: center;
   gap: 5px;
   max-width: 100%;
-  padding: 2px 8px;
-  border: 1px solid var(--line);
+  padding: 4px 11px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--paper);
-  color: var(--ink);
+  background: var(--sunken);
+  color: var(--soft);
   font-size: 12px;
 }
 
 .section-chip[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
 }
 
 .section-chip[data-empty='true']:not([aria-pressed='true']) {
@@ -140,18 +211,17 @@
 }
 
 .review-sections {
-  padding: 0 16px 8px;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  padding: 0 16px;
 }
 
 .review-sections .section-picker {
-  margin-top: 8px;
+  justify-content: center;
+  margin-top: 12px;
   max-height: 64px;
 }
 
 .study-review:disabled {
-  background: var(--line);
+  background: var(--sunken);
   color: var(--muted);
   cursor: default;
 }
@@ -160,7 +230,7 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  height: 64px;
+  height: 54px;
 }
 
 .forecast-day {
@@ -177,8 +247,16 @@
 .forecast-bar {
   width: 100%;
   min-height: 2px;
-  border-radius: 3px 3px 0 0;
-  background: var(--ring);
+  border-radius: 4px 4px 2px 2px;
+  background: color-mix(in srgb, var(--accent) 45%, var(--raised));
+}
+
+.forecast-day:first-child .forecast-bar {
+  background: var(--accent);
+}
+
+.study-forecast + .study-ink-toggle {
+  margin-top: 10px;
 }
 
 .study-ink-toggle {
@@ -230,6 +308,8 @@
   align-items: center;
   justify-content: space-between;
   margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
   font-size: 11px;
   color: var(--muted);
 }
@@ -328,18 +408,39 @@
   display: flex;
   flex-direction: column;
   background: var(--bg);
+  animation: np-fade var(--t-pop) var(--ease);
 }
 
 .review-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  padding: 10px 16px 12px;
   font-size: 13px;
   color: var(--muted);
+}
+
+/* Linha de progresso: a aurora cresce com o que já foi respondido. */
+.review-bar {
+  position: absolute;
+  right: 16px;
+  bottom: 0;
+  left: 16px;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--sunken);
+}
+
+.review-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--aurora);
+  transform-origin: left;
+  transition: transform var(--t-move) var(--ease);
 }
 
 .review-timer {
@@ -388,8 +489,24 @@
 .review-tools button {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--soft);
   font-size: 12px;
+}
+
+.review-tools button:hover:not(:disabled) {
+  color: var(--ink);
+}
+
+.review-tools button[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.review-card {
+  animation: np-rise var(--t-move) var(--ease);
 }
 
 .review-card,
@@ -405,8 +522,11 @@
 }
 
 .review-front {
-  margin: 0 0 16px;
-  font-size: 26px;
+  margin: 0 0 20px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
   text-align: center;
 }
 
@@ -417,9 +537,39 @@
 }
 
 .review-reveal {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 24px;
-  padding: 10px 24px;
+  padding: 12px 24px;
+  border-color: transparent;
+  border-radius: var(--r-m);
+  background: var(--aurora-button);
+  color: var(--on-accent);
   font-size: 15px;
+  font-weight: 600;
+}
+
+.review-reveal:hover:not(:disabled) {
+  background: var(--aurora-button);
+  filter: brightness(1.06);
+}
+
+.review-reveal kbd {
+  border-color: color-mix(in srgb, var(--on-accent) 35%, transparent);
+  background: transparent;
+  color: inherit;
+}
+
+/* A resposta e os botões, que se abrem sob a pergunta. */
+.review-unfold {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-height: 0;
+  animation: np-unfold 260ms var(--ease);
 }
 
 .review-back {
@@ -440,36 +590,78 @@
 
 .review-answers .answer {
   display: flex;
+  position: relative;
   flex-direction: column;
   align-items: center;
-  min-width: 110px;
-  padding: 8px 14px;
+  gap: 2px;
+  min-width: 128px;
+  padding: 11px 14px;
+  border-color: transparent;
+  border-radius: var(--r-m);
+  background: color-mix(in srgb, var(--answer) 13%, var(--raised));
   font-weight: 600;
+}
+
+.review-answers .answer:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--answer) 18%, var(--raised));
+  transform: translateY(-2px);
+}
+
+.review-answers .answer:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* A tecla de cada resposta, no canto (já está na dica do botão). */
+.review-answers .answer::after {
+  content: attr(data-key);
+  position: absolute;
+  top: 5px;
+  right: 9px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 400;
 }
 
 .review-answers small {
   font-weight: 400;
-  color: var(--muted);
 }
 
 .answer-1 {
-  border-color: var(--c-vermelho);
+  --answer: var(--c-vermelho);
 }
 
 .answer-2 {
-  border-color: var(--c-laranja);
+  --answer: var(--c-laranja);
 }
 
 .answer-3 {
-  border-color: var(--c-verde);
+  --answer: var(--c-verde);
 }
 
 .answer-4 {
-  border-color: var(--c-azul);
+  --answer: var(--c-azul);
+}
+
+.review-done {
+  justify-content: center;
+  padding-bottom: 12vh;
 }
 
 .review-done h1 {
-  margin-top: 15vh;
+  margin: 24px 0 8px;
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.review-done p {
+  margin: 0 0 6px;
+  color: var(--soft);
+}
+
+.review-done button {
+  margin-top: 16px;
+  padding: 9px 20px;
 }
 
 /* Pergunta do card (texto antes do ---, ou com lacunas) */
@@ -513,6 +705,16 @@
 
 .phone-sync legend {
   padding: 0;
+}
+
+.phone-sync .settings-row {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+
+.phone-sync .settings-row input {
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
 }
 
 .phone-sync h3 {

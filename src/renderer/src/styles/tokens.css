@@ -58,6 +58,8 @@
   --ai-ink: #f2f2f6;
   --scrim: rgb(29 27 46 / 32%);
   --glass: rgb(255 255 255 / 96%);
+  /* Força da aurora no fundo das boas-vindas. */
+  --aurora-glow: 42%;
   --shadow-rgb: 40 32 90;
   --card-shadow: 0.09;
 }
@@ -113,6 +115,7 @@
     --ai-ink: #cfc8bd;
     --scrim: rgb(14 12 17 / 55%);
     --glass: rgb(38 35 43 / 96%);
+    --aurora-glow: 17%;
     --shadow-rgb: 8 6 10;
     --card-shadow: 0.28;
   }

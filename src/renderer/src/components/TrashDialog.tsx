@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { TrashItem } from '../../../core/board'
 import type { Id } from '../../../core/model'
+import { useDialogFocus } from './useDialogFocus'
 
 interface TrashDialogProps {
   items: TrashItem[]
@@ -32,6 +33,7 @@ export function TrashDialog({
   onEmpty,
   onClose
 }: TrashDialogProps): React.JSX.Element {
+  const dialog = useDialogFocus<HTMLDivElement>()
   const [confirming, setConfirming] = useState(false)
 
   useEffect(() => {
@@ -51,6 +53,8 @@ export function TrashDialog({
     <div className="help-backdrop" onClick={onClose}>
       <div
         className="help trash-dialog"
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-label="Lixeira"
         onClick={(e) => e.stopPropagation()}

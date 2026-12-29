@@ -2,6 +2,7 @@
 // O .txt não muda: o texto preenchido vai só para a área de transferência.
 
 import { useEffect, useRef, useState } from 'react'
+import { useDialogFocus } from './useDialogFocus'
 
 interface TemplateDialogProps {
   title: string
@@ -16,6 +17,7 @@ export function TemplateDialog({
   onCopy,
   onClose
 }: TemplateDialogProps): React.JSX.Element {
+  const dialog = useDialogFocus<HTMLFormElement>()
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(vars.map((v) => [v, '']))
   )
@@ -52,6 +54,8 @@ export function TemplateDialog({
     <div className="help-backdrop" onClick={onClose}>
       <form
         className="help template-dialog"
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-label="Preencher variáveis"
         onClick={(e) => e.stopPropagation()}
@@ -95,7 +99,9 @@ export function TemplateDialog({
           <button type="button" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit">Copiar</button>
+          <button type="submit" className="primary">
+            Copiar
+          </button>
         </div>
       </form>
     </div>

@@ -150,17 +150,10 @@ describe('NoteContextMenu — stays inside the window', () => {
   it('opened near the bottom-right corner, it moves up and left to fit', () => {
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 800 })
     Object.defineProperty(window, 'innerHeight', { configurable: true, value: 600 })
-    const spy = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
-      width: 240,
-      height: 420,
-      top: 0,
-      left: 0,
-      right: 240,
-      bottom: 420,
-      x: 0,
-      y: 0,
-      toJSON: () => ({})
-    })
+    const spies = [
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(240),
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(420)
+    ]
     render(
       <NoteContextMenu
         x={700}
@@ -187,7 +180,7 @@ describe('NoteContextMenu — stays inside the window', () => {
     const menu = screen.getByRole('menu')
     expect(parseFloat(menu.style.top)).toBeLessThanOrEqual(600 - 420)
     expect(parseFloat(menu.style.left)).toBeLessThanOrEqual(800 - 240)
-    spy.mockRestore()
+    spies.forEach((spy) => spy.mockRestore())
   })
 })
 

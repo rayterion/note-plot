@@ -2,6 +2,7 @@
 // Com `---` ou lacunas no texto, a frente ganha a pergunta (ver core/card.ts).
 
 import {
+  Check,
   Copy,
   Eye,
   FileText,
@@ -18,6 +19,7 @@ import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
 import { RATING_LABELS, type Rating } from '../../../core/model'
 import type { EditorComponent } from '../panel/SidePanel'
 import type { ReviewState } from '../store/study'
+import { ProgressRing } from './ProgressRing'
 import { formatClock, timerState, type TimerState } from './timer'
 import type { TimerPrefs } from './timerPrefs'
 
@@ -128,6 +130,7 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
     review.shownAt
   )
   const expired = countdown?.phase === 'expired'
+  const total = review.done + review.remaining
   return (
     <section className="review-session" data-testid="review-session" aria-label="Revisão">
       <header className="review-header">
@@ -185,11 +188,22 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
             <X size={15} />
           </button>
         </div>
+        <div
+          className="review-bar"
+          role="progressbar"
+          aria-label="Progresso da revisão"
+          aria-valuemin={0}
+          aria-valuenow={review.done}
+          aria-valuemax={total}
+        >
+          <span style={{ transform: `scaleX(${total > 0 ? review.done / total : 1})` }} />
+        </div>
       </header>
       {sections && <div className="review-sections">{sections}</div>}
 
       {current ? (
-        <div className="review-card">
+        // Card novo, palco novo: a chave refaz a entrada (e só ela; revelar não mexe na pergunta).
+        <div className="review-card" key={`${current.noteId}:${review.shownAt}`}>
           <h1 className="review-front">
             {title ? (
               hasInlineMath(title) && !raw ? (
@@ -241,7 +255,7 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
               </button>
             </>
           ) : (
-            <>
+            <div className="review-unfold">
               {hasBack &&
                 (raw ? (
                   <div className="review-back">
@@ -266,23 +280,35 @@ export function ReviewSession(props: ReviewSessionProps): React.JSX.Element {
                     className={`answer answer-${rating}`}
                     onClick={() => onAnswer(rating)}
                     title={`Tecla ${rating}`}
+                    data-key={rating}
                   >
                     {label}
                     <small>{current.preview.find((p) => p.rating === rating)?.label}</small>
                   </button>
                 ))}
               </div>
-            </>
+            </div>
           )}
         </div>
       ) : (
         <div className="review-done">
+          {review.done > 0 && (
+            <ProgressRing
+              done={1}
+              total={1}
+              size={132}
+              sweep
+              label={`${review.done} ${review.done === 1 ? 'revisão feita' : 'revisões feitas'}`}
+            >
+              <Check size={46} strokeWidth={2.4} />
+            </ProgressRing>
+          )}
           <h1>Tudo revisado por agora!</h1>
           {review.blockIds && <p>Nada mais nestas seções. Escolha outras acima para continuar.</p>}
           <p>
             {review.done} {review.done === 1 ? 'revisão' : 'revisões'} nesta sessão.
           </p>
-          <button type="button" onClick={onClose}>
+          <button type="button" className="primary" onClick={onClose}>
             Voltar ao canvas
           </button>
         </div>

@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import type { HistoryState } from '../store/extras'
 import { wordsLabel } from '../style'
+import { useDialogFocus } from './useDialogFocus'
 
 interface HistoryDialogProps {
   history: HistoryState
@@ -45,6 +46,7 @@ export function HistoryDialog({
   onRestore,
   onClose
 }: HistoryDialogProps): React.JSX.Element {
+  const dialog = useDialogFocus<HTMLDivElement>()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -61,6 +63,8 @@ export function HistoryDialog({
     <div className="help-backdrop" onClick={onClose}>
       <div
         className="help history-dialog"
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-label="Histórico de versões"
         onClick={(e) => e.stopPropagation()}

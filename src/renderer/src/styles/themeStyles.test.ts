@@ -57,6 +57,18 @@ describe.each(APPEARANCES)('readable text: %s', (theme) => {
     }
   })
 
+  it('the review answers and the chosen section, also under the mouse', () => {
+    const raised = color(theme, '--raised')
+    for (const c of ['vermelho', 'laranja', 'verde', 'azul']) {
+      for (const tint of [13, 18]) {
+        const behind = mix(color(theme, `--c-${c}`), raised, tint)
+        expect(contrast(ink, behind), `${c} ${tint}`).toBeGreaterThanOrEqual(4.5)
+      }
+    }
+    const chip = mix(color(theme, '--accent'), paper, 14)
+    expect(contrast(color(theme, '--accent-ink'), chip)).toBeGreaterThanOrEqual(4.5)
+  })
+
   it('has every note color', () => {
     for (const c of NOTE_COLORS) {
       expect(NOTE_COLOR_CSS[c]).toBe(`var(--c-${c})`)

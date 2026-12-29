@@ -431,3 +431,32 @@ describe('ReviewSession — timer', () => {
     expect(screen.queryByTestId('review-timer')).toBeNull()
   })
 })
+
+describe('ReviewSession — the stage', () => {
+  it('shows how far the session is, for eyes and for screen readers', () => {
+    setup()
+    const bar = screen.getByRole('progressbar', { name: 'Progresso da revisão' })
+    expect([bar.getAttribute('aria-valuenow'), bar.getAttribute('aria-valuemax')]).toEqual([
+      '3',
+      '15'
+    ])
+  })
+
+  it('the answer unfolds; the question that was already there does not move', () => {
+    setup({ review: review({ revealed: true }) })
+    const unfolding = document.querySelector('.review-unfold')!
+    expect(unfolding.contains(screen.getByTestId('review-answer'))).toBe(true)
+    expect(unfolding.contains(screen.getByRole('heading'))).toBe(false)
+  })
+
+  it('finishing closes the ring', () => {
+    setup({ review: review({ current: null, remaining: 0, done: 15 }) })
+    const ring = screen.getByRole('img', { name: '15 revisões feitas' })
+    expect(ring.classList.contains('ring-sweep')).toBe(true)
+  })
+
+  it('opening with nothing to review is not a victory: no sweep', () => {
+    setup({ review: review({ current: null, remaining: 0, done: 0 }) })
+    expect(document.querySelector('.ring-sweep')).toBeNull()
+  })
+})

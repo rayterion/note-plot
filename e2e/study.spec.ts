@@ -118,6 +118,7 @@ test('desfazer (Ctrl+Z) devolve o card e apaga só aquela revisão', async () =>
   await moveToStudy(win, 'NMIT')
   await win.getByRole('tab', { name: /Estudos/ }).click()
   await win.getByRole('button', { name: /revisar agora/i }).click()
+  await win.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await win.keyboard.press('4')
   await expect(win.getByText(/tudo revisado por agora/i)).toBeVisible()
@@ -300,6 +301,7 @@ test('nada volta no mesmo dia: cada botão mostra dias, e até "Errei" fica para
   await moveToStudy(win, 'NMIT')
   await win.getByRole('tab', { name: /Estudos/ }).click()
   await win.getByRole('button', { name: /revisar agora/i }).click()
+  await win.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
 
   const session = win.getByTestId('review-session')
@@ -345,6 +347,7 @@ test('configurações de estudo pela tela: o limite de novos vale na fila e fica
   // Com limite de 1 novo por dia, a sessão mostra um card só.
   await win.getByRole('button', { name: /revisar agora/i }).click()
   const session = win.getByTestId('review-session')
+  await win.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await session.getByRole('button', { name: /^Bom/ }).click()
   await expect(session.getByText(/tudo revisado por agora/i)).toBeVisible()

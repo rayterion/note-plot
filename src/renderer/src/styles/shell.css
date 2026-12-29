@@ -523,15 +523,42 @@
 }
 
 .folder-recents {
-  margin-top: 32px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 2px;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  text-align: left;
 }
 
 .folder-recents h2 {
-  font-size: 14px;
+  margin: 0 10px 6px;
   color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.folder-recents button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-color: transparent;
+  background: transparent;
+  text-align: left;
+}
+
+.folder-recents svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.folder-recents button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .update-badge {
@@ -567,19 +594,100 @@
   min-height: 0;
 }
 
-.loading,
-.folder-screen {
-  max-width: 480px;
+.loading {
   margin: 15vh auto 0;
-  padding: 0 16px;
+  color: var(--muted);
   text-align: center;
+  /* Quase sempre abre antes disto: nada pisca. */
+  animation: np-fade 300ms 250ms backwards;
+}
+
+/* Boas-vindas: o único lugar com a aurora inteira. */
+.folder-screen {
+  position: relative;
+  display: grid;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 24px;
+  overflow: hidden;
+  place-items: center;
+}
+
+/* Só degradês (sem filter: blur, que pesa): andam devagar de dia e ficam parados à noite. */
+.aurora {
+  position: absolute;
+  inset: -20%;
+  background:
+    radial-gradient(
+      38% 42% at 28% 30%,
+      color-mix(in srgb, var(--c-roxo) var(--aurora-glow), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 38% at 62% 24%,
+      color-mix(in srgb, var(--c-azul) var(--aurora-glow), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      34% 40% at 74% 62%,
+      color-mix(in srgb, var(--c-ciano) var(--aurora-glow), transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      36% 34% at 34% 72%,
+      color-mix(in srgb, var(--c-coral) var(--aurora-glow), transparent),
+      transparent 70%
+    );
+  animation: np-drift 24s ease-in-out infinite alternate;
+}
+
+.folder-welcome {
+  position: relative;
+  box-sizing: border-box;
+  width: min(520px, 100%);
+  max-height: 100%;
+  padding: 40px 44px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--glass);
+  box-shadow: var(--shadow-3);
+  text-align: center;
+  animation: np-rise 420ms var(--spring);
+}
+
+.folder-welcome h1 {
+  margin: 14px 0 10px;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+}
+
+.folder-welcome p {
+  margin: 0 0 8px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.folder-welcome code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
 }
 
 .folder-actions {
   display: flex;
   gap: 8px;
   justify-content: center;
-  margin-top: 16px;
+  margin-top: 24px;
+}
+
+.folder-actions button {
+  padding: 10px 22px;
+  border-radius: var(--r-m);
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .search-results {

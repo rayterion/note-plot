@@ -226,6 +226,7 @@ test('"N apagando" acende os cards apagando pela busca; memoria: também se digi
   // Um card fica firme: revisado agora, no dia 30.
   await win.getByRole('button', { name: /revisar agora/i }).click()
   const session = win.getByTestId('review-session')
+  await session.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await session.getByRole('button', { name: /^Bom/ }).click()
   await session

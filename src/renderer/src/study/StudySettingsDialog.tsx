@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { StudySettings } from '../../../core/model'
 import { PhoneSyncSection, type PhoneSyncApi } from './PhoneSyncSection'
+import { useDialogFocus } from '../components/useDialogFocus'
 
 export interface SettingsForm {
   /** Em porcentagem, como o usuário digita. */
@@ -87,6 +88,7 @@ export function StudySettingsDialog({
   onClose,
   phone
 }: StudySettingsDialogProps): React.JSX.Element {
+  const dialog = useDialogFocus<HTMLFormElement>()
   const [form, setForm] = useState(() => toForm(settings))
   const id = useId()
   const read = readSettingsForm(form)
@@ -116,6 +118,8 @@ export function StudySettingsDialog({
     <div className="help-backdrop" onClick={onClose}>
       <form
         className="help study-settings"
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-label="Configurações de estudo"
         onClick={(e) => e.stopPropagation()}
@@ -207,7 +211,7 @@ export function StudySettingsDialog({
           <button type="button" onClick={onClose}>
             Cancelar
           </button>
-          <button type="submit" disabled={!read.ok}>
+          <button type="submit" className="primary" disabled={!read.ok}>
             Salvar
           </button>
         </div>

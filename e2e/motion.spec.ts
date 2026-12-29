@@ -127,3 +127,81 @@ test('de longe, o fio entre notas não engrossa', async () => {
   const grip = edge.locator('.react-flow__edge-interaction')
   expect(await computedStyle(grip, 'stroke-opacity')).toBe('0')
 })
+
+test('a lista de atalhos cabe numa janela baixa, e o teclado entra e sai dela', async () => {
+  const { win } = await start(await tempDir('notes'))
+  await win.setViewportSize({ width: 900, height: 520 })
+  const button = win.getByRole('button', { name: /atalhos/i })
+  await button.focus()
+  await win.keyboard.press('Enter')
+
+  const dialog = win.getByRole('dialog', { name: 'Atalhos' })
+  const box = (await dialog.boundingBox())!
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(520)
+  await expect(dialog.getByRole('button', { name: 'Fechar' })).toBeInViewport()
+
+  await win.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(button).toBeFocused()
+})
+
+test('revisão: a resposta se abre em 260 ms e, no fim, o anel se fecha uma vez em 900 ms', async () => {
+  const folder = await tempDir('notes')
+  await seedFolder(folder, {
+    notes: [
+      {
+        id: 'EA',
+        text: 'Pergunta\nresposta',
+        position: { x: 0, y: 0 },
+        categoryId: null,
+        space: 'study'
+      }
+    ]
+  })
+  const { win } = await start(folder)
+  await win.getByRole('tab', { name: /Estudos/ }).click()
+  await win.getByRole('button', { name: /revisar agora/i }).click()
+  const session = win.getByTestId('review-session')
+  await session.getByRole('button', { name: /mostrar resposta/i }).click()
+  const answer = session.locator('.review-unfold')
+  expect(await computedStyle(answer, 'animation-duration')).toBe('0.26s')
+  await expect(session.getByTestId('review-answer')).toBeInViewport()
+
+  await session.getByRole('button', { name: /^Fácil/ }).click()
+  const ring = session.locator('.ring-sweep .ring-value')
+  await expect(ring).toHaveCount(1)
+  expect(await computedStyle(ring, 'animation-duration')).toBe('0.9s')
+  expect(await computedStyle(ring, 'animation-iteration-count')).toBe('1')
+})
+
+test('boas-vindas: a aurora anda de dia e fica parada à noite', async () => {
+  const l = await launch(await tempDir('cfg'))
+  open.push(l)
+  const aurora = l.win.getByTestId('folder-screen').locator('.aurora')
+  await expect(aurora).toHaveCount(1)
+  expect(await computedStyle(aurora, 'animation-name')).toBe('np-drift')
+  // O fundo é maior que a tela, mas não pode criar barras de rolagem.
+  expect(await computedStyle(l.win.getByTestId('folder-screen'), 'overflow')).toBe('hidden')
+  await l.win.emulateMedia({ colorScheme: 'dark' })
+  expect(await computedStyle(aurora, 'animation-name')).toBe('none')
+})
+
+test('o menu da nota cabe inteiro na tela, mesmo medido durante a animação de abrir', async () => {
+  const folder = await tempDir('notes')
+  await seedFolder(folder, {
+    notes: [{ id: 'NA', text: 'Uma', position: { x: 0, y: 0 }, categoryId: null }]
+  })
+  const { win } = await start(folder)
+  await win.locator('[data-note-id="NA"]').click({ button: 'right' })
+  const menu = win.getByRole('menu')
+  await expect(menu.getByRole('menuitem', { name: 'Excluir nota' })).toBeInViewport({ ratio: 1 })
+  await menu.evaluate((el) =>
+    Promise.all(
+      (el as unknown as { getAnimations(): { finished: Promise<unknown> }[] })
+        .getAnimations()
+        .map((a) => a.finished)
+    )
+  )
+  await expect(menu).toBeInViewport({ ratio: 1 })
+})

@@ -83,16 +83,17 @@ body.resizing {
 .panel-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  gap: 2px;
+  padding: 11px 10px 4px 14px;
 }
 
 .panel-header button {
   display: grid;
+  flex: none;
   place-items: center;
-  padding: 4px 6px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
 }
 
 .panel-title {
@@ -100,10 +101,11 @@ body.resizing {
   min-width: 0;
   padding: 3px 6px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: var(--r-s);
   font: inherit;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
   background: transparent;
   text-overflow: ellipsis;
 }
@@ -209,6 +211,7 @@ body.resizing {
 }
 
 .text-editor-font {
+  flex: none;
   display: inline-flex;
   gap: 2px;
   align-items: center;
@@ -230,14 +233,26 @@ body.resizing {
   display: flex;
   gap: 14px;
   align-items: center;
-  padding: 4px 10px;
+  padding: 7px 16px;
   border-top: 1px solid var(--line);
   font-size: 11px;
   color: var(--muted);
 }
 
+.text-editor-bar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
 .text-editor-hint {
-  margin-left: auto;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .panel-highlight {
@@ -245,7 +260,7 @@ body.resizing {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 7px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   font-size: 12px;
@@ -261,7 +276,7 @@ body.resizing {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 5px 10px;
+  padding: 7px 16px;
   border-bottom: 1px solid var(--line);
   background: var(--paper);
   color: var(--muted);
@@ -277,9 +292,8 @@ body.resizing {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 4px 10px;
+  padding: 4px 16px 10px;
   border-bottom: 1px solid var(--line);
-  background: var(--paper);
 }
 
 .panel-meta .panel-view {
@@ -291,28 +305,30 @@ body.resizing {
 .panel-view {
   display: inline-flex;
   flex: none;
-  border: 1px solid var(--line);
+  gap: 2px;
+  padding: 3px;
   border-radius: var(--r-s);
-  overflow: hidden;
+  background: var(--sunken);
 }
 
 .panel-view button {
-  padding: 3px 9px;
+  padding: 3px 12px;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--soft);
   font-size: 12px;
 }
 
 .panel-view button[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
 }
 
 .panel-visual {
   height: 100%;
-  padding: 16px 22px 40px;
+  padding: 20px 26px 48px;
   overflow: auto;
   background: var(--paper);
   font-size: 15px;

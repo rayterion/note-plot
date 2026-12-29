@@ -27,6 +27,35 @@
   }
 }
 
+/* A resposta se abre de cima para baixo, sob a pergunta. */
+@keyframes np-unfold {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-10px);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes np-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes np-drift {
+  from {
+    transform: translate(-3%, -2%) scale(1);
+  }
+
+  to {
+    transform: translate(3%, 3%) scale(1.08);
+  }
+}
+
 /* No canvas (canvas/arrivals.ts): só transform e opacity, e no cartão de dentro, porque o transform do
    nó é do React Flow. */
 @keyframes np-bloom {
@@ -64,8 +93,12 @@
   animation-timing-function: ease-in-out;
 }
 
-/* Noite: o modo IA fica aceso, fraco e parado; nada pulsa nem gira. */
+/* Noite: o modo IA fica aceso, fraco e parado; nada pulsa, gira nem anda no fundo. */
 @media (prefers-color-scheme: dark) {
+  .aurora {
+    animation: none;
+  }
+
   .ai-corner,
   .ai-rim {
     display: none;

@@ -10,6 +10,12 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* Barras de rolagem finas, da cor das linhas. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent;
+}
+
 ::selection {
   background: var(--ring);
 }
@@ -166,6 +172,22 @@ button.primary {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* A ação que abre tudo: boas-vindas, começar a revisar, mostrar a resposta. */
+button.aurora-button,
+button.aurora-button:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--aurora-button);
+  color: var(--on-accent);
+}
+
+button.aurora-button:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+button.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 88%, var(--ink));
 }
 
 button.primary:disabled {

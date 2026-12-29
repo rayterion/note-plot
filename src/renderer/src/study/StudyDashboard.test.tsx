@@ -222,3 +222,29 @@ describe('review timer controls', () => {
     expect(seconds().getAttribute('aria-invalid')).toBe('false')
   })
 })
+
+describe('StudyDashboard progress of the day', () => {
+  const today = (done: number, left: number) =>
+    emptyStats({
+      today: left,
+      reviewsByDay: [
+        { day: '2026-11-09', count: 30 },
+        { day: '2026-11-10', count: done }
+      ]
+    })
+
+  it('counts what was reviewed today against what is left, not other days', () => {
+    setup({ stats: today(6, 18) })
+    expect(screen.getByRole('img', { name: '6 de 24 revisões de hoje' })).toBeTruthy()
+  })
+
+  it('before the first review of the folder there is nothing done', () => {
+    setup({ stats: emptyStats({ today: 5 }) })
+    expect(screen.getByRole('img', { name: '0 de 5 revisões de hoje' })).toBeTruthy()
+  })
+
+  it('a day already finished is a full ring', () => {
+    setup({ stats: today(8, 0) })
+    expect(screen.getByRole('img', { name: '8 de 8 revisões de hoje' })).toBeTruthy()
+  })
+})
