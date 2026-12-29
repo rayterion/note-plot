@@ -40,6 +40,7 @@ import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT } from '../../../core/layout'
 import { badgeLabel } from '../study/badge'
 import { NOTE_COLOR_CSS, wordsLabel } from '../style'
 import { AreaBody, AreaTab } from './AreaCard'
+import { createArrivals, type Arrivals } from './arrivals'
 import { BlockCard } from './BlockCard'
 import { STACK_EM, estimateWidth, stackLabels, type LabelCandidate, type Measure } from './labels'
 import { ViewMenu } from './ViewMenu'
@@ -88,6 +89,8 @@ const ActionsContext = createContext<CanvasActions | null>(null)
 const OpenNoteContext = createContext<string | null>(null)
 const MatchContext = createContext<MatchStore | null>(null)
 const InkContext = createContext<InkStore | null>(null)
+/** Notas, blocos e fios que acabaram de chegar (ver arrivals.ts). */
+const ArrivalContext = createContext<{ nodes: Arrivals; edges: Arrivals } | null>(null)
 const HoverContext = createContext<EdgeHover | null>(null)
 /** Quantos degraus cada rótulo de longe sobe para não cobrir outro (-1 = some); um store por id. */
 const LabelContext = createContext<KeyedStore<number> | null>(null)
@@ -268,6 +271,14 @@ function useInk(id: string): InkLevel | undefined {
   )
 }
 
+function useArrival(kind: 'nodes' | 'edges', id: string): boolean {
+  const store = useContext(ArrivalContext)![kind]
+  return useSyncExternalStore(
+    (listener) => store.subscribe(id, listener),
+    () => store.get(id) === true
+  )
+}
+
 function useActions(): CanvasActions {
   const actions = useContext(ActionsContext)
   if (!actions) throw new Error('Canvas actions ausentes')
@@ -318,12 +329,14 @@ const NoteNodeView = memo(function NoteNodeView({
   const isOpen = useContext(OpenNoteContext) === id
   const match = useMatch(id)
   const ink = useInk(id)
+  const isNew = useArrival('nodes', id)
   const far = useFlowStore(isFar)
   return (
     <div
       data-note-id={id}
       className={isOpen ? 'np-node open' : 'np-node'}
       data-match={match}
+      data-new={isNew ? '' : undefined}
       data-highlighted={data.highlight !== null ? '' : undefined}
       {...inkAttributes(ink)}
     >
@@ -371,9 +384,15 @@ const BlockNodeView = memo(function BlockNodeView({
   const actions = useActions()
   const match = useMatch(id)
   const stack = useLabelStack(id)
+  const isNew = useArrival('nodes', id)
   const far = useFlowStore(isFar)
   return (
-    <div data-block-id={id} className="np-node" data-match={match}>
+    <div
+      data-block-id={id}
+      className="np-node"
+      data-match={match}
+      data-new={isNew ? '' : undefined}
+    >
       {/* De longe, o nome flutua em tamanho fixo na tela; se cobriria outro, sobe em degraus
           (--stack). Só existe de longe: de perto o nome já está no cartão. */}
       {far && (
@@ -579,6 +598,7 @@ const RemovableEdge = memo(function RemovableEdge({
     (listener) => hover.store.subscribe(id, listener),
     () => hover.store.get(id) === true
   )
+  const isNew = useArrival('edges', id)
   const [path] = getBezierPath({
     sourceX,
     sourceY,
@@ -596,6 +616,8 @@ const RemovableEdge = memo(function RemovableEdge({
         style={style}
         markerEnd={markerEnd}
         interactionWidth={interactionWidth}
+        // pathLength 1: o traço se desenha de ponta a ponta sem medir o fio.
+        {...(isNew ? { className: 'np-draw', pathLength: 1 } : {})}
       />
       {removal && (selected || hovered) && (
         <RemoveButton
@@ -703,6 +725,11 @@ function CanvasInner({
   const [matchStore] = useState(createMatchStore)
   const [inkStore] = useState(() => createKeyedStore<InkLevel>())
   const [edgeHover] = useState(createEdgeHover)
+  const [arrived] = useState(() => ({ nodes: createArrivals(nodes), edges: createArrivals(edges) }))
+  useLayoutEffect(() => {
+    arrived.nodes.update(nodes)
+    arrived.edges.update(edges)
+  }, [arrived, nodes, edges])
   const [labelStore] = useState(() => createKeyedStore<number>())
   const [measure] = useState(createMeasure)
   const [peek] = useState(() => createValueStore<string | null>(null))
@@ -1032,134 +1059,140 @@ function CanvasInner({
       <MatchContext.Provider value={matchStore}>
         <InkContext.Provider value={inkStore}>
           <OpenNoteContext.Provider value={openNoteId}>
-            <HoverContext.Provider value={edgeHover}>
-              <LabelContext.Provider value={labelStore}>
-                <div
-                  className={highlight ? 'canvas searching' : 'canvas'}
-                  data-testid="canvas"
-                  data-inherit-colors={inheritColors ? '' : undefined}
-                  ref={wrapper}
-                  onDoubleClick={(e) => {
-                    if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
-                      actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
-                    }
-                  }}
-                >
-                  <ReactFlow<FlowNode, FlowEdge>
-                    nodes={flowNodes}
-                    edges={flowEdges}
-                    nodeTypes={nodeTypes}
-                    edgeTypes={edgeTypes}
-                    onSelectionChange={onSelectionChange}
-                    onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
-                    onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
-                    onNodesChange={(changes: NodeChange<FlowNode>[]) =>
-                      setFlowNodes((ns) => applyNodeChanges(changes, ns))
-                    }
-                    onNodeClick={(_event, node) => {
-                      if (node.type === 'note') actions.onNoteSelect(node.id)
-                    }}
-                    onNodeContextMenu={(event, node) => {
-                      if (node.type !== 'note') return
-                      event.preventDefault()
-                      actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
-                    }}
-                    onNodeMouseEnter={(_event, node) => {
-                      if (node.type === 'note') peek.set(node.id)
-                    }}
-                    onNodeMouseLeave={() => peek.set(null)}
-                    onNodeDragStart={() => {
-                      actions.onUserNavigating?.(true)
-                      peek.set(null)
-                    }}
-                    onNodeDragStop={(_event, _node, dragged) => {
-                      actions.onUserNavigating?.(false)
-                      for (const n of dragged)
-                        actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
-                    }}
-                    // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
-                    onReconnect={() => {}}
-                    onReconnectEnd={(event, edge) => {
-                      const target = targetUnderPointer(event)
-                      if (target?.kind === 'block' && target.id !== edge.source) {
-                        actions.onNoteCategoryMove(edge.target, edge.source, target.id)
+            <ArrivalContext.Provider value={arrived}>
+              <HoverContext.Provider value={edgeHover}>
+                <LabelContext.Provider value={labelStore}>
+                  <div
+                    className={highlight ? 'canvas searching' : 'canvas'}
+                    data-testid="canvas"
+                    data-inherit-colors={inheritColors ? '' : undefined}
+                    ref={wrapper}
+                    onDoubleClick={(e) => {
+                      if ((e.target as HTMLElement).classList.contains('react-flow__pane')) {
+                        actions.onCreateNote(screenToFlowPosition({ x: e.clientX, y: e.clientY }))
                       }
                     }}
-                    // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
-                    // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
-                    onConnectEnd={(event, state) => {
-                      const from = state.fromNode
-                      // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
-                      const handle = state.fromHandle?.id
-                      if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
-                      const target = targetUnderPointer(event)
-                      if (!from || !target || target.id === from.id) return
-                      if (from.type === 'note' && target.kind === 'note') {
-                        actions.onLinkCreate(from.id, target.id)
-                      } else if (from.type === 'note' && target.kind === 'block') {
-                        actions.onNoteCategoryAdd(from.id, target.id)
-                      } else if (from.type === 'block' && target.kind === 'note') {
-                        actions.onNoteCategoryAdd(target.id, from.id)
-                      }
-                    }}
-                    onEdgesChange={onEdgesChange}
-                    // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
-                    onEdgesDelete={(deleted) => {
-                      for (const e of deleted) {
-                        if (e.data?.kind === 'note-block')
-                          actions.onNoteCategoryRemove(e.target, e.source)
-                        else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
-                      }
-                    }}
-                    deleteKeyCode={['Delete', 'Backspace']}
-                    zoomOnDoubleClick={false}
-                    minZoom={0.05}
-                    maxZoom={4}
-                    fitView={!opensOnNode}
-                    fitViewOptions={FIT_ALL}
-                    // Com evento = foi a mão do usuário; sem evento = a própria câmera.
-                    onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
-                    onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
-                    onlyRenderVisibleElements
-                    proOptions={{ hideAttribution: true }}
                   >
-                    <ZoomStyle target={wrapper} />
-                    <AreaOverlay areas={flowAreas} renamingId={renamingAreaId} onGrab={grabArea} />
-                    <Background gap={24} size={1.6} color="var(--grid)" />
-                    <Controls showInteractive={false} />
-                    {showMinimap && (
-                      <MiniMap<FlowNode>
-                        nodeColor={minimapColor}
-                        nodeStrokeWidth={0}
-                        pannable
-                        zoomable
-                        ariaLabel="Minimapa"
+                    <ReactFlow<FlowNode, FlowEdge>
+                      nodes={flowNodes}
+                      edges={flowEdges}
+                      nodeTypes={nodeTypes}
+                      edgeTypes={edgeTypes}
+                      onSelectionChange={onSelectionChange}
+                      onEdgeMouseEnter={(_event, edge) => edgeHover.enter(edge.id)}
+                      onEdgeMouseLeave={(_event, edge) => edgeHover.leave(edge.id)}
+                      onNodesChange={(changes: NodeChange<FlowNode>[]) =>
+                        setFlowNodes((ns) => applyNodeChanges(changes, ns))
+                      }
+                      onNodeClick={(_event, node) => {
+                        if (node.type === 'note') actions.onNoteSelect(node.id)
+                      }}
+                      onNodeContextMenu={(event, node) => {
+                        if (node.type !== 'note') return
+                        event.preventDefault()
+                        actions.onNoteContextMenu(node.id, event.clientX, event.clientY)
+                      }}
+                      onNodeMouseEnter={(_event, node) => {
+                        if (node.type === 'note') peek.set(node.id)
+                      }}
+                      onNodeMouseLeave={() => peek.set(null)}
+                      onNodeDragStart={() => {
+                        actions.onUserNavigating?.(true)
+                        peek.set(null)
+                      }}
+                      onNodeDragStop={(_event, _node, dragged) => {
+                        actions.onUserNavigating?.(false)
+                        for (const n of dragged)
+                          actions.onNodeMoved(n.id, n.type as CanvasNodeKind, n.position)
+                      }}
+                      // Fio de categoria: soltar a ponta do bloco sobre outro bloco troca aquela categoria.
+                      onReconnect={() => {}}
+                      onReconnectEnd={(event, edge) => {
+                        const target = targetUnderPointer(event)
+                        if (target?.kind === 'block' && target.id !== edge.source) {
+                          actions.onNoteCategoryMove(edge.target, edge.source, target.id)
+                        }
+                      }}
+                      // Ponto à direita da nota: sobre outra nota liga as duas; sobre um bloco, põe a
+                      // nota nele. Ponto embaixo do bloco: sobre uma nota, põe a nota no bloco.
+                      onConnectEnd={(event, state) => {
+                        const from = state.fromNode
+                        // Também dispara ao arrastar a ponta de um fio existente (onReconnectEnd cuida).
+                        const handle = state.fromHandle?.id
+                        if (handle !== HANDLES.linkOut && handle !== HANDLES.catOut) return
+                        const target = targetUnderPointer(event)
+                        if (!from || !target || target.id === from.id) return
+                        if (from.type === 'note' && target.kind === 'note') {
+                          actions.onLinkCreate(from.id, target.id)
+                        } else if (from.type === 'note' && target.kind === 'block') {
+                          actions.onNoteCategoryAdd(from.id, target.id)
+                        } else if (from.type === 'block' && target.kind === 'note') {
+                          actions.onNoteCategoryAdd(target.id, from.id)
+                        }
+                      }}
+                      onEdgesChange={onEdgesChange}
+                      // Fio selecionado + Delete: desfaz a ligação ou tira a nota daquele bloco.
+                      onEdgesDelete={(deleted) => {
+                        for (const e of deleted) {
+                          if (e.data?.kind === 'note-block')
+                            actions.onNoteCategoryRemove(e.target, e.source)
+                          else if (e.data?.linkId) actions.onLinkRemove(e.data.linkId)
+                        }
+                      }}
+                      deleteKeyCode={['Delete', 'Backspace']}
+                      zoomOnDoubleClick={false}
+                      minZoom={0.05}
+                      maxZoom={4}
+                      fitView={!opensOnNode}
+                      fitViewOptions={FIT_ALL}
+                      // Com evento = foi a mão do usuário; sem evento = a própria câmera.
+                      onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
+                      onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
+                      onlyRenderVisibleElements
+                      proOptions={{ hideAttribution: true }}
+                    >
+                      <ZoomStyle target={wrapper} />
+                      <AreaOverlay
+                        areas={flowAreas}
+                        renamingId={renamingAreaId}
+                        onGrab={grabArea}
                       />
-                    )}
-                    <Panel position="bottom-center" className="dock-slot">
-                      <Dock
-                        hidden={dockHidden}
-                        onNewNote={() => actions.onCreateNote(viewportCenter())}
-                        onNewBlock={() => actions.onCreateBlock(viewportCenter())}
-                        onNewArea={() => actions.onCreateArea(viewportCenter())}
-                        onArrange={actions.onArrangeAll}
-                        aiPrompt={aiPrompt}
-                      >
-                        <ViewMenu
-                          inheritColors={inheritColors}
-                          onInheritColors={actions.onInheritColors}
-                          showMinimap={showMinimap}
-                          onShowMinimap={actions.onShowMinimap}
-                          areas={areaList}
-                          onGoToArea={actions.onAreaFocus}
+                      <Background gap={24} size={1.6} color="var(--grid)" />
+                      <Controls showInteractive={false} />
+                      {showMinimap && (
+                        <MiniMap<FlowNode>
+                          nodeColor={minimapColor}
+                          nodeStrokeWidth={0}
+                          pannable
+                          zoomable
+                          ariaLabel="Minimapa"
                         />
-                      </Dock>
-                    </Panel>
-                  </ReactFlow>
-                  <Peek store={peek} />
-                </div>
-              </LabelContext.Provider>
-            </HoverContext.Provider>
+                      )}
+                      <Panel position="bottom-center" className="dock-slot">
+                        <Dock
+                          hidden={dockHidden}
+                          onNewNote={() => actions.onCreateNote(viewportCenter())}
+                          onNewBlock={() => actions.onCreateBlock(viewportCenter())}
+                          onNewArea={() => actions.onCreateArea(viewportCenter())}
+                          onArrange={actions.onArrangeAll}
+                          aiPrompt={aiPrompt}
+                        >
+                          <ViewMenu
+                            inheritColors={inheritColors}
+                            onInheritColors={actions.onInheritColors}
+                            showMinimap={showMinimap}
+                            onShowMinimap={actions.onShowMinimap}
+                            areas={areaList}
+                            onGoToArea={actions.onAreaFocus}
+                          />
+                        </Dock>
+                      </Panel>
+                    </ReactFlow>
+                    <Peek store={peek} />
+                  </div>
+                </LabelContext.Provider>
+              </HoverContext.Provider>
+            </ArrivalContext.Provider>
           </OpenNoteContext.Provider>
         </InkContext.Provider>
       </MatchContext.Provider>

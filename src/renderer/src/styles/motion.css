@@ -27,6 +27,36 @@
   }
 }
 
+/* No canvas (canvas/arrivals.ts): só transform e opacity, e no cartão de dentro, porque o transform do
+   nó é do React Flow. */
+@keyframes np-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+}
+
+@keyframes np-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.np-node[data-new] .note-card,
+.np-node[data-new] .block-card {
+  animation: np-bloom 320ms var(--spring) backwards;
+}
+
+/* pathLength é 1 enquanto o fio é novo: o traço cheio cobre o fio inteiro. */
+.react-flow__edge .np-draw {
+  stroke-dasharray: 1;
+  animation: np-draw 350ms var(--ease) both;
+}
+
 /* Troca de tema (theme/fade.ts): uma passagem lenta, sem clarão. */
 ::view-transition-old(root),
 ::view-transition-new(root) {
