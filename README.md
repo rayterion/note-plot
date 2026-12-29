@@ -1,98 +1,140 @@
 # Note Plot
 
-Notas em texto puro (`.txt`) organizadas num canvas infinito. Windows e Ubuntu.
-Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fases: [docs/PLANO.md](docs/PLANO.md). Releases e atualização automática: [docs/RELEASE.md](docs/RELEASE.md).
+**Plain-text notes on an infinite canvas, with built-in spaced repetition.** For Windows and Linux.
 
-## Baixar
+[![CI](https://github.com/rayterion/note-plot/actions/workflows/ci.yml/badge.svg)](https://github.com/rayterion/note-plot/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/rayterion/note-plot)](https://github.com/rayterion/note-plot/releases/latest)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-Na página de [Releases](https://github.com/rayterion/note-plot/releases/latest):
+Every note is a `.txt` file in a folder you choose. Note Plot lays those files out like paper on a desk: drag them around, group them, connect them, search them and study them. Positions, tags and links are stored separately in `.noteplot/`, so your notes stay readable in any editor, with or without the app.
 
-| Sistema | Arquivo                        | Atualiza sozinho? |
-| ------- | ------------------------------ | ----------------- |
-| Windows | `note-plot-setup-<versão>.exe` | sim               |
-| Linux   | `note-plot-<versão>.AppImage`  | sim               |
-| Linux   | `note-plot_<versão>_amd64.deb` | não               |
+> [!NOTE]
+> The app interface and the documents in `docs/` are in Portuguese. This page gives the Portuguese button names in _italics_.
 
-- **Windows:** sem assinatura de código, o SmartScreen avisa na primeira instalação: **Mais informações → Executar assim mesmo**.
-- **AppImage:** salve numa pasta sua (ex.: `~/Apps`), rode `chmod +x` no arquivo e abra. No Ubuntu 22.04+, instale a libfuse2 (`sudo apt install libfuse2t64` no 24.04).
-- **.deb:** `sudo apt install ./note-plot_<versão>_amd64.deb`. Para atualizar, baixe e instale o `.deb` da versão nova.
+[Download](#download) · [Features](#features) · [Use it with an AI](#use-it-with-an-ai) · [Development](#development) · [License](#license)
 
-## No dia a dia
+## Download
 
-- **Tema claro e da noite:** o botão ao lado de `?` troca entre Sistema, Claro e Noite. O da noite é feito para horas de trabalho: sem preto nem branco puros e sem nada pulsando; **Conforto** (Suave, Médio, Forte) ajusta o brilho e a força das cores.
-- **Ctrl+K busca e também faz:** abaixo das notas achadas aparecem ações (nova nota, organizar, trocar o tema, lixeira…).
-- **Visual e Texto:** notas e cards aparecem formatados (títulos, listas, tabelas, quadros `> [!TIP]`, fórmulas `$x^2$`). No painel, **Texto** (ou Ctrl+E) mostra o arquivo cru para editar; na revisão, o botão **Texto** faz o mesmo.
-- **Tags:** botão de etiqueta no painel (ou botão direito na nota). Clicar numa `#tag` do cartão busca as notas com ela.
-- **Listas de tarefas:** linhas que começam com `[ ]` ou `[x]` viram caixinhas no cartão; `tarefas:abertas` na busca acha o que falta fazer.
-- **Histórico de versões:** botão do relógio no painel. O texto de antes de cada sessão de edição fica em `.noteplot/history/`, e dá para restaurar.
-- **Duplicar:** Ctrl+D na nota selecionada, ou botão direito → Duplicar.
-- **Várias notas de uma vez:** Shift+arrastar seleciona; a barra embaixo muda cor, categoria e tag, move de aba ou exclui.
-- **Organizar:** cada clique organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
-- **Cards de estudo:** uma linha `---` separa a pergunta da resposta; `{{c1::palavra}}` esconde a palavra até revelar.
-- **Áreas:** **Área** na doca (a barra embaixo), ou selecione cartões e "Agrupar em área" (Ctrl+G). A área tem a cor que você escolher; arraste a aba para levar tudo o que está dentro, e as alças da borda mudam o tamanho. De longe, o nome dela aparece grande. `área:nome` na busca acha o que está dentro.
-- **De longe:** no zoom mais afastado cada cartão vira cor com ícone ou inicial, e os nomes de blocos e áreas continuam legíveis. Passe o mouse num cartão para espiar. O menu **Visão** liga a cor do bloco nas notas sem cor e o minimapa.
+Get the latest version from the [Releases page](https://github.com/rayterion/note-plot/releases/latest):
 
-- **No iPhone:** os cards de Estudos viram um app de revisão (PWA, sem custo): revele, responda Errei/Difícil/Bom/Fácil, estude sem internet, e as respostas voltam para o computador. As notas vão cifradas por uma frase-senha. Em **Configurações de estudo → Sincronizar com o celular**; como montar o servidor e instalar no iPhone está em [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
+| System  | File                            | Updates itself? |
+| ------- | ------------------------------- | --------------- |
+| Windows | `note-plot-setup-<version>.exe` | Yes             |
+| Linux   | `note-plot-<version>.AppImage`  | Yes             |
+| Linux   | `note-plot_<version>_amd64.deb` | No              |
 
-Detalhes nas decisões 58 a 65 e 69 a 72 de [docs/PROJETO.md](docs/PROJETO.md).
+- **Windows:** the installer is not code-signed, so SmartScreen shows a warning the first time. Choose **More info → Run anyway**.
+- **AppImage:** save it in a folder of your own (such as `~/Apps`), run `chmod +x` on it and open it. Ubuntu 22.04 and later also need libfuse2 (`sudo apt install libfuse2t64` on 24.04).
+- **.deb:** run `sudo apt install ./note-plot_<version>_amd64.deb`. To update, download and install the newer `.deb`.
 
-## Usar com uma IA
+On first launch, choose the folder for your notes. The app reopens it from then on.
 
-O botão **Prompt para IA**, na doca (a barra embaixo), copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA e acompanha o que ela faz, inclusive de uma aba para a outra; quando termina, volta ao normal. O botão de mira no aviso para de acompanhar, e **Encerrar** interrompe a IA a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
+## Features
 
-## Desenvolvimento
+### Write
+
+- **Formatted or raw:** notes show headings, lists, tables, callouts (`> [!TIP]`), code and LaTeX formulas (`$x^2$`). Press Ctrl+E to edit the raw text.
+- **Checklists:** lines that start with `[ ]` or `[x]` become checkboxes on the card.
+- **Version history:** the text from before each editing session is kept, and you can restore any version.
+
+### Organize
+
+- **Categories and links:** connect notes to a category block, or to each other.
+- **Areas:** group cards into a colored region (Ctrl+G) that moves as one.
+- **Readable from far away:** when you zoom out, cards turn into colors with an icon or initial, while block and area names stay legible.
+- **Bulk edits:** Shift+drag selects several notes, to recolor, categorize, tag, move or delete together.
+- **Auto-arrange:** _Organizar_ cycles through grid, one column, two columns, by title and most recent.
+
+### Search
+
+- **Results as you type:** matching notes light up on the canvas, and clicking a result takes you to it.
+- **Filters:** for example `tag:name`, `cat:name`, `área:name` (inside an area) and `tarefas:abertas` (open checklist items).
+- **Search by meaning:** runs on your computer. The model (about 118 MB) is downloaded on first use, and text search works without it.
+- **Actions too:** Ctrl+K also creates notes, arranges the canvas, switches theme and more, listed below the notes it finds.
+
+### Work for hours
+
+- **Light and night themes:** the night theme (_Noite_) uses warm text with no pure black or white, and nothing pulses. _Conforto_ adjusts text brightness and color strength.
+- **Quiet motion:** animations only show what changed, and they turn off if your system asks for reduced motion.
+
+### Study
+
+- **Flashcards from notes:** a `---` line separates question from answer, and `{{c1::word}}` hides a word until you reveal it.
+- **Spaced repetition:** reviews are scheduled with FSRS, and cards fade on the canvas as you become likely to forget them.
+- **Review on your iPhone:** an installable web app that works offline and sends your answers back to the computer. Notes are encrypted with a passphrase before they sync. You host the server yourself on Cloudflare's free plan; see the [setup guide](docs/PLANO-CELULAR.md).
+
+## Use it with an AI
+
+The _Prompt para IA_ button copies a prompt with your folder's path and the full protocol for working with it. Paste it into an AI that can access files on your computer (Claude Code, Cursor, Claude Desktop with a file connector) and say what you want done.
+
+While the AI works, the window follows its changes live. You can stop following with the target button, or press _Encerrar_ to interrupt the AI at any time. In the study tab, the button becomes _Prompt de flashcards_ and adds a guide for creating and reviewing decks.
+
+## Development
+
+Note Plot is built with Electron, React and TypeScript. CI uses Node.js 24.
 
 ```bash
+git clone https://github.com/rayterion/note-plot.git
+cd note-plot
 npm install
-npm run dev            # app com recarga automática
+npm run dev            # app with hot reload
 ```
 
-Se o terminal tiver `ELECTRON_RUN_AS_NODE=1` (alguns hosts, como o VS Code, definem), rode `unset ELECTRON_RUN_AS_NODE` antes.
+If your terminal sets `ELECTRON_RUN_AS_NODE=1` (some hosts, such as VS Code, do), run `unset ELECTRON_RUN_AS_NODE` first.
 
-## Testes
+### Tests
+
+| Command                   | What it does                                                              |
+| ------------------------- | ------------------------------------------------------------------------- |
+| `npm run check`           | Type check, lint and tests                                                |
+| `npm test`                | Unit and integration tests (Vitest)                                       |
+| `npm run test:fast`       | The same, without the slow tests                                          |
+| `npm run test:e2e`        | End-to-end tests of the desktop and phone apps (Playwright)               |
+| `npm run verify:worker`   | Runs the sync server on Cloudflare's runtime locally, no account needed   |
+| `npm run models:download` | Downloads the search model to `.models/`, which enables its skipped tests |
+
+The phone end-to-end tests use the Chrome installed on your system. On Linux, end-to-end tests run without opening windows. Before a release, also run them with real windows, which catches window manager, clipboard and GPU problems:
 
 ```bash
-npm test               # unidade + integração (Vitest)
-npm run test:fast      # o mesmo, sem os testes lentos (desempenho, modelo, atualizador, observador): ~4 s
-npm run test:e2e       # ponta a ponta no Electron e no app do celular (Playwright; o do celular usa o Chrome do sistema); sem janela na tela no Linux
-npm run verify:worker  # roda o servidor de sincronização no runtime da Cloudflare (workerd + D1 local), sem conta
-npm run build:mobile   # gera o app do celular em dist-mobile/ (npm run dev:mobile para mexer na tela)
-npm run setup:server   # monta o servidor do celular na Cloudflare num comando (veja docs/PLANO-CELULAR.md)
-npm run models:download  # baixa o modelo de embeddings para .models/ (habilita os testes de busca semântica)
-npm run check          # typecheck + lint + testes, como no CI
+NOTE_PLOT_E2E_HEADED=1 npm run test:e2e
 ```
 
-No Linux, os testes e2e rodam sem janela no desktop. Antes de publicar uma versão, rode também com
-janelas de verdade (`NOTE_PLOT_E2E_HEADED=1 npm run test:e2e`), que pegam o que esse modo não vê:
-gerenciador de janelas, área de transferência do sistema, GPU, X11 e Wayland. O e2e de atualização
-do AppImage sempre abre janelas.
-
-O `typecheck` é incremental (`tsc -b`, com `*.tsbuildinfo` fora do git) e o `lint` usa cache em
-`node_modules/.cache/eslint`: sem mudanças, cada um roda em menos de 1 s.
-
-## Instaladores
-
-Gere cada um no próprio sistema (o `sharp` instala binários só da plataforma atual):
+### Phone app and sync server
 
 ```bash
-npm run dist:linux     # Ubuntu: dist/*.AppImage e dist/*.deb
-npm run dist:win       # Windows: dist/note-plot-setup-<versão>.exe
-npm run test:e2e:packaged  # roda a suíte e2e contra dist/linux-unpacked
-npm run test:e2e:appimage-update  # gera dois AppImages e testa a atualização entre eles (servidor local)
+npm run dev:mobile     # phone app with hot reload
+npm run build:mobile   # builds the phone app into dist-mobile/
+npm run setup:server   # sets up the sync server on Cloudflare
 ```
 
-Para publicar uma versão (com atualização automática no Windows e no AppImage), use uma tag (`npm version patch && git push --follow-tags`): o CI gera e publica os instaladores dos dois sistemas. Veja [docs/RELEASE.md](docs/RELEASE.md).
+### Installers
 
-No Ubuntu 22.04+ o AppImage precisa da libfuse2 (`sudo apt install libfuse2t64` no 24.04) ou de `APPIMAGE_EXTRACT_AND_RUN=1`.
+Build each installer on its own system, because `sharp` only installs binaries for the current platform:
 
-## Variáveis de ambiente
+```bash
+npm run dist:linux     # AppImage and .deb, in dist/
+npm run dist:win       # Windows installer, in dist/
+npm run test:e2e:packaged         # end-to-end tests against dist/linux-unpacked
+npm run test:e2e:appimage-update  # tests updating from one AppImage to the next
+```
 
-| Variável                       | Efeito                                       |
-| ------------------------------ | -------------------------------------------- |
-| `NOTE_PLOT_SEMANTIC=off`       | desliga a busca por significado              |
-| `NOTE_PLOT_MODELS_DIR=<pasta>` | usa modelos já baixados (instalação offline) |
-| `NOTE_PLOT_UPDATES=off`        | desliga a atualização automática             |
+Pushing a version tag (`npm version patch && git push --follow-tags`) builds and publishes the installers for both systems. See the [release guide](docs/RELEASE.md).
 
-## Licença
+### Environment variables
 
-[GNU AGPL 3.0](LICENSE) (`AGPL-3.0-only`). Você pode usar, estudar, mudar e distribuir o Note Plot. Quem distribui uma versão modificada, ou a oferece como serviço pela rede, precisa abrir o código dela sob a mesma licença.
+| Variable                        | Effect                                          |
+| ------------------------------- | ----------------------------------------------- |
+| `NOTE_PLOT_SEMANTIC=off`        | Turns off search by meaning                     |
+| `NOTE_PLOT_MODELS_DIR=<folder>` | Uses models already downloaded, for offline use |
+| `NOTE_PLOT_UPDATES=off`         | Turns off automatic updates                     |
+| `APPIMAGE_EXTRACT_AND_RUN=1`    | Runs the AppImage without libfuse2              |
+
+### Project documents (in Portuguese)
+
+- [PROJETO.md](docs/PROJETO.md): vision, requirements and design decisions
+- [PLANO.md](docs/PLANO.md): plan by phases
+- [RELEASE.md](docs/RELEASE.md): releases and automatic updates
+
+## License
+
+[GNU AGPL 3.0](LICENSE) (`AGPL-3.0-only`). You may use, study, change and share Note Plot. If you distribute a modified version, or offer one as a network service, you must release its source code under the same license.

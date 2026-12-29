@@ -1,0 +1,3 @@
+# LF em todos os sistemas. Sem isto, o Git do Windows troca LF por CRLF no checkout, e o que
+# compara arquivos byte a byte (ex.: server/schema.sql em server/worker.test.ts) falha só lá.
+* text=auto eol=lf
