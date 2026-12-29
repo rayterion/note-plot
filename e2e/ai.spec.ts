@@ -340,9 +340,10 @@ test('dragging the canvas takes the camera back from the AI', async () => {
   await send([begin])
   const canvas = (await win.getByTestId('canvas').boundingBox())!
 
-  await win.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height - 60)
+  // Fundo livre: acima da doca.
+  await win.mouse.move(canvas.x + canvas.width / 2, canvas.y + canvas.height - 130)
   await win.mouse.down()
-  await win.mouse.move(canvas.x + canvas.width / 2 + 60, canvas.y + canvas.height - 100, {
+  await win.mouse.move(canvas.x + canvas.width / 2 + 60, canvas.y + canvas.height - 170, {
     steps: 5
   })
 

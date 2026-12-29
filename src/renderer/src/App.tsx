@@ -1,12 +1,15 @@
 import { countFading, FADING_QUERY } from '../../core/ink'
 import { useEffect, useMemo, useState } from 'react'
-import { Sparkles } from 'lucide-react'
+import { CircleHelp } from 'lucide-react'
 import { useStore } from 'zustand'
 import { Canvas } from './canvas/Canvas'
 import { toCanvas } from './canvas/mapping'
 import { highlightedNotes } from '../../core/highlight'
 import { tagsInUse } from '../../core/tags'
+import type { CanvasCommand } from './canvas/types'
+import { paletteActions } from './paletteActions'
 import { AiOverlay } from './components/AiOverlay'
+import { BrandMark } from './components/BrandMark'
 import { FolderMenu } from './components/FolderMenu'
 import { FolderScreen } from './components/FolderScreen'
 import { HighlightTray } from './components/HighlightTray'
@@ -18,6 +21,7 @@ import { NoteContextMenu } from './components/ContextMenu'
 import { SearchBar } from './components/SearchBar'
 import { TabBar } from './components/TabBar'
 import { TemplateDialog } from './components/TemplateDialog'
+import { ThemeMenu } from './components/ThemeMenu'
 import { Toast } from './components/Toast'
 import { TrashDialog } from './components/TrashDialog'
 import { UpdateBadge } from './components/UpdateBadge'
@@ -40,6 +44,7 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const [helpOpen, setHelpOpen] = useState(false)
   const [menu, setMenu] = useState<{ noteId: string; x: number; y: number } | null>(null)
   const [maximized, setMaximized] = useState(false)
+  const [command, setCommand] = useState<CanvasCommand | null>(null)
 
   useEffect(() => {
     void store.getState().init()
@@ -181,6 +186,38 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   const stats = state.studyStats
   const pending = stats?.today ?? 0
   const reviewNote = state.review?.current ? state.notes[state.review.current.noteId] : undefined
+  const actions =
+    screen.kind === 'board'
+      ? paletteActions({
+          tab: state.tab,
+          theme: state.theme,
+          showMinimap: state.showMinimap,
+          setShowMinimap: state.setShowMinimap,
+          reviewing: state.review !== null,
+          pending,
+          canvas: (action) => {
+            // Com o painel cobrindo tudo, o canvas não tem tamanho: volta a mostrá-lo antes.
+            setMaximized(false)
+            setCommand((last) => ({ action, seq: (last?.seq ?? 0) + 1 }))
+          },
+          arrangeAll: () => void state.arrangeAll(),
+          copyAiPrompt: () => void state.copyAiPrompt(),
+          setTab: state.setTab,
+          startReview: () => void state.startReview(),
+          setTheme: (theme) => void state.setTheme(theme),
+          chooseFolder: () => void state.chooseFolder(),
+          openTrash: () => void state.openTrash(),
+          showHelp: () => setHelpOpen(true)
+        })
+      : []
+  const aiPrompt = {
+    label: state.tab === 'study' ? 'Prompt de flashcards' : 'Prompt para IA',
+    title:
+      state.tab === 'study'
+        ? 'Copia um prompt para uma IA criar e revisar flashcards nesta pasta, no padrão do app. Cole na sua IA e diga a disciplina e o capítulo.'
+        : 'Copia um prompt com tudo o que uma IA precisa saber para mexer nesta pasta. Cole na sua IA e diga o que você quer.',
+    onCopy: () => void state.copyAiPrompt()
+  }
   const sectionPicker = (
     <SectionPicker
       options={sectionOptions(state.blocks, state.sectionCounts, state.reviewSections)}
@@ -192,40 +229,40 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
   return (
     <div className="app">
       <header className="topbar">
-        <span className="brand">Note Plot</span>
+        <div className="topbar-start">
+          <span className="brand">
+            <BrandMark />
+            Note Plot
+          </span>
+          {screen.kind === 'board' && (
+            <TabBar
+              tab={state.tab}
+              pending={pending}
+              highlighted={{ notes: highlighted.notes.length, study: highlighted.study.length }}
+              onChange={state.setTab}
+            />
+          )}
+        </div>
         {screen.kind === 'board' && (
-          <TabBar
-            tab={state.tab}
-            pending={pending}
-            highlighted={{ notes: highlighted.notes.length, study: highlighted.study.length }}
-            onChange={state.setTab}
+          <SearchBar
+            query={state.search.query}
+            results={state.search.results}
+            total={state.search.total}
+            warnings={state.search.warnings}
+            semantic={state.semantic}
+            actions={actions}
+            onQueryChange={state.setSearchQuery}
+            onPick={(noteId) => {
+              state.focusNote(noteId)
+              void state.openNote(noteId)
+            }}
+            onCopy={(noteId) => void state.copyNote(noteId)}
+            onClear={state.clearSearch}
           />
         )}
-        <button
-          type="button"
-          className="help-button"
-          title="Atalhos (F1)"
-          onClick={() => setHelpOpen(true)}
-        >
-          ?
-        </button>
-        <UpdateBadge status={state.update} onInstall={() => void state.installUpdate()} />
-        {screen.kind === 'board' && (
-          <>
-            <SearchBar
-              query={state.search.query}
-              results={state.search.results}
-              total={state.search.total}
-              warnings={state.search.warnings}
-              semantic={state.semantic}
-              onQueryChange={state.setSearchQuery}
-              onPick={(noteId) => {
-                state.focusNote(noteId)
-                void state.openNote(noteId)
-              }}
-              onCopy={(noteId) => void state.copyNote(noteId)}
-              onClear={state.clearSearch}
-            />
+        <div className="topbar-end">
+          <UpdateBadge status={state.update} onInstall={() => void state.installUpdate()} />
+          {screen.kind === 'board' && (
             <FolderMenu
               current={screen.folder}
               recent={state.recentFolders}
@@ -233,21 +270,23 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
               onChoose={state.chooseFolder}
               onOpenTrash={() => void state.openTrash()}
             />
-            <button
-              type="button"
-              className="ai-prompt-button"
-              title={
-                state.tab === 'study'
-                  ? 'Copia um prompt para uma IA criar e revisar flashcards nesta pasta, no padrão do app. Cole na sua IA e diga a disciplina e o capítulo.'
-                  : 'Copia um prompt com tudo o que uma IA precisa saber para mexer nesta pasta. Cole na sua IA e diga o que você quer.'
-              }
-              onClick={() => void state.copyAiPrompt()}
-            >
-              <Sparkles size={14} aria-hidden="true" />
-              {state.tab === 'study' ? 'Prompt de flashcards' : 'Prompt para IA'}
-            </button>
-          </>
-        )}
+          )}
+          <ThemeMenu
+            theme={state.theme}
+            comfort={state.comfort}
+            onTheme={(theme) => void state.setTheme(theme)}
+            onComfort={state.setComfort}
+          />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="Atalhos"
+            title="Atalhos (F1)"
+            onClick={() => setHelpOpen(true)}
+          >
+            <CircleHelp size={16} aria-hidden />
+          </button>
+        </div>
       </header>
       {state.error && (
         <div className="error-banner" role="alert">
@@ -318,6 +357,9 @@ export function App({ store }: { store: BoardStore }): React.JSX.Element {
                   renamingAreaId={state.renamingAreaId}
                   inheritColors={state.inheritColors}
                   showMinimap={state.showMinimap}
+                  dockHidden={selected.length >= 2}
+                  aiPrompt={aiPrompt}
+                  command={command}
                   onCreateArea={(position) => void state.createArea(position)}
                   onAreaRename={(id, name) => void state.renameArea(id, name)}
                   onAreaRenameCancel={state.cancelAreaRename}

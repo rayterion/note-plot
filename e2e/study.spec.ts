@@ -442,7 +442,7 @@ test('cronômetro da revisão: configurável no painel, fica vermelho nos 10 s f
   const timer = session.getByTestId('review-timer')
   await expect(timer).toHaveText(/0:1[01]/)
   await expect(timer).toHaveAttribute('data-phase', 'warning', { timeout: 3000 })
-  await expect(timer).toHaveCSS('color', 'rgb(201, 60, 55)')
+  await expect(timer).toHaveCSS('color', 'rgb(196, 43, 53)')
   await expect(session.getByRole('alert')).toContainText(/tempo esgotado/i, { timeout: 15_000 })
   await expect(timer).toHaveAttribute('data-phase', 'expired')
 

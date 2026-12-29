@@ -4,24 +4,47 @@
   height: 100%;
 }
 
+/* Sem borda e na cor do canvas: a janela inteira é uma superfície só. */
 .topbar {
-  display: flex;
+  position: relative;
+  z-index: 30;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) minmax(220px, 560px) minmax(0, 1fr);
   align-items: center;
   gap: 16px;
-  padding: 8px 16px;
-  border-bottom: 1px solid var(--line);
-  background: var(--paper);
+  height: 56px;
+  box-sizing: border-box;
+  padding: 0 12px 0 18px;
+}
+
+.topbar-start,
+.topbar-end {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.topbar-end {
+  grid-column: 3;
+  justify-content: flex-end;
+  gap: 4px;
 }
 
 .brand {
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
 }
 
 .folder-menu {
   position: relative;
   flex-shrink: 1;
   min-width: 0;
-  margin-left: auto;
 }
 
 .folder-path {
@@ -30,42 +53,456 @@
   background: transparent;
   color: var(--muted);
   font-size: 12px;
+  /* O fim do caminho é o que diz qual é a pasta: corta no começo. */
+  direction: rtl;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.folder-path:hover {
-  border-color: var(--line);
 }
 
 .folder-menu-list {
   position: absolute;
   z-index: 20;
   right: 0;
-  top: calc(100% + 4px);
+  top: calc(100% + 6px);
   display: flex;
   flex-direction: column;
   min-width: 280px;
   max-width: 480px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: var(--shadow-2);
+  padding: 6px;
 }
 
 .folder-menu-list button {
   display: flex;
+  flex-shrink: 0;
   justify-content: space-between;
   gap: 8px;
   border: 0;
-  border-radius: 0;
-  padding: 8px 12px;
+  padding: 8px 10px;
   text-align: left;
   background: transparent;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.theme-menu {
+  position: relative;
+}
+
+.theme-menu-list {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 6px);
+  width: 288px;
+  padding: 10px;
+  transform-origin: top right;
+}
+
+.theme-menu-list .popover-heading {
+  padding: 12px 2px 6px;
+}
+
+.theme-menu-note {
+  margin: 10px 2px 2px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+/* Abas Notas | Estudos: o fundo da aba aberta desliza de uma para a outra. */
+.tab-bar {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.tab-bar::before {
+  content: '';
+  position: absolute;
+  position-anchor: --tab;
+  top: anchor(top);
+  bottom: anchor(bottom);
+  left: anchor(left);
+  right: anchor(right);
+  border-radius: 7px;
+  background: var(--raised);
+  box-shadow: var(--shadow-1);
+  transition:
+    left var(--t-move) var(--spring),
+    right var(--t-move) var(--spring);
+}
+
+.tab-bar button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 13px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.tab-bar button:hover:not(:disabled) {
+  background: transparent;
+  color: var(--ink);
+}
+
+.tab-bar button[aria-selected='true'] {
+  anchor-name: --tab;
+  color: var(--ink);
+}
+
+.tab-count {
+  min-width: 18px;
+  box-sizing: border-box;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+
+/* Busca e ações (Ctrl+K) */
+.search {
+  position: relative;
+  grid-column: 2;
+}
+
+.search-icon {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 12px;
+  color: var(--muted);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.search-kbd {
+  position: absolute;
+  top: 50%;
+  right: 9px;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.search-input {
+  width: 100%;
+  height: 36px;
+  box-sizing: border-box;
+  padding: 0 12px 0 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  font: inherit;
+  background: var(--paper);
+  transition:
+    border-color var(--t-pop),
+    box-shadow var(--t-pop);
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ring-soft);
+}
+
+.search-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  right: 0;
+  left: 0;
+  max-height: min(66vh, 560px);
+  padding: 6px;
+  overflow-y: auto;
+  transform-origin: top center;
+}
+
+.search-count,
+.search-warning {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-warning {
+  color: var(--danger);
+}
+
+.search-result,
+.palette-action {
+  padding: 8px 10px;
+  border-radius: var(--r-s);
+  cursor: pointer;
+}
+
+.search-result.active,
+.palette-action.active {
+  background: var(--hover);
+}
+
+.palette-action {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.palette-action svg {
+  flex: none;
+  color: var(--muted);
+}
+
+.palette-action.active svg {
+  color: var(--accent);
+}
+
+.palette-label {
+  flex: 1;
+}
+
+.search-chip {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Busca por significado: o andamento aparece logo abaixo da barra. */
+.semantic-status {
+  position: absolute;
+  top: calc(100% + 1px);
+  left: 12px;
+  font-size: 10.5px;
+  line-height: 9px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* A doca. Quase opaca e sem backdrop-filter: desfocar o canvas em movimento custa quadros. */
+.react-flow__panel.dock-slot.bottom.center {
+  margin: 0 0 16px;
+  max-width: calc(100% - 24px);
+  /* O React Flow descontaria a margem lateral, que aqui não existe. */
+  transform: translateX(-50%);
+}
+
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--glass);
+  box-shadow: var(--shadow-2);
+  animation: np-rise var(--t-move) var(--spring);
+}
+
+.dock[data-leaving] {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition:
+    opacity var(--t-pop),
+    transform var(--t-pop);
+}
+
+.dock > button,
+.view-menu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 12px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--soft);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.dock > button:hover:not(:disabled),
+.view-menu > button:hover,
+.view-menu > button[aria-expanded='true'] {
+  color: var(--ink);
+}
+
+.dock > button svg {
+  transition: transform var(--t-pop) var(--spring);
+}
+
+.dock > button:hover svg {
+  transform: translateY(-1px) scale(1.08);
+}
+
+.dock > .dock-main,
+.dock > .dock-main:hover:not(:disabled) {
+  background: var(--aurora-button);
+  color: var(--on-accent);
+}
+
+.dock > .dock-main:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.dock-divider {
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--line);
+}
+
+.dock > .dock-ai svg {
+  color: var(--accent);
+}
+
+/* Janela estreita (painel aberto): só os ícones; o nome continua na dica e para leitores de tela. */
+.canvas-slot {
+  container-type: size;
+}
+
+@container (max-width: 740px) {
+  .dock > button:not(.dock-main) span,
+  .view-menu > button span {
+    display: none;
+  }
+
+  .dock > button,
+  .view-menu > button {
+    padding: 0 10px;
+  }
+}
+
+/* Controles de zoom */
+.react-flow__panel.react-flow__controls {
+  margin: 0 0 16px 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--glass);
+  box-shadow: var(--shadow-1);
+}
+
+.react-flow__controls-button {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--soft);
+  fill: currentColor;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.react-flow__controls-button svg {
+  max-width: 13px;
+  max-height: 13px;
+}
+
+/* Barra da seleção: toma o lugar da doca. Ocupa a largura do canvas (só os filhos recebem cliques):
+   centrar com left: 50% deixaria só metade da largura, e os botões quebrariam de linha. */
+.selection-bar {
+  position: absolute;
+  z-index: 6;
+  right: 12px;
+  bottom: 16px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  animation: np-rise var(--t-move) var(--spring);
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
+  border-radius: 16px;
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+  font-size: 13px;
+}
+
+.selection-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 11px;
+  border-color: transparent;
+  border-radius: 11px;
+  background: transparent;
+}
+
+.selection-pop {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+  background: var(--raised);
+  box-shadow: var(--shadow-2);
+  animation: np-pop var(--t-pop) var(--ease);
+  --pop-y: 6px;
+}
+
+/* Menu Visão: abre para cima, a partir da doca. */
+.view-menu-list {
+  --pop-y: 6px;
+  position: absolute;
+  bottom: calc(100% + 12px);
+  left: 50%;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 290px;
+  max-height: 50vh;
+  margin-left: -145px;
+  padding: 6px;
+  overflow-y: auto;
+  transform-origin: bottom center;
+}
+
+.view-menu-list > button {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.view-menu-heading {
+  padding: 10px 10px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .folder-menu-list button:hover:not(:disabled) {
@@ -95,11 +532,6 @@
 .folder-recents h2 {
   font-size: 14px;
   color: var(--muted);
-}
-
-.help-button {
-  padding: 2px 9px;
-  border-radius: 50%;
 }
 
 .update-badge {
@@ -150,72 +582,10 @@
   margin-top: 16px;
 }
 
-.canvas-toolbar {
-  display: flex;
-  gap: 6px;
-}
-
-/* Busca */
-.search {
-  position: relative;
-  flex: 1;
-  max-width: 560px;
-}
-
-.search-input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  font: inherit;
-  background: var(--bg);
-}
-
-.search-input:focus {
-  outline: 2px solid var(--accent);
-  background: var(--paper);
-}
-
-.search-panel {
-  position: absolute;
-  z-index: 10;
-  top: calc(100% + 4px);
-  left: 0;
-  right: 0;
-  max-height: 60vh;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: var(--shadow-2);
-}
-
-.search-count,
-.search-warning {
-  padding: 6px 12px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.search-warning {
-  color: var(--danger);
-}
-
 .search-results {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.search-result {
-  padding: 8px 12px;
-  border-top: 1px solid var(--line);
-  cursor: pointer;
-}
-
-.search-result.active {
-  background: var(--hover);
 }
 
 .search-result-head {
@@ -234,36 +604,13 @@
   color: var(--soft);
 }
 
-.search-chip {
-  flex-shrink: 0;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 11px;
-  background: var(--warn-soft);
-}
-
 .search-chip.none {
   background: var(--sunken);
   color: var(--muted);
 }
 
-/* Busca por significado */
-.semantic-status {
-  position: absolute;
-  top: calc(100% + 2px);
-  left: 2px;
-  font-size: 11px;
-  color: var(--muted);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
 .semantic-status.off {
   color: var(--danger);
-}
-
-.search-panel {
-  top: calc(100% + 18px);
 }
 
 .search-chips {
@@ -277,44 +624,6 @@
   color: var(--accent-ink);
 }
 
-/* Abas Notas | Estudos */
-.tab-bar {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--bg);
-}
-
-.tab-bar button {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  border-radius: 6px;
-  padding: 4px 12px;
-  background: transparent;
-  color: var(--muted);
-  font-weight: 600;
-}
-
-.tab-bar button[aria-selected='true'] {
-  background: var(--paper);
-  color: var(--ink);
-  box-shadow: var(--shadow-1);
-}
-
-.tab-count {
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--danger);
-  color: var(--on-accent);
-  font-size: 11px;
-  line-height: 18px;
-  text-align: center;
-}
-
 .tab-highlight {
   width: 8px;
   height: 8px;
@@ -322,62 +631,9 @@
   background: var(--highlight);
 }
 
-/* Prompt para IA, na barra do topo */
-.ai-prompt-button {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  white-space: nowrap;
-}
-
-.ai-prompt-button:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
 /* Barra da seleção: ações em várias notas de uma vez */
-/* Ocupa a largura do canvas (só os filhos recebem cliques): centrar com left: 50% deixaria só
-   metade da largura para a barra, e os botões quebrariam de linha. */
-.selection-bar {
-  position: absolute;
-  z-index: 6;
-  right: 12px;
-  /* Acima do aviso (toast), que aparece embaixo depois de cada ação da barra. */
-  bottom: 72px;
-  left: 12px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
-}
-
 .selection-bar > * {
   pointer-events: auto;
-}
-
-.selection-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--paper);
-  box-shadow: var(--shadow-2);
-  font-size: 13px;
-}
-
-.selection-actions > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 14px;
 }
 
 .selection-actions > button[aria-expanded='true'] {
@@ -389,14 +645,6 @@
   padding: 0 6px;
   color: var(--muted);
   white-space: nowrap;
-}
-
-.selection-pop {
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--paper);
-  box-shadow: var(--shadow-2);
 }
 
 .selection-list {
@@ -445,38 +693,6 @@
   position: relative;
 }
 
-.view-menu > button {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.view-menu-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  z-index: 20;
-  display: flex;
-  flex-direction: column;
-  width: 280px;
-  padding: 4px 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--paper);
-  box-shadow: var(--shadow-2);
-}
-
-.view-menu-list > button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  text-align: left;
-}
-
 .view-menu-list > button:hover {
   background: var(--hover);
 }
@@ -485,14 +701,6 @@
   width: 12px;
   font-size: 12px;
   color: var(--accent);
-}
-
-.view-menu-heading {
-  margin-top: 4px;
-  padding: 6px 12px 2px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
 }
 
 .view-menu-empty {

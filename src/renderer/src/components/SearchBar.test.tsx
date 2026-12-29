@@ -178,3 +178,77 @@ it('Ctrl+Enter copies the chosen result without opening it', async () => {
   expect(onCopy).toHaveBeenCalledWith('B')
   expect(onPick).not.toHaveBeenCalled()
 })
+
+describe('actions in the palette', () => {
+  const palette = () => {
+    const note = vi.fn()
+    const tidy = vi.fn()
+    return {
+      note,
+      tidy,
+      actions: [
+        { id: 'note', label: 'Nova nota', keys: 'Ctrl+N', run: note },
+        { id: 'tidy', label: 'Organizar tudo', keywords: 'arrumar grade', run: tidy }
+      ]
+    }
+  }
+
+  it('shows them all when the empty search gets the focus, and hides them after', async () => {
+    const { actions } = palette()
+    const { user } = setup({ actions })
+    expect(screen.queryByRole('option')).toBeNull()
+    await user.click(screen.getByRole('searchbox'))
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Nova notaCtrl+N',
+      'Organizar tudo'
+    ])
+    await user.tab()
+    expect(screen.queryByRole('option')).toBeNull()
+  })
+
+  it('Enter on the empty search does nothing until something is chosen', async () => {
+    const { actions, note, tidy } = palette()
+    const { user } = setup({ actions })
+    await user.click(screen.getByRole('searchbox'))
+    await user.keyboard('{Enter}')
+    expect(note).not.toHaveBeenCalled()
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(tidy).toHaveBeenCalledTimes(1)
+  })
+
+  it('notes come first, so Enter still opens a note', async () => {
+    const { actions, note } = palette()
+    const { user, onPick } = setup({ query: 'nota', results: [result({})], actions })
+    await user.click(screen.getByRole('searchbox'))
+    expect(screen.getAllByRole('option')).toHaveLength(2)
+    await user.keyboard('{Enter}')
+    expect(onPick).toHaveBeenCalledWith('N1')
+    expect(note).not.toHaveBeenCalled()
+  })
+
+  it('finds an action without accents or by a similar word, and arrows reach it', async () => {
+    const { actions, tidy } = palette()
+    const { user, onClear } = setup({ query: 'arrumár', results: [result({})], actions })
+    await user.click(screen.getByRole('searchbox'))
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(tidy).toHaveBeenCalledTimes(1)
+    expect(onClear).toHaveBeenCalled()
+  })
+
+  it('Ctrl+Enter never runs an action', async () => {
+    const { actions, note } = palette()
+    const { user, onCopy } = setup({ query: 'nova', results: [], actions })
+    await user.click(screen.getByRole('searchbox'))
+    await user.keyboard('{Control>}{Enter}{/Control}')
+    expect(note).not.toHaveBeenCalled()
+    expect(onCopy).not.toHaveBeenCalled()
+  })
+
+  it('waits for the note search before Enter can run an action', async () => {
+    const { actions, note } = palette()
+    const { user } = setup({ query: 'nova', results: null, actions })
+    await user.click(screen.getByRole('searchbox'))
+    await user.keyboard('{Enter}')
+    expect(note).not.toHaveBeenCalled()
+  })
+})

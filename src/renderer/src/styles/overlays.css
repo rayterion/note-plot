@@ -10,7 +10,7 @@
 .help {
   max-width: 560px;
   padding: 16px 24px;
-  border-radius: 8px;
+  border-radius: var(--r-m);
   background: var(--paper);
   box-shadow: var(--shadow-3);
 }
@@ -62,7 +62,7 @@
   margin-bottom: 12px;
   padding: 8px;
   border: 1px solid var(--danger);
-  border-radius: 6px;
+  border-radius: var(--r-s);
 }
 
 .trash-actions {
@@ -87,7 +87,7 @@
   width: 236px;
   padding: 4px 0;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: var(--r-s);
   background: var(--paper);
   box-shadow: var(--shadow-2);
 }
@@ -187,10 +187,10 @@
   position: fixed;
   z-index: 70;
   left: 50%;
-  bottom: 24px;
+  bottom: 80px;
   transform: translateX(-50%);
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: var(--r-s);
   color: var(--on-accent);
   background: var(--toast);
   font-size: 13px;
@@ -719,4 +719,10 @@
   font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* O aviso não cobre as escolhas da barra da seleção. */
+.app:has(.selection-bar) .toast {
+  top: 68px;
+  bottom: auto;
 }

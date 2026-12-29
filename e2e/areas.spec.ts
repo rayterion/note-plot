@@ -66,6 +66,21 @@ async function groupNotes(...ids: string[]) {
   await win.getByRole('button', { name: 'Agrupar em área' }).click()
 }
 
+/** Onde o elemento parou: a câmera desliza até a área nova, e medir no caminho erra o clique. */
+async function settledBox(target: ReturnType<Page['locator']>) {
+  let last = await target.boundingBox()
+  await expect
+    .poll(async () => {
+      await win.waitForTimeout(120)
+      const now = await target.boundingBox()
+      const still = now !== null && now.x === last?.x && now.y === last.y
+      last = now
+      return still
+    })
+    .toBe(true)
+  return last!
+}
+
 test('agrupar a seleção cria uma área com nome, gravada na pasta, que envolve as notas', async () => {
   await groupNotes('NA', 'NB', 'NC')
 
@@ -91,7 +106,7 @@ test('arrastar a aba leva a área e o que está dentro; o que está fora fica', 
   await win.getByRole('textbox', { name: 'Nome da área' }).press('Enter')
   await expect.poll(async () => (await readAreas()).length).toBe(1)
   const before = { a: await positionOf('NA'), fora: await positionOf('NFORA') }
-  const tabBox = (await win.getByTestId('area-tab').boundingBox())!
+  const tabBox = await settledBox(win.getByTestId('area-tab'))
   const screenBefore = (await node('NA').boundingBox())!
 
   await win.mouse.move(tabBox.x + 20, tabBox.y + tabBox.height / 2)
@@ -226,6 +241,8 @@ test('Visão: nota sem cor usa a cor do bloco (de longe), minimapa e ir para ár
   const farCard = node('NA').getByTestId('note-card')
   const plain = await computedStyle(farCard, 'background-color')
 
+  // Agrupar deixa as notas selecionadas, e a barra da seleção no lugar da doca.
+  await win.locator('.react-flow__pane').click({ position: { x: 5, y: 5 } })
   await win.getByRole('button', { name: 'Visão' }).click()
   await win.getByRole('menuitemcheckbox', { name: /cor do bloco/ }).click()
   // NA está no bloco Células e não tem cor própria: ganha um tom dele.

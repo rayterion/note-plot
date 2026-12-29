@@ -142,7 +142,7 @@ test('olhar devolve a tinta: passar o mouse, a busca; o selo não desbota', asyn
   const badge = node(win, 'NMIT').getByTestId('study-badge')
   await expect(badge).toHaveAttribute('data-status', 'overdue')
   expect(await colorOf(badge)).not.toBe(badgeBefore) // cor de "atrasada"
-  expect(await colorOf(badge)).toBe('179,38,30') // --danger, inteira
+  expect(await colorOf(badge)).toBe('196,43,53') // --danger, inteira
 
   await node(win, 'NMIT').hover()
   await expect.poll(() => colorOf(title(win, 'NMIT'))).toBe(full)
@@ -273,6 +273,8 @@ test('Shift+arrastar sobre os cartões revisa só os vencidos da seleção', asy
   // Um deles fica em dia: revisado agora, ele sai da seleção.
   await win.getByRole('button', { name: /revisar agora/i }).click()
   const session = win.getByTestId('review-session')
+  // Espaço antes de o card chegar se perde (ver answerAll).
+  await session.getByRole('button', { name: /mostrar resposta/i }).waitFor()
   await win.keyboard.press(' ')
   await session.getByRole('button', { name: /^Bom/ }).click()
   await session.getByTitle('Encerrar (Esc)').click()

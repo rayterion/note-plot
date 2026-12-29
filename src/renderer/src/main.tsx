@@ -14,8 +14,19 @@ applyComfort(loadComfort())
 
 const store = createBoardStore(window.notePlot)
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App store={store} />
-  </StrictMode>
-)
+function start(): void {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App store={store} />
+    </StrictMode>
+  )
+}
+
+// O canvas mede o texto dos rótulos com esta fonte: ela precisa estar pronta (vem no app, sem rede).
+const LONGEST_FONT_WAIT_MS = 500
+void Promise.race([
+  document.fonts.load('800 14px "Geist Variable"'),
+  new Promise((done) => setTimeout(done, LONGEST_FONT_WAIT_MS))
+])
+  .catch(() => {})
+  .then(start)

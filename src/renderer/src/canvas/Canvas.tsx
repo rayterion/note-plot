@@ -28,6 +28,7 @@ import {
   memo,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -67,13 +68,20 @@ import {
   type MatchStore,
   type NoteNode
 } from './flow'
+import { Dock } from './Dock'
 import { FarNoteCard, NoteCard } from './NoteCard'
 import { LABEL_SCREEN_PX, farTitlePx, isFarZoom, labelPx, zoomTier } from './farScale'
 import { matchShortcut } from '../shortcuts'
 import { curveMiddle, removeButtonSpot, type CurveMiddle } from './curve'
 import type { Box, Side } from './sides'
 import type { InkLevel } from '../../../core/ink'
-import type { CanvasActions, CanvasNodeKind, CanvasProps, NoteCardData } from './types'
+import type {
+  CanvasActions,
+  CanvasCommand,
+  CanvasNodeKind,
+  CanvasProps,
+  NoteCardData
+} from './types'
 
 // Contextos com valor estável: mudar as props do canvas não re-renderiza milhares de nós.
 const ActionsContext = createContext<CanvasActions | null>(null)
@@ -151,7 +159,7 @@ function useLabelStack(id: string): number {
 }
 
 /** Fonte dos rótulos (a mesma do CSS), para medir o texto de verdade. */
-const LABEL_FONT = '800 {px}px system-ui, sans-serif'
+const LABEL_FONT = '800 {px}px "Geist Variable", system-ui, sans-serif'
 /** Nome do bloco de longe: 1,15 × o tamanho dos rótulos (ver .np-far-label). */
 const BLOCK_LABEL_PX = LABEL_SCREEN_PX * 1.15
 /** Nome da área no mapa, na camada de cima (ver .area-map-label). */
@@ -658,6 +666,11 @@ function targetUnderPointer(event: MouseEvent | TouchEvent) {
 
 type XY = { x: number; y: number }
 
+/** Enquadrar tudo: a folga de baixo deixa os cartões acima da doca. */
+const FIT_ALL = {
+  maxZoom: 1,
+  padding: { top: '24px', right: '40px', bottom: '96px', left: '40px' }
+} as const
 const FOCUS_ZOOM = 1
 const FOCUS_MS = 400
 /** Seguir a IA: devagar, e sem aproximar além do necessário para ler os cartões. */
@@ -675,6 +688,9 @@ function CanvasInner({
   renamingAreaId,
   inheritColors,
   showMinimap,
+  dockHidden = false,
+  aiPrompt,
+  command = null,
   ...actions
 }: CanvasProps): React.JSX.Element {
   const [flowNodes, setFlowNodes] = useState<FlowNode[]>(() => toFlowNodes(nodes, []))
@@ -915,7 +931,7 @@ function CanvasInner({
     const { nodeId, follow } = focus
     const duration = follow ? FOLLOW_MS : FOCUS_MS
     if (nodeId === null) {
-      void fitView({ maxZoom: 1, duration })
+      void fitView({ ...FIT_ALL, duration })
       return
     }
     if (focus.fit) {
@@ -984,27 +1000,32 @@ function CanvasInner({
     return screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
   }
 
-  const { onCreateNote, onCreateBlock } = actions
+  const { onCreateNote, onCreateBlock, onCreateArea } = actions
+  const run = useEffectEvent((action: CanvasCommand['action']) => {
+    if (action === 'fitView') void fitView({ ...FIT_ALL, duration: 300 })
+    else if (action === 'newNote') onCreateNote(viewportCenter())
+    else if (action === 'newBlock') onCreateBlock(viewportCenter())
+    else onCreateArea(viewportCenter())
+  })
+
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       const action = matchShortcut(e)
       if (action !== 'newNote' && action !== 'newBlock' && action !== 'fitView') return
       e.preventDefault()
-      if (action === 'fitView') {
-        void fitView({ maxZoom: 1, duration: 300 })
-        return
-      }
-      const rect = wrapper.current!.getBoundingClientRect()
-      const center = screenToFlowPosition({
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2
-      })
-      if (action === 'newNote') onCreateNote(center)
-      else onCreateBlock(center)
+      run(action)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [fitView, screenToFlowPosition, onCreateNote, onCreateBlock])
+  }, [])
+
+  // Pedidos da busca (Ctrl+K). Um canvas novo (outra aba, outra pasta) não repete o último.
+  const lastCommand = useRef(command?.seq)
+  useEffect(() => {
+    if (!command || command.seq === lastCommand.current) return
+    lastCommand.current = command.seq
+    run(command.action)
+  }, [command])
 
   return (
     <ActionsContext.Provider value={stableActions}>
@@ -1095,7 +1116,7 @@ function CanvasInner({
                     minZoom={0.05}
                     maxZoom={4}
                     fitView={!opensOnNode}
-                    fitViewOptions={{ maxZoom: 1 }}
+                    fitViewOptions={FIT_ALL}
                     // Com evento = foi a mão do usuário; sem evento = a própria câmera.
                     onMoveStart={(event) => event && actions.onUserNavigating?.(true)}
                     onMoveEnd={(event) => event && actions.onUserNavigating?.(false)}
@@ -1104,7 +1125,7 @@ function CanvasInner({
                   >
                     <ZoomStyle target={wrapper} />
                     <AreaOverlay areas={flowAreas} renamingId={renamingAreaId} onGrab={grabArea} />
-                    <Background />
+                    <Background gap={24} size={1.6} color="var(--grid)" />
                     <Controls showInteractive={false} />
                     {showMinimap && (
                       <MiniMap<FlowNode>
@@ -1115,35 +1136,24 @@ function CanvasInner({
                         ariaLabel="Minimapa"
                       />
                     )}
-                    <Panel position="top-left" className="canvas-toolbar">
-                      <button type="button" onClick={() => actions.onCreateNote(viewportCenter())}>
-                        Nova nota
-                      </button>
-                      <button type="button" onClick={() => actions.onCreateBlock(viewportCenter())}>
-                        Novo bloco
-                      </button>
-                      <button
-                        type="button"
-                        title="Uma região colorida que agrupa notas e blocos; arraste cartões para dentro. Para envolver a seleção: Ctrl+G"
-                        onClick={() => actions.onCreateArea(viewportCenter())}
+                    <Panel position="bottom-center" className="dock-slot">
+                      <Dock
+                        hidden={dockHidden}
+                        onNewNote={() => actions.onCreateNote(viewportCenter())}
+                        onNewBlock={() => actions.onCreateBlock(viewportCenter())}
+                        onNewArea={() => actions.onCreateArea(viewportCenter())}
+                        onArrange={actions.onArrangeAll}
+                        aiPrompt={aiPrompt}
                       >
-                        Nova área
-                      </button>
-                      <button
-                        type="button"
-                        title="Cada nota embaixo do seu bloco; as sem categoria, à esquerda. Cada clique organiza de um jeito: grade, coluna, duas colunas, por título, mais recentes"
-                        onClick={actions.onArrangeAll}
-                      >
-                        Organizar tudo
-                      </button>
-                      <ViewMenu
-                        inheritColors={inheritColors}
-                        onInheritColors={actions.onInheritColors}
-                        showMinimap={showMinimap}
-                        onShowMinimap={actions.onShowMinimap}
-                        areas={areaList}
-                        onGoToArea={actions.onAreaFocus}
-                      />
+                        <ViewMenu
+                          inheritColors={inheritColors}
+                          onInheritColors={actions.onInheritColors}
+                          showMinimap={showMinimap}
+                          onShowMinimap={actions.onShowMinimap}
+                          areas={areaList}
+                          onGoToArea={actions.onAreaFocus}
+                        />
+                      </Dock>
                     </Panel>
                   </ReactFlow>
                   <Peek store={peek} />

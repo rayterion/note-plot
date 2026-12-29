@@ -52,10 +52,10 @@ export function FolderMenu({
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        {current}
+        <bdi dir="ltr">{current}</bdi>
       </button>
       {open && (
-        <div className="folder-menu-list" role="menu">
+        <div className="folder-menu-list popover" role="menu">
           {others.map((r) => (
             <button
               key={r.folder}

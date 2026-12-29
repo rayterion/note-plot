@@ -5,6 +5,7 @@ import type { InkLevel } from '../../../core/ink'
 import type { Bounds, Id, Point } from '../../../core/model'
 import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
+import type { AiPrompt } from './Dock'
 
 /** O que o cartão mostra (nunca o texto completo). Alias de tipo: o React Flow exige Record. */
 export type NoteCardData = {
@@ -129,7 +130,17 @@ export interface CanvasActions {
   onShowMinimap: (on: boolean) => void
 }
 
+/** Pedido vindo de fora do canvas (a busca, Ctrl+K); `seq` muda a cada pedido. */
+export interface CanvasCommand {
+  action: 'newNote' | 'newBlock' | 'newArea' | 'fitView'
+  seq: number
+}
+
 export interface CanvasProps extends CanvasActions {
+  /** A doca sai de cena (a barra da seleção fica no lugar dela). */
+  dockHidden?: boolean
+  aiPrompt?: AiPrompt
+  command?: CanvasCommand | null
   nodes: CanvasNode[]
   edges: CanvasEdge[]
   /** Notas que casam com a busca (pelo texto ou só pelo significado); null = sem busca ativa. */

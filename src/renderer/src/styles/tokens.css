@@ -57,7 +57,7 @@
   --toast-action: #c9b8ff;
   --ai-ink: #f2f2f6;
   --scrim: rgb(29 27 46 / 32%);
-  --glass: rgb(255 255 255 / 82%);
+  --glass: rgb(255 255 255 / 96%);
   --shadow-rgb: 40 32 90;
   --card-shadow: 0.09;
 }
@@ -112,7 +112,7 @@
     --toast-action: #b7a3e6;
     --ai-ink: #cfc8bd;
     --scrim: rgb(14 12 17 / 55%);
-    --glass: rgb(38 35 43 / 88%);
+    --glass: rgb(38 35 43 / 96%);
     --shadow-rgb: 8 6 10;
     --card-shadow: 0.28;
   }

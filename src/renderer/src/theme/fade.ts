@@ -1,6 +1,8 @@
 // Troca de tema sem susto: a janela inteira passa de um tema ao outro (400 ms, ver motion.css).
 
-const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true
+export const reducedMotion = (): boolean =>
+  typeof window === 'undefined' ||
+  (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? true)
 
 const frames = (n: number): Promise<void> =>
   new Promise((done) => {

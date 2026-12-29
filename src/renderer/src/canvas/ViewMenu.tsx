@@ -1,7 +1,8 @@
 // Menu "Visão" da barra do canvas: preferências de como ver de longe e atalho para cada área.
 
 import { Eye } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { usePresence } from '../theme/usePresence'
 
 export interface ViewMenuProps {
   inheritColors: boolean
@@ -21,20 +22,30 @@ export function ViewMenu({
   onGoToArea
 }: ViewMenuProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  const { mounted, leaving } = usePresence(open)
+  const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false)
     }
+    const onDown = (e: PointerEvent) => {
+      if (!root.current?.contains(e.target as Node)) setOpen(false)
+    }
     window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Na captura: o canvas segura o evento para arrastar o fundo.
+    window.addEventListener('pointerdown', onDown, true)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('pointerdown', onDown, true)
+    }
   }, [open])
 
   const sorted = [...areas].sort((a, b) => a.name.localeCompare(b.name, 'pt'))
 
   return (
-    <div className="view-menu">
+    <div className="view-menu" ref={root}>
       <button
         type="button"
         aria-haspopup="menu"
@@ -42,10 +53,17 @@ export function ViewMenu({
         title="Como ver o canvas de longe, e ir para uma área"
         onClick={() => setOpen((o) => !o)}
       >
-        <Eye size={14} aria-hidden /> Visão
+        <Eye size={16} aria-hidden />
+        <span>Visão</span>
       </button>
-      {open && (
-        <div className="view-menu-list" role="menu" aria-label="Visão">
+      {mounted && (
+        <div
+          className="view-menu-list popover"
+          role="menu"
+          aria-label="Visão"
+          data-leaving={leaving || undefined}
+          inert={leaving}
+        >
           <button
             type="button"
             role="menuitemcheckbox"

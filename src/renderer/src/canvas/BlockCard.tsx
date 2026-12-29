@@ -33,8 +33,12 @@ export function BlockCard({
   }
 
   return (
-    <div className="block-card" data-testid="block-card" style={{ borderColor: color }}>
-      <div className="block-header" style={{ background: color }}>
+    <div
+      className="block-card"
+      data-testid="block-card"
+      style={{ '--block-color': color } as React.CSSProperties}
+    >
+      <div className="block-header">
         {draft !== null ? (
           <input
             className="block-name-input nodrag"
