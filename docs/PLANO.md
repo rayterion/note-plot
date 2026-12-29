@@ -186,8 +186,9 @@ Visual da revisão:
 - [x] Verso num leitor de card (tipografia de leitura, sem números de linha nem cursor), com fórmulas; "Texto" mostra o arquivo cru e "Editar" abre o painel
 - [x] Lacunas como etiquetas na frente e a resposta realçada depois de revelar
 - [ ] Superfície de card: largura de leitura (~70 caracteres), cor do card na borda; virada curta ao revelar (desligada com `prefers-reduced-motion`)
-- [ ] Barra de progresso da sessão e dicas de tecla discretas (`Espaço`, `1–4`, `Ctrl+Z`)
-- [ ] Modo escuro e tamanho de fonte do editor (A−/A+) valendo também para o card e as fórmulas
+- [x] Barra de progresso da sessão e dicas de tecla discretas (`Espaço`, `1–4`; `Ctrl+Z` na dica do botão) (decisão 72)
+- [x] Modo escuro, valendo também para o card e as fórmulas (tema da noite, decisão 72)
+- [ ] Tamanho de fonte do editor (A−/A+) valendo também para o card e as fórmulas
 
 Visual no canvas (aba Estudos):
 

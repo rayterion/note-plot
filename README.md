@@ -19,6 +19,8 @@ Na página de [Releases](https://github.com/rayterion/note-plot/releases/latest)
 
 ## No dia a dia
 
+- **Tema claro e da noite:** o botão ao lado de `?` troca entre Sistema, Claro e Noite. O da noite é feito para horas de trabalho: sem preto nem branco puros e sem nada pulsando; **Conforto** (Suave, Médio, Forte) ajusta o brilho e a força das cores.
+- **Ctrl+K busca e também faz:** abaixo das notas achadas aparecem ações (nova nota, organizar, trocar o tema, lixeira…).
 - **Visual e Texto:** notas e cards aparecem formatados (títulos, listas, tabelas, quadros `> [!TIP]`, fórmulas `$x^2$`). No painel, **Texto** (ou Ctrl+E) mostra o arquivo cru para editar; na revisão, o botão **Texto** faz o mesmo.
 - **Tags:** botão de etiqueta no painel (ou botão direito na nota). Clicar numa `#tag` do cartão busca as notas com ela.
 - **Listas de tarefas:** linhas que começam com `[ ]` ou `[x]` viram caixinhas no cartão; `tarefas:abertas` na busca acha o que falta fazer.
@@ -27,16 +29,16 @@ Na página de [Releases](https://github.com/rayterion/note-plot/releases/latest)
 - **Várias notas de uma vez:** Shift+arrastar seleciona; a barra embaixo muda cor, categoria e tag, move de aba ou exclui.
 - **Organizar:** cada clique organiza de um jeito (grade, coluna, duas colunas, por título, mais recentes).
 - **Cards de estudo:** uma linha `---` separa a pergunta da resposta; `{{c1::palavra}}` esconde a palavra até revelar.
-- **Áreas:** "Nova área", ou selecione cartões e "Agrupar em área" (Ctrl+G). A área tem a cor que você escolher; arraste a aba para levar tudo o que está dentro, e as alças da borda mudam o tamanho. De longe, o nome dela aparece grande. `área:nome` na busca acha o que está dentro.
+- **Áreas:** **Área** na doca (a barra embaixo), ou selecione cartões e "Agrupar em área" (Ctrl+G). A área tem a cor que você escolher; arraste a aba para levar tudo o que está dentro, e as alças da borda mudam o tamanho. De longe, o nome dela aparece grande. `área:nome` na busca acha o que está dentro.
 - **De longe:** no zoom mais afastado cada cartão vira cor com ícone ou inicial, e os nomes de blocos e áreas continuam legíveis. Passe o mouse num cartão para espiar. O menu **Visão** liga a cor do bloco nas notas sem cor e o minimapa.
 
 - **No iPhone:** os cards de Estudos viram um app de revisão (PWA, sem custo): revele, responda Errei/Difícil/Bom/Fácil, estude sem internet, e as respostas voltam para o computador. As notas vão cifradas por uma frase-senha. Em **Configurações de estudo → Sincronizar com o celular**; como montar o servidor e instalar no iPhone está em [docs/PLANO-CELULAR.md](docs/PLANO-CELULAR.md).
 
-Detalhes nas decisões 58 a 65, 69, 70 e 71 de [docs/PROJETO.md](docs/PROJETO.md).
+Detalhes nas decisões 58 a 65 e 69 a 72 de [docs/PROJETO.md](docs/PROJETO.md).
 
 ## Usar com uma IA
 
-O botão **Prompt para IA**, no topo, copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA e acompanha o que ela faz, inclusive de uma aba para a outra; quando termina, volta ao normal. O botão de mira no aviso para de acompanhar, e **Encerrar** interrompe a IA a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
+O botão **Prompt para IA**, na doca (a barra embaixo), copia um prompt com o caminho da pasta aberta e o protocolo completo. Cole numa IA que tenha acesso aos arquivos do computador (Claude Desktop com conector de arquivos, Claude Code, Cursor…) e diga o que você quer. Enquanto ela trabalha, a janela entra em modo IA e acompanha o que ela faz, inclusive de uma aba para a outra; quando termina, volta ao normal. O botão de mira no aviso para de acompanhar, e **Encerrar** interrompe a IA a qualquer momento. Detalhes na decisão 53 de [docs/PROJETO.md](docs/PROJETO.md).
 
 ## Desenvolvimento
 
