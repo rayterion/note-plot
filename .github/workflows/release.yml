@@ -1,5 +1,5 @@
-# Release: disparada por uma tag de versão (ex.: v0.1.1). Publica em rayterion/note-plot-releases, o
-# repositório público de onde o app instalado baixa as atualizações. Passo a passo em docs/RELEASE.md.
+# Release: disparada por uma tag de versão (ex.: v0.1.1). Publica nas releases deste
+# repositório, de onde o app instalado baixa as atualizações. Passo a passo em docs/RELEASE.md.
 #
 #   test ── draft ──┬── windows (NSIS) ──┬── publish
 #                   └── linux (AppImage, deb) ┘
@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RELEASES_REPO: rayterion/note-plot-releases
+  RELEASES_REPO: ${{ github.repository }}
 
 jobs:
   test:
@@ -50,19 +50,15 @@ jobs:
   draft:
     needs: test
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Conferir o segredo RELEASES_TOKEN
-        run: |
-          if [ -z "$GH_TOKEN" ]; then
-            echo "::error::Falta o segredo RELEASES_TOKEN (token com escrita em $RELEASES_REPO). Veja docs/RELEASE.md."
-            exit 1
-          fi
       - name: Criar o rascunho da release
         run: |
           tag="$GITHUB_REF_NAME"
-          hint="Confira o token do segredo RELEASES_TOKEN: acesso só a $RELEASES_REPO e Contents: Read and write (veja docs/RELEASE.md)."
+          hint="Confira se o job tem permissions: contents: write (veja docs/RELEASE.md)."
           # Só "release not found" quer dizer "ainda não existe"; qualquer outro erro (ex.: 403) para aqui.
           if draft="$(gh release view "$tag" --repo "$RELEASES_REPO" --json isDraft --jq .isDraft 2>&1)"; then
             :
@@ -90,19 +86,23 @@ jobs:
   windows:
     needs: draft
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
+      # Sem o token no .git/config: os scripts dos pacotes do npm rodam neste job.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
       - run: npm ci
       - run: npm run build
-      # O GITHUB_TOKEN padrão não escreve em outro repositório: por isso o token próprio.
       - name: Gerar o instalador NSIS e enviar ao rascunho
         run: npx electron-builder --win --publish always
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
           name: windows
@@ -115,8 +115,13 @@ jobs:
   linux:
     needs: draft
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
+      # Sem o token no .git/config: os scripts dos pacotes do npm rodam neste job.
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -126,7 +131,7 @@ jobs:
       - name: Gerar o AppImage e o .deb e enviar ao rascunho
         run: npx electron-builder --linux AppImage deb --publish always
         env:
-          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@v4
         with:
           name: linux
@@ -139,8 +144,10 @@ jobs:
   publish:
     needs: [windows, linux]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
-      GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Conferir os arquivos do rascunho
         run: |
@@ -153,6 +160,6 @@ jobs:
             if ! grep -qx "$name" <<< "$assets"; then echo "::error::Falta $name no rascunho."; missing=1; fi
           done
           exit $missing
-      # Ao publicar, o GitHub cria a tag no repositório público (no último commit da branch padrão).
+      # A tag já existe (foi ela que disparou este workflow): a release fica presa ao commit dela.
       - name: Publicar a release
         run: gh release edit "$GITHUB_REF_NAME" --repo "$RELEASES_REPO" --draft=false --latest

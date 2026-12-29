@@ -3,6 +3,20 @@
 Notas em texto puro (`.txt`) organizadas num canvas infinito. Windows e Ubuntu.
 Visão, requisitos e decisões: [docs/PROJETO.md](docs/PROJETO.md). Plano por fases: [docs/PLANO.md](docs/PLANO.md). Releases e atualização automática: [docs/RELEASE.md](docs/RELEASE.md).
 
+## Baixar
+
+Na página de [Releases](https://github.com/rayterion/note-plot/releases/latest):
+
+| Sistema | Arquivo                        | Atualiza sozinho? |
+| ------- | ------------------------------ | ----------------- |
+| Windows | `note-plot-setup-<versão>.exe` | sim               |
+| Linux   | `note-plot-<versão>.AppImage`  | sim               |
+| Linux   | `note-plot_<versão>_amd64.deb` | não               |
+
+- **Windows:** sem assinatura de código, o SmartScreen avisa na primeira instalação: **Mais informações → Executar assim mesmo**.
+- **AppImage:** salve numa pasta sua (ex.: `~/Apps`), rode `chmod +x` no arquivo e abra. No Ubuntu 22.04+, instale a libfuse2 (`sudo apt install libfuse2t64` no 24.04).
+- **.deb:** `sudo apt install ./note-plot_<versão>_amd64.deb`. Para atualizar, baixe e instale o `.deb` da versão nova.
+
 ## No dia a dia
 
 - **Visual e Texto:** notas e cards aparecem formatados (títulos, listas, tabelas, quadros `> [!TIP]`, fórmulas `$x^2$`). No painel, **Texto** (ou Ctrl+E) mostra o arquivo cru para editar; na revisão, o botão **Texto** faz o mesmo.
@@ -76,3 +90,7 @@ No Ubuntu 22.04+ o AppImage precisa da libfuse2 (`sudo apt install libfuse2t64` 
 | `NOTE_PLOT_SEMANTIC=off`       | desliga a busca por significado              |
 | `NOTE_PLOT_MODELS_DIR=<pasta>` | usa modelos já baixados (instalação offline) |
 | `NOTE_PLOT_UPDATES=off`        | desliga a atualização automática             |
+
+## Licença
+
+[GNU AGPL 3.0](LICENSE) (`AGPL-3.0-only`). Você pode usar, estudar, mudar e distribuir o Note Plot. Quem distribui uma versão modificada, ou a oferece como serviço pela rede, precisa abrir o código dela sob a mesma licença.

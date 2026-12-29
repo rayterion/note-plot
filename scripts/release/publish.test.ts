@@ -14,7 +14,7 @@ import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 const OWNER = 'rayterion'
-const REPO = 'note-plot-releases'
+const REPO = 'note-plot'
 const VERSION = '0.1.1'
 
 // No Windows o git entrega o arquivo com CRLF: normaliza antes de procurar.

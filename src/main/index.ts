@@ -51,7 +51,7 @@ const embedder = new TransformersEmbedder({
 })
 
 // Atualização automática: só no instalador NSIS (Windows) e no AppImage (Linux), ou contra um servidor
-// de teste fora do app instalado. Lê as releases públicas de rayterion/note-plot-releases
+// de teste fora do app instalado. Lê as releases públicas de rayterion/note-plot
 // (app-update.yml gerado pelo electron-builder).
 const updateSetup = updateMode({
   isPackaged: app.isPackaged,

@@ -14,6 +14,7 @@ npmRebuild: false
 files:
   - out/**
   - package.json
+  - LICENSE
   - '!.models/**'
   - '!**/*.map'
   - '!**/*.d.ts'
@@ -43,6 +44,7 @@ linux:
   files:
     - out/**
     - package.json
+    - LICENSE
     - '!.models/**'
     - '!node_modules/onnxruntime-node/bin/napi-v*/win32/**'
 win:
@@ -53,17 +55,18 @@ win:
   files:
     - out/**
     - package.json
+    - LICENSE
     - '!.models/**'
     - '!node_modules/onnxruntime-node/bin/napi-v*/linux/**'
-# Atualização automática (NSIS no Windows, AppImage no Linux): o CI publica as releases no repositório
-# público rayterion/note-plot-releases, que só guarda instaladores; o código fica no repositório
-# privado. O app lê dali sem token.
+# Atualização automática (NSIS no Windows, AppImage no Linux): o CI publica as releases neste
+# mesmo repositório público, e o app lê dali sem token. Versões até a 0.9.0 procuram em
+# rayterion/note-plot-releases, o nome antigo: o GitHub redireciona (docs/RELEASE.md).
 # `draft`: os jobs de Windows e Linux enviam os arquivos para um rascunho criado antes por eles; o
 # rascunho só é publicado (e visto pelo app) quando os dois terminam. Passo a passo em docs/RELEASE.md.
 publish:
   provider: github
   owner: rayterion
-  repo: note-plot-releases
+  repo: note-plot
   releaseType: draft
 appImage:
   # Sem espaços (o GitHub troca espaços no nome dos anexos). A versão no nome faz o atualizador

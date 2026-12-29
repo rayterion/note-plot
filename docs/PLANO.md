@@ -132,9 +132,9 @@ Testes:
 - [x] Tela da lixeira (listar, restaurar depois do aviso e esvaziar): menu da pasta → "Lixeira da pasta…"
 - [x] Atualização automática no Windows (decisão 51): electron-updater atrás de interface, aviso na barra do topo, testes com servidor local (integração e e2e)
 - [x] Atualização automática no AppImage (Linux); o `.deb` fica sem atualização e sem aviso. E2e com AppImages reais contra servidor local (`npm run test:e2e:appimage-update`)
-- [x] CI: testes em push/PR; release por tag: rascunho → NSIS (Windows) e AppImage + `.deb` (Linux) em paralelo → publicação em `rayterion/note-plot-releases`
+- [x] CI: testes em push/PR; release por tag: rascunho → NSIS (Windows) e AppImage + `.deb` (Linux) em paralelo → publicação nas releases do repositório
 - [x] Primeiro commit (README) no repositório público `rayterion/note-plot-releases`
-- [ ] Token e segredo `RELEASES_TOKEN` no GitHub — ver `docs/RELEASE.md`
+- [x] Repositório único e aberto (AGPL-3.0): código e releases em `rayterion/note-plot`, sem token próprio no CI
 - [ ] Teste manual com releases de verdade: instalar a primeira release à mão (Windows e AppImage) e ver a seguinte chegar sozinha
 
 ## Tinta da memória

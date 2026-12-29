@@ -5,8 +5,8 @@ O app se atualiza sozinho em dois formatos: o **instalador NSIS no Windows** e o
 ## Como funciona
 
 ```
-rayterion/note-plot (privado)                 rayterion/note-plot-releases (público)
-  código + CI                                   só releases: instaladores e latest*.yml
+rayterion/note-plot (público)                 releases do mesmo repositório
+  código + CI                                   instaladores e latest*.yml
       │                                                    ▲                        │
       │ git push da tag v0.1.2                             │                        │ lê (sem token)
       ▼                                                    │                        ▼
@@ -14,7 +14,8 @@ rayterion/note-plot (privado)                 rayterion/note-plot-releases (púb
                        └── Linux: AppImage + .deb ┘
 ```
 
-- **Dois repositórios.** O código fica no repositório privado. O público só guarda as releases, e é dele que o app lê. Assim, nenhum token vai embutido no app.
+- **Um repositório público.** O código e as releases ficam em `rayterion/note-plot`. O app lê as releases sem token, então nenhum token vai embutido nele.
+- **Versões até a 0.9.0** procuram em `rayterion/note-plot-releases`, o nome antigo deste repositório. O GitHub redireciona o nome antigo para o novo. **Nunca crie outro repositório chamado `note-plot-releases`** nessa conta: isso desliga o redirecionamento, e esses apps deixam de se atualizar.
 - **Só a tag publica.** Um push comum na `main` (ou um pull request) só roda os testes ([ci.yml](../.github/workflows/ci.yml)). Uma tag `v*` dispara a [release](../.github/workflows/release.yml).
 - **Cada instalador no próprio sistema.** O onnxruntime-node e o sharp têm binários por sistema. Por isso o NSIS é gerado num runner `windows-latest` e o AppImage e o `.deb` num `ubuntu-latest`.
 - **Um rascunho, dois builds, uma publicação.** A release passa por estas etapas:
@@ -59,33 +60,11 @@ O `.deb` não tem como se trocar sozinho: instalar um pacote pede senha de admin
 
 ## Configuração única
 
-Só o dono das contas no GitHub consegue fazer estes passos.
+### Permissão do workflow
 
-### 1. Primeiro commit no repositório público (feito)
+O CI usa o token automático do Actions (`github.token`), sem segredo nenhum para criar ou renovar. Só os jobs `draft`, `windows`, `linux` e `publish` pedem `contents: write`; os outros, e o CI de pull requests, só leem.
 
-Ao ser publicada, a release cria a tag no último commit da branch padrão do repositório público. Por isso, ele precisa de pelo menos um commit. O `README.md` de `rayterion/note-plot-releases` já está na `main` (2026-11-03) e explica o que o repositório guarda e como baixar. Não apague a branch `main` de lá.
-
-### 2. Token com escrita só no repositório público
-
-O `GITHUB_TOKEN` automático do Actions não escreve em outro repositório. Por isso o CI precisa de um token próprio.
-
-1. Abra <https://github.com/settings/personal-access-tokens/new> (ou: foto do perfil → **Settings** → **Developer settings** → **Personal access tokens** → **Fine-grained tokens** → **Generate new token**).
-2. **Token name:** `note-plot-releases`. **Expiration:** escolha um prazo e anote a data, porque o token precisa ser renovado.
-3. **Resource owner:** `rayterion`.
-4. **Repository access:** **Only select repositories** → `rayterion/note-plot-releases`. Só esse.
-5. **Permissions → Repository permissions → Contents:** **Read and write**. A permissão _Metadata: Read-only_ entra sozinha. Não marque mais nada.
-6. **Generate token** e copie o valor (ele só aparece uma vez).
-
-### 3. Segredo no repositório privado
-
-Abra <https://github.com/rayterion/note-plot/settings/secrets/actions/new> (ou: `rayterion/note-plot` → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**):
-
-- **Name:** `RELEASES_TOKEN`
-- **Secret:** o token do passo 2
-
-Sem ele, o job `draft` para logo no começo, com a mensagem "Falta o segredo RELEASES_TOKEN".
-
-### 4. Primeira instalação à mão
+### Primeira instalação à mão
 
 Versões anteriores à atualização automática não se atualizam sozinhas. Instale à mão a primeira release que já tem o atualizador: o `.exe` no Windows e o `.AppImage` no Linux.
 
@@ -101,7 +80,7 @@ git push --follow-tags   # envia o commit e a tag; a tag dispara a release
 
 - `npm version minor` (0.1.1 → 0.2.0) e `npm version major` (0.2.0 → 1.0.0) seguem o mesmo caminho.
 - Acompanhe em `rayterion/note-plot` → **Actions** → **Release**. Os jobs rodam nesta ordem: `test` → `draft` → `windows` e `linux` (em paralelo) → `publish`.
-- No fim, `https://github.com/rayterion/note-plot-releases/releases` mostra a versão nova com os seis arquivos da tabela acima. Os arquivos também ficam nos artefatos de cada job por 14 dias.
+- No fim, `https://github.com/rayterion/note-plot/releases` mostra a versão nova com os seis arquivos da tabela acima. Os arquivos também ficam nos artefatos de cada job por 14 dias.
 - Os apps instalados percebem a versão nova na próxima abertura (ou em até 6 h, se já estiverem abertos).
 
 **Regras:**
@@ -132,7 +111,8 @@ git push --follow-tags   # envia o commit e a tag; a tag dispara a release
 
 ### Ainda não testado (precisa do Windows de verdade e do GitHub de verdade)
 
-- O workflow nunca rodou no GitHub Actions: os builds nos runners, o `gh` de verdade e a publicação com o token.
+- A publicação no próprio repositório com o token automático do Actions (até a 0.9.0, o workflow publicava em outro repositório com um token próprio).
+- Um app 0.9.0 ou anterior se atualizando pelo endereço antigo redirecionado.
 - O build completo do instalador NSIS e a instalação silenciosa da atualização no Windows (reabrindo ou ao fechar).
 - O app lendo do GitHub de verdade (e não do servidor local), nos dois sistemas.
 - A suíte de testes no Windows (no CI ela só informa, sem reprovar, até ficar verde lá).
@@ -158,19 +138,13 @@ Se algo falhar, o log do atualizador fica no console do processo principal (no L
 
 ## Cuidados
 
-- **Tudo no repositório público é público.** Qualquer um baixa os instaladores. Eles levam só o código compilado (`out/`), o `package.json` e as dependências de produção. Não levam o código-fonte, `.models/`, tokens nem mapas de código. O modelo de embeddings é baixado no primeiro uso. Não coloque segredos em variáveis `VITE_*`/`MAIN_VITE_*`, que vão compiladas para dentro do app.
+- **Tudo no repositório público é público.** Qualquer um baixa os instaladores. Eles levam só o código compilado (`out/`), o `package.json`, a licença e as dependências de produção. Não levam `.models/`, tokens nem mapas de código. O código e todo o histórico do git também são públicos: um segredo commitado continua exposto mesmo depois de apagado. O modelo de embeddings é baixado no primeiro uso. Não coloque segredos em variáveis `VITE_*`/`MAIN_VITE_*`, que vão compiladas para dentro do app.
 - **Limite do GitHub.** O app consulta as páginas públicas de releases (`github.com/.../releases/latest` e o feed `.atom`), não a API. Mesmo assim, as buscas são poucas: uma ao abrir e uma a cada 6 h.
 - **Rascunho com mais de 2 h.** O electron-builder não envia arquivos para uma release **publicada** há mais de 2 h, e só avisa no log. Com o fluxo de rascunho isso não acontece, porque a publicação é o último passo. Mas não publique o rascunho à mão antes de os dois builds terminarem.
 - **Assinatura de código (opcional, Windows).** Sem certificado, as atualizações funcionam normalmente, mas o SmartScreen avisa na primeira instalação. Se um dia comprar um certificado:
   - Adicione os segredos `CSC_LINK` e `CSC_KEY_PASSWORD` e passe-os ao job `windows`.
   - O electron-builder passa a gravar o nome do editor no `app-update.yml`, e o app então recusa atualizações sem a mesma assinatura. A partir daí, toda release precisa ser assinada.
-- **Token vencido.** Os jobs falham com 401/403. Gere um novo token (passo 2) e troque o segredo.
-- **`HTTP 403: Resource not accessible by personal access token`** no job `draft`: o token não pode criar releases em `rayterion/note-plot-releases`. Abra o token em <https://github.com/settings/personal-access-tokens> e confira:
-  - **Repository access:** _Only select repositories_ com `note-plot-releases`.
-  - **Contents:** _Read and write_. Ao adicionar a permissão, ela vem como _Read-only_.
-  - Se `rayterion` for uma organização que aprova tokens, o token não pode estar pendente de aprovação.
-
-  Mudar as permissões não troca o valor do token, então o segredo continua valendo. Depois, em **Actions**, use **Re-run failed jobs**.
+- **`HTTP 403: Resource not accessible by integration`** no job `draft`: o token automático não pode criar releases. Confira se o job ainda tem `permissions: contents: write` e, em **Settings → Actions → General**, se as Actions estão ligadas. Depois, em **Actions**, use **Re-run failed jobs**.
 
 ## Variáveis de ambiente
 
