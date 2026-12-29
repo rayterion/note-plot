@@ -84,6 +84,8 @@ export function fakeApi(over: Partial<NotePlotApi> = {}, notes = [summary()]): F
     readNoteVersion: fail,
     restoreNoteVersion: fail,
     setNoteHighlights: fail,
+    getTheme: async () => 'system',
+    setTheme: async () => {},
     getToday: async () => '2026-11-04',
     setNoteTitle: fail,
     moveNote: fail,

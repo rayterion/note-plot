@@ -1,11 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { AREA_COLORS } from '../../../core/areas'
+import { APPEARANCES, color, contrast, css, mix, percent, rgb } from '../styles/testing'
 import { STACK_EM } from './labels'
 
 // O que cada nível de zoom mostra é decidido pelo CSS (o canvas só troca data-tier): lê de lá.
-const css = readFileSync(join(__dirname, '../styles.css'), 'utf8')
 
 /** O CSS com os espaços normalizados: o prettier quebra seletores longos em várias linhas. */
 const flat = css.replace(/\s+/g, ' ')
@@ -16,24 +14,6 @@ function rule(selector: string): string {
   const body = flat.match(new RegExp(`(?:^|[}/]\\s*|,\\s*)${escaped}\\s*(?:,[^{]*)?{([^}]*)}`))?.[1]
   if (body === undefined) throw new Error(`sem regra para ${selector}`)
   return body
-}
-
-const token = (name: string) => css.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`))![1]!
-const pct = (name: string) => Number(css.match(new RegExp(`${name}:\\s*([\\d.]+)%`))![1])
-const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
-const mix = (a: number[], b: number[], p: number) =>
-  a.map((v, i) => v * (p / 100) + b[i]! * (1 - p / 100))
-
-function luminance(c: number[]): number {
-  const [r, g, b] = c.map((v) => {
-    const s = v / 255
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
-}
-const contrast = (a: number[], b: number[]) => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi! + 0.05) / (lo! + 0.05)
 }
 
 describe('areas let the canvas through', () => {
@@ -132,21 +112,21 @@ describe('the block tint only shows when the preference is on', () => {
   })
 })
 
-describe('area colors stay readable', () => {
-  const paper = rgb(token('--paper'))
-  const bg = rgb(token('--bg'))
-  const ink = rgb(token('--ink'))
+describe.each(APPEARANCES)('area colors stay readable: %s', (theme) => {
+  const paper = color(theme, '--paper')
+  const bg = color(theme, '--bg')
+  const ink = color(theme, '--ink')
 
   it('the tab text (ink) on every preset tab background', () => {
-    const tab = pct('--area-tab-mix')
+    const tab = percent(theme, '--area-tab-mix')
     for (const c of AREA_COLORS) {
       expect(contrast(ink, mix(rgb(c.hex), paper, tab)), c.name).toBeGreaterThanOrEqual(4.5)
     }
   })
 
   it('the big name (large text) on every preset area fill', () => {
-    const fill = pct('--area-fill')
-    const label = pct('--area-label-mix')
+    const fill = percent(theme, '--area-fill')
+    const label = percent(theme, '--area-label-mix')
     for (const c of AREA_COLORS) {
       const text = mix(rgb(c.hex), ink, label)
       const behind = mix(rgb(c.hex), bg, fill)

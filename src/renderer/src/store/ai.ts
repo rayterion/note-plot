@@ -6,7 +6,7 @@ import type { Id, Space } from '../../../core/model'
 import type { NotePlotApi } from '../../../shared/ipc'
 import type { BoardState } from './boardStore'
 
-/** Quanto tempo uma nota mexida pela IA fica acesa (a animação em styles.css dura menos). */
+/** Quanto tempo uma nota mexida pela IA fica acesa (a animação em styles/overlays.css dura menos). */
 export const AI_TOUCH_MS = 2600
 
 /** Depois de o usuário soltar o canvas, a câmera espera isto antes de voltar a seguir a IA. */

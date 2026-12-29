@@ -1,3 +1,6 @@
+/* Usado também pelo app do celular, que não tem as variáveis de styles/tokens.css: cada var() daqui
+   traz a cor dele como reserva. */
+
 /* Texto formatado (core/rich.ts): títulos, listas, tabelas, quadros, código, fórmulas e lacunas */
 .rich {
   white-space: normal;
@@ -45,7 +48,7 @@
 .rich h5,
 .rich h6 {
   font-size: 1em;
-  color: #555;
+  color: var(--soft, #555);
 }
 
 .rich ul,
@@ -98,8 +101,8 @@
 .rich code {
   padding: 0.1em 0.35em;
   border-radius: 4px;
-  background: #f1eee6;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  background: var(--code, #f1eee6);
+  font-family: var(--font-mono, ui-monospace, 'Cascadia Code', Consolas, monospace);
   font-size: 0.9em;
 }
 
@@ -110,7 +113,7 @@
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: #f7f5ef;
+  background: var(--code, #f7f5ef);
   line-height: 1.45;
   white-space: pre;
 }
@@ -134,7 +137,7 @@
 .rich mark {
   padding: 0 0.15em;
   border-radius: 3px;
-  background: #ffe98a;
+  background: var(--mark, #ffe98a);
   color: inherit;
 }
 
@@ -148,42 +151,42 @@
   margin: 0 0 0.8em;
   padding: 0.1em 0 0.1em 0.9em;
   border-left: 3px solid var(--line);
-  color: #555;
+  color: var(--soft, #555);
 }
 
 .rich-callout {
-  --callout: #4a8fe0;
+  --callout: var(--c-azul, #4a8fe0);
   margin: 0 0 0.8em;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--callout) 35%, var(--paper));
   border-left: 4px solid var(--callout);
   border-radius: 6px;
-  background: color-mix(in srgb, var(--callout) 8%, #fff);
+  background: color-mix(in srgb, var(--callout) 8%, var(--paper-strong, #fff));
 }
 
 .rich-callout[data-kind='tip'] {
-  --callout: #57ab5a;
+  --callout: var(--c-verde, #57ab5a);
 }
 
 .rich-callout[data-kind='important'] {
-  --callout: #9b6ad6;
+  --callout: var(--c-roxo, #9b6ad6);
 }
 
 .rich-callout[data-kind='warning'] {
-  --callout: #d99a1c;
+  --callout: var(--c-amarelo, #d99a1c);
 }
 
 .rich-callout[data-kind='caution'] {
-  --callout: #e5534b;
+  --callout: var(--c-vermelho, #e5534b);
 }
 
 .rich-callout[data-kind='example'] {
-  --callout: #8a8f98;
+  --callout: var(--c-cinza, #8a8f98);
 }
 
 .rich-callout-title {
   margin-bottom: 0.3em;
-  color: color-mix(in srgb, var(--callout) 75%, #000);
+  color: color-mix(in srgb, var(--callout) var(--callout-ink-mix, 75%), var(--ink-strong, #000));
   font-size: 0.85em;
   font-weight: 700;
   letter-spacing: 0.02em;
@@ -213,12 +216,12 @@
 }
 
 .rich th {
-  background: #f4f1e8;
+  background: var(--code, #f4f1e8);
   font-weight: 650;
 }
 
 .rich tbody tr:nth-child(even) td {
-  background: #fbfaf5;
+  background: var(--stripe, #fbfaf5);
 }
 
 .rich-math-block {
@@ -234,7 +237,7 @@
 
 .rich code.rich-math-error {
   border: 1px dashed var(--danger);
-  background: color-mix(in srgb, var(--danger) 7%, #fff);
+  background: color-mix(in srgb, var(--danger) 7%, var(--paper-strong, #fff));
   color: var(--danger);
   cursor: help;
 }
@@ -246,7 +249,7 @@
   padding: 0 0.5em;
   border: 1px dashed var(--accent);
   border-radius: 5px;
-  background: color-mix(in srgb, var(--accent) 8%, #fff);
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper-strong, #fff));
   color: var(--accent);
   font-style: italic;
   text-align: center;
@@ -255,6 +258,6 @@
 .rich-answer {
   padding: 0 0.25em;
   border-radius: 4px;
-  background: color-mix(in srgb, #57ab5a 20%, #fff);
-  box-shadow: inset 0 -2px 0 #57ab5a;
+  background: color-mix(in srgb, var(--c-verde, #57ab5a) 20%, var(--paper-strong, #fff));
+  box-shadow: inset 0 -2px 0 var(--c-verde, #57ab5a);
 }

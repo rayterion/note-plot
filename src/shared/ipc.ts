@@ -37,6 +37,7 @@ import type { PreviewOption, StudyBadge } from '../core/studyService'
 import type { SearchResponse } from '../core/search'
 import type { SemanticStatus } from '../core/semantic'
 import type { StartupState } from '../core/startup'
+import type { Theme } from '../core/theme'
 import type { UpdateStatus } from '../core/update'
 
 export interface AppInfo {
@@ -211,6 +212,9 @@ export interface IpcHandlers {
   copyAiPrompt: (space?: Space) => Promise<{ words: number }>
   /** Abre um link de uma nota no navegador do sistema (só http, https e mailto). */
   openExternal: (url: string) => Promise<void>
+  /** Tema da janela (preferência desta máquina). */
+  getTheme: () => Promise<Theme>
+  setTheme: (theme: Theme) => Promise<void>
 }
 
 export type IpcChannel = keyof IpcHandlers
@@ -283,7 +287,9 @@ export const IPC_CHANNELS = [
   'getAiStatus',
   'stopAiMode',
   'copyAiPrompt',
-  'openExternal'
+  'openExternal',
+  'getTheme',
+  'setTheme'
 ] as const satisfies readonly IpcChannel[]
 
 // Falha na compilação se algum canal de IpcHandlers ficar fora de IPC_CHANNELS.

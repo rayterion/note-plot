@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import type { LocalConfig, PhoneSyncConfig } from '../../core/model'
 import type { LocalConfigStore } from '../../core/ports'
+import { isTheme } from '../../core/theme'
 import { writeFileAtomic } from './atomicWrite'
 
 function readPhoneSync(value: unknown): PhoneSyncConfig | undefined {
@@ -32,7 +33,8 @@ export class JsonLocalConfigStore implements LocalConfigStore {
         ? raw.recentFolders.filter((f): f is string => typeof f === 'string')
         : [],
       ...(typeof raw.installId === 'string' ? { installId: raw.installId } : {}),
-      ...(readPhoneSync(raw.phoneSync) ? { phoneSync: readPhoneSync(raw.phoneSync) } : {})
+      ...(readPhoneSync(raw.phoneSync) ? { phoneSync: readPhoneSync(raw.phoneSync) } : {}),
+      ...(isTheme(raw.theme) ? { theme: raw.theme } : {})
     }
   }
 

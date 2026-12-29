@@ -120,6 +120,8 @@ function fakeApi(over: Partial<NotePlotApi> = {}): NotePlotApi {
     getAiStatus: async () => ({ state: 'idle' }),
     stopAiMode: fail,
     copyAiPrompt: fail,
+    getTheme: vi.fn(async () => 'system' as const),
+    setTheme: vi.fn(async () => {}),
     openExternal: fail,
     on: (event, listener) => {
       if (event === 'boardChanged') emitBoardChanged = listener as typeof emitBoardChanged

@@ -20,7 +20,7 @@ import { HighlightDateField } from '../components/HighlightDateField'
 import { TagEditor } from '../components/TagEditor'
 import { RichText } from '../rich/RichText'
 import type { ConflictChoice, PanelState, PanelStatus } from '../store/panel'
-import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
+import { NOTE_COLOR_CSS, NoteIconView, wordsLabel } from '../style'
 
 export interface EditorProps {
   value: string
@@ -223,7 +223,7 @@ export function SidePanel({
     <aside
       className="side-panel"
       data-testid="side-panel"
-      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+      style={color ? ({ '--note-color': NOTE_COLOR_CSS[color] } as React.CSSProperties) : undefined}
     >
       <header className="panel-header">
         {icon && <NoteIconView icon={icon} size={16} />}

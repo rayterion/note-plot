@@ -19,6 +19,7 @@ import {
   type ArrangeMode
 } from '../../../core/arrange'
 import { createAiSlice, type AiSlice } from './ai'
+import { createAppearanceSlice, type AppearanceSlice } from './appearance'
 import { createAreasSlice, type AreasSlice } from './areas'
 import { createExtrasSlice, type ExtrasSlice } from './extras'
 import { errorMessage } from './errors'
@@ -46,7 +47,15 @@ export interface SearchState {
 }
 
 export interface BoardState
-  extends PanelSlice, StudySlice, TrashSlice, HighlightSlice, AiSlice, ExtrasSlice, AreasSlice {
+  extends
+    PanelSlice,
+    StudySlice,
+    TrashSlice,
+    HighlightSlice,
+    AiSlice,
+    ExtrasSlice,
+    AreasSlice,
+    AppearanceSlice {
   screen: Screen
   notes: Record<Id, NoteSummary>
   blocks: Record<Id, Block>
@@ -212,6 +221,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
     const ai = createAiSlice({ api, set, get, attempt })
     const extras = createExtrasSlice({ api, set, get, putNote, attempt })
     const areas = createAreasSlice({ api, set, get, attempt })
+    const appearance = createAppearanceSlice({ api, set, get, attempt })
 
     return {
       ...panel,
@@ -221,6 +231,7 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
       ...ai,
       ...extras,
       ...areas,
+      ...appearance,
       screen: { kind: 'loading' },
       notes: {},
       blocks: {},
@@ -243,6 +254,10 @@ export function createBoardStore(api: NotePlotApi): BoardStore {
           )
           api.getAiStatus().then(
             (status) => get().applyAiStatus(status),
+            () => {}
+          )
+          api.getTheme().then(
+            (theme) => set({ theme }),
             () => {}
           )
           await refreshRecent()

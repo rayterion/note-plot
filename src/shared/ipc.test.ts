@@ -80,7 +80,9 @@ const handlers: IpcHandlers = {
   getAiStatus: unused,
   stopAiMode: unused,
   copyAiPrompt: unused,
-  openExternal: unused
+  openExternal: unused,
+  getTheme: async () => 'system',
+  setTheme: unused
 }
 
 describe('createApi', () => {

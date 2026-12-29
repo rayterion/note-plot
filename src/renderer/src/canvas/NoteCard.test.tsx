@@ -154,7 +154,7 @@ describe('FarNoteCard (seen from far away)', () => {
     far({ color: 'azul', icon: 'estrela' })
     const card = screen.getByTestId('note-card')
     expect(card.dataset.color).toBe('azul')
-    expect(card.style.getPropertyValue('--note-color')).toBe('#4a8fe0')
+    expect(card.style.getPropertyValue('--note-color')).toBe('var(--c-azul)')
     expect(card.querySelector('[data-icon="estrela"]')).not.toBeNull()
   })
 

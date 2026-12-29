@@ -1,0 +1,1115 @@
+.canvas {
+  width: 100%;
+  height: 100%;
+}
+
+.note-card {
+  --note-color: transparent;
+  position: relative;
+  width: 200px;
+  min-height: 64px;
+  max-height: 240px;
+  overflow: hidden;
+  padding: 10px 12px 10px 15px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+  font-size: 13px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Cor da nota: faixa à esquerda e um fundo bem suave. */
+.note-card::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  background: var(--note-color);
+}
+
+.note-card[data-color] {
+  background: color-mix(in srgb, var(--note-color) var(--fill-card), var(--paper));
+}
+
+/* De longe (zoom < 0,4): ícone e título grandes, cor no cartão inteiro. O tamanho fixo cabe no
+   NOTE_FOOTPRINT (240×180), então nada se sobrepõe. --far-title vem do canvas (farScale.ts). */
+.note-card.far {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: 160px;
+  max-height: 160px;
+  padding: 10px 14px 10px 17px;
+  font-size: var(--far-title, 16px);
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.note-card.far[data-color] {
+  background: color-mix(in srgb, var(--note-color) var(--fill-far), var(--paper));
+}
+
+.note-card.far svg {
+  width: 0.9em;
+  height: 0.9em;
+  margin-right: 0.25em;
+  vertical-align: -0.1em;
+}
+
+.far-title {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.note-head svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.note-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-card:not(.long) .note-title {
+  white-space: normal;
+}
+
+.note-title.untitled {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.note-body {
+  margin-top: 4px;
+  color: var(--soft);
+}
+
+.note-size {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.note-copy {
+  flex-shrink: 0;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.note-card:hover .note-copy,
+.note-copy:focus-visible {
+  opacity: 1;
+}
+
+.note-copy:hover {
+  color: var(--accent);
+  border-color: var(--line);
+}
+
+/* Tinta da memória (aba Estudos): o nível vem em data-ink (src/core/ink.ts). O papel fica opaco, e só
+   a tinta desbota: nada de opacity nem filter, ou os fios apareceriam através do cartão. O piso é
+   3:1 sobre o papel, conferido em canvas/inkStyles.test.ts. O selo de estudo não desbota. */
+.np-node[data-ink='3'] {
+  --fade: 88%;
+  --fade-soft: 92%;
+  --fade-shadow: 0.75;
+}
+
+.np-node[data-ink='2'] {
+  --fade: 76%;
+  --fade-soft: 84%;
+  --fade-shadow: 0.4;
+}
+
+.np-node[data-ink='1'] {
+  --fade: 65%;
+  --fade-soft: 77%;
+  --fade-shadow: 0.15;
+}
+
+.np-node[data-ink='0'] {
+  --fade: 55%;
+  --fade-soft: 68%;
+  --fade-shadow: 0;
+}
+
+/* Quem o usuário está olhando volta à tinta inteira. */
+.np-node[data-ink]:hover,
+.np-node[data-ink].open,
+.np-node[data-ink][data-match],
+.react-flow__node.selected .np-node[data-ink] {
+  --fade: 100%;
+  --fade-soft: 100%;
+  --fade-shadow: 1;
+}
+
+.np-node[data-ink] .note-card {
+  color: color-mix(in srgb, var(--ink) var(--fade), var(--paper));
+}
+
+.np-node[data-ink] .note-card::before {
+  background: color-mix(in srgb, var(--note-color) var(--fade), var(--paper));
+}
+
+.np-node[data-ink] .note-card.far[data-color] {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--note-color) var(--fade), var(--paper)) var(--fill-far),
+    var(--paper)
+  );
+}
+
+.np-node[data-ink] .note-body {
+  color: color-mix(in srgb, var(--soft) var(--fade-soft), var(--paper));
+}
+
+.np-node[data-ink] .note-head svg {
+  color: color-mix(in srgb, var(--muted) var(--fade-soft), var(--paper));
+}
+
+/* Sem pisar nos anéis do destaque e da busca, que também usam box-shadow. */
+.np-node[data-ink]:not([data-match]) .note-card:not(.highlighted) {
+  box-shadow: 0 2px 6px rgb(var(--shadow-rgb) / calc(var(--card-shadow) * var(--fade-shadow)));
+}
+
+.np-node[data-ink] .note-card,
+.np-node[data-ink] .note-body,
+.np-node[data-ink] .note-head svg {
+  transition:
+    color 150ms,
+    box-shadow 150ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-node[data-ink] .note-card,
+  .np-node[data-ink] .note-body,
+  .np-node[data-ink] .note-head svg {
+    transition: none;
+  }
+}
+
+/* Nota aberta no painel. */
+.np-node.open .note-card {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.block-card {
+  min-width: 180px;
+  border: 2px solid;
+  border-radius: 8px;
+  background: var(--paper);
+  overflow: hidden;
+}
+
+.block-header {
+  padding: 8px 12px;
+  font-weight: 700;
+}
+
+.block-name-input {
+  width: 100%;
+  font: inherit;
+}
+
+.block-add {
+  margin: 6px 12px 8px;
+  font-size: 12px;
+}
+
+.edge-note-block path {
+  stroke: var(--wire);
+  stroke-width: 1.5;
+}
+
+.edge-note-note path {
+  stroke: var(--accent);
+  stroke-dasharray: 6 4;
+}
+
+/* Pontas de fio ficam invisíveis; só o ponto de ligação nota↔nota aparece. */
+.react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.react-flow__handle.link-handle {
+  width: 10px;
+  height: 10px;
+  opacity: 0;
+  pointer-events: all;
+  background: var(--accent);
+  border: 2px solid var(--paper);
+  transition: opacity 120ms;
+}
+
+/* Ponto embaixo do bloco: arrastar até uma nota a põe na categoria. */
+.react-flow__handle.cat-handle {
+  width: 12px;
+  height: 12px;
+  opacity: 0;
+  pointer-events: all;
+  background: var(--wire);
+  border: 2px solid var(--paper);
+  transition: opacity 120ms;
+}
+
+.react-flow__node:hover .link-handle,
+.react-flow__handle.link-handle.connectingfrom,
+.react-flow__node:hover .cat-handle,
+.react-flow__handle.cat-handle.connectingfrom {
+  opacity: 1;
+}
+
+/* A ponta arrastável do fio de categoria (perto do bloco). */
+.react-flow__edge.edge-note-block .react-flow__edgeupdater {
+  cursor: grab;
+}
+
+.react-flow__edge.edge-note-note.selected path,
+/* Botão × no meio do fio: tira a nota do bloco (ou remove a ligação entre notas). */
+.edge-remove {
+  position: absolute;
+  transform-origin: 0 0;
+  pointer-events: all;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  box-shadow: var(--shadow-1);
+  cursor: pointer;
+}
+
+.edge-remove:hover {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.react-flow__edge.edge-note-block.selected path {
+  stroke-width: 3;
+}
+
+.react-flow__edge.edge-note-block.selected path {
+  stroke: var(--accent);
+}
+
+/* Movimentos decididos pelo app (atração, bloco arrastando notas, outra máquina) deslizam. */
+.react-flow__node.np-animate:not(.dragging) {
+  transition: transform 350ms ease-out;
+}
+
+/* Realce no canvas: tudo esmaece; cada nó marca o próprio estado em data-match (flow.ts). */
+.canvas.searching .react-flow__edge,
+.canvas.searching .np-node {
+  opacity: 0.25;
+}
+
+.canvas.searching .np-node[data-match] {
+  opacity: 1;
+}
+
+.np-node[data-match='text'] .note-card {
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 3px var(--ring);
+}
+
+.np-node[data-match='semantic'] .note-card {
+  border: 1px dashed var(--ring);
+  box-shadow: 0 0 0 2px var(--ring-soft);
+}
+
+.canvas-slot {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.block-actions {
+  display: flex;
+  gap: 6px;
+  margin: 6px 12px 8px;
+}
+
+.block-actions .block-add {
+  margin: 0;
+}
+
+.block-arrange {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.block-review {
+  font-size: 12px;
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.block-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.block-name {
+  flex: 1;
+}
+
+.block-delete {
+  display: grid;
+  place-items: center;
+  padding: 2px 4px;
+  border-color: transparent;
+  background: transparent;
+  opacity: 0;
+}
+
+.block-card:hover .block-delete,
+.block-delete:focus-visible {
+  opacity: 0.7;
+}
+
+.block-delete:hover {
+  opacity: 1;
+  color: var(--danger);
+}
+
+.note-card.highlighted {
+  border-color: var(--highlight);
+  box-shadow: 0 0 0 3px var(--highlight-ring);
+}
+
+/* De longe, 3px somem: em em, o anel cresce com o título (--far-title). */
+.note-card.far.highlighted {
+  box-shadow: 0 0 0 0.35em var(--highlight-ring);
+}
+
+.note-highlight {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: -4px -6px 6px -3px;
+  padding: 2px 4px 2px 6px;
+  border-radius: 3px;
+  background: var(--highlight-soft);
+  color: var(--highlight-ink);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.note-highlight span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-highlight button {
+  flex: none;
+  padding: 0 5px;
+  font-size: 11px;
+}
+
+.highlight-tray {
+  position: absolute;
+  z-index: 5;
+  top: 54px;
+  left: 15px;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  max-width: calc(100% - 30px);
+  max-height: calc(100% - 80px);
+  border: 1px solid var(--highlight);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+  font-size: 13px;
+}
+
+.highlight-tray-toggle {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--highlight-soft);
+  color: var(--highlight-ink);
+  font-weight: 600;
+}
+
+.highlight-tray-toggle span {
+  flex: 1;
+  text-align: left;
+}
+
+.highlight-tray-list {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.highlight-tray-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.highlight-tray-list li > button:last-child {
+  flex: none;
+  padding: 1px 6px;
+  font-size: 11px;
+}
+
+.highlight-tray-note {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.highlight-tray-note:hover {
+  background: var(--hover);
+}
+
+.highlight-tray-note span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.highlight-tray-note .untitled {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.highlight-tray-note small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.highlight-tray-all {
+  flex: none;
+  margin: 4px 8px 8px;
+  padding: 3px 8px;
+}
+
+/* Tags: etiquetas no cartão, no painel e no menu da nota */
+.note-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+  white-space: normal;
+}
+
+.note-tag,
+.note-tag-more {
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--paper));
+  color: var(--accent-ink);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.note-tag {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.note-tag:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.note-tag-more {
+  background: transparent;
+  color: var(--muted);
+}
+
+/* Lista de tarefas: linhas [ ] e [x] do .txt viram caixinhas (cartão e visão formatada) */
+.check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.check-box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  margin-top: 1px;
+  padding: 0;
+  border: 1.5px solid var(--c-cinza);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--on-accent);
+  cursor: pointer;
+}
+
+.check-box:hover {
+  border-color: var(--accent);
+}
+
+.check-box[aria-checked='true'] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.check-item[data-checked] .check-label {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.check-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+pre.review-question {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* No cartão do canvas, tudo em tamanho de cartão */
+.note-body.rich {
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.note-body.rich p {
+  margin: 0 0 0.35em;
+}
+
+.note-body.rich h1,
+.note-body.rich h2,
+.note-body.rich h3,
+.note-body.rich h4,
+.note-body.rich h5,
+.note-body.rich h6 {
+  margin: 0.3em 0 0.2em;
+  padding: 0;
+  border: 0;
+  font-size: 1em;
+}
+
+.note-body.rich ul,
+.note-body.rich ol {
+  margin: 0 0 0.35em;
+  padding-left: 1.2em;
+}
+
+.note-body.rich ul.rich-tasks {
+  padding-left: 0;
+}
+
+.note-body.rich pre.rich-code,
+.note-body.rich .rich-callout,
+.note-body.rich blockquote,
+.note-body.rich .rich-table {
+  margin-bottom: 0.35em;
+  padding: 4px 6px;
+  font-size: 0.9em;
+}
+
+.note-body.rich th,
+.note-body.rich td {
+  padding: 2px 5px;
+}
+
+.note-title .katex {
+  font-size: 1em;
+}
+
+/* ---- Áreas e zoom de mapa ----
+   O canvas põe data-tier (detail | far | map) e --np-label (tamanho, no canvas, dos rótulos que
+   não encolhem na tela). Ver farScale.ts. As abas das áreas ficam em .area-overlay, já na tela. */
+
+.canvas {
+  position: relative;
+}
+
+/* O miolo da área deixa passar o mouse: arrastar o fundo mexe o canvas, Shift+arrastar seleciona,
+   duplo clique cria nota ali dentro. Só a aba, o nome grande e as alças pegam o mouse. */
+.react-flow__node.np-area {
+  pointer-events: none;
+}
+
+.np-area-node {
+  width: 100%;
+  height: 100%;
+}
+
+.area-card {
+  --area-color: var(--c-azul);
+  position: relative;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 2px solid color-mix(in srgb, var(--area-color) 55%, transparent);
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--area-color) var(--area-fill), transparent);
+}
+
+.area-card.collapsed {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--area-color) 32%, var(--paper));
+}
+
+.area-overlay {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  /* Por cima dos nós e dos fios (o React Flow os põe em 4, antes desta camada), sob a barra, os
+     controles e o minimapa (5). */
+  z-index: 4;
+  overflow: hidden;
+}
+
+/* A aba fica na camada de cima, sempre do mesmo tamanho na tela: dá para arrastar em qualquer zoom,
+   e nem notas nem fios pegam o clique antes dela. */
+.area-tab {
+  pointer-events: all;
+  position: absolute;
+  display: flex;
+  max-width: 420px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--area-color) var(--area-tab-mix), var(--paper));
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--shadow-1);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.area-tab:active {
+  cursor: grabbing;
+}
+
+.area-name {
+  min-width: 0;
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.area-name-input {
+  width: 200px;
+  font: inherit;
+  padding: 1px 4px;
+}
+
+.area-count {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--ink) 75%, transparent);
+}
+
+.area-actions {
+  display: flex;
+  gap: 2px;
+  visibility: hidden;
+}
+
+.area-tab:hover .area-actions,
+.area-tab:focus-within .area-actions {
+  visibility: visible;
+}
+
+.area-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 5px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.area-actions button:hover {
+  background: color-mix(in srgb, var(--paper) 70%, transparent);
+}
+
+.area-due {
+  min-width: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 11px;
+  text-align: center;
+}
+
+.area-palette {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 5;
+  display: grid;
+  grid-template-columns: repeat(6, 24px);
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+  cursor: default;
+}
+
+.area-swatch {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 50%;
+}
+
+.area-swatch[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.area-custom-color {
+  display: inline-flex;
+}
+
+.area-custom-color input {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px dashed var(--muted);
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+/* O nome grande no meio: no zoom de mapa (e na área recolhida), em tamanho fixo na tela. */
+.area-label {
+  pointer-events: all;
+  display: none;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translate(-50%, -50%);
+  color: color-mix(in srgb, var(--area-color) var(--area-label-mix), var(--ink));
+  font-size: calc(var(--np-label, 14px) * 2);
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: zoom-in;
+}
+
+.area-card.collapsed .area-label {
+  display: flex;
+}
+
+/* No mapa o nome sai do nó (que fica embaixo das notas) e vai para .area-map-label, por cima. */
+.canvas[data-tier='map'] .area-card .area-label {
+  display: none;
+}
+
+.area-map-label {
+  pointer-events: all;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0.15em 0.5em;
+  border: 0;
+  border-radius: 0.4em;
+  background: color-mix(in srgb, var(--paper) 72%, transparent);
+  transform: translate(-50%, -50%);
+  color: color-mix(in srgb, var(--area-color) var(--area-label-mix), var(--ink));
+  /* Já está na tela (fora do canvas com zoom): o dobro de LABEL_SCREEN_PX, fixo. */
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.area-map-label:hover {
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+}
+
+.area-map-label .area-label-count {
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.area-label-count {
+  font-size: 0.45em;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* No zoom de mapa, as notas dentro recuam e o nome da área manda. */
+.canvas[data-tier='map'] .area-card:not(.collapsed) {
+  background: color-mix(in srgb, var(--area-color) 24%, transparent);
+}
+
+/* Alças do NodeResizer: linhas largas e invisíveis, cantos que aparecem ao passar o mouse. */
+.area-resize-line {
+  pointer-events: all;
+  border-color: transparent !important;
+}
+
+.react-flow__resize-control.area-resize-line.left,
+.react-flow__resize-control.area-resize-line.right {
+  width: 12px;
+}
+
+.react-flow__resize-control.area-resize-line.top,
+.react-flow__resize-control.area-resize-line.bottom {
+  height: 12px;
+}
+
+.area-resize-handle {
+  pointer-events: all;
+}
+
+/* Dois seletores de classe: passa por cima do quadradinho azul padrão do React Flow. */
+.react-flow__resize-control.area-resize-handle {
+  width: 12px;
+  height: 12px;
+  border: 2px solid color-mix(in srgb, var(--area-color, var(--c-azul)) 70%, var(--ink));
+  border-radius: 4px;
+  background: var(--paper);
+  opacity: 0;
+}
+
+.area-resize-handle:hover,
+.area-resize-line:hover ~ .area-resize-handle {
+  opacity: 1;
+}
+
+/* ---- Rótulos que não encolhem ---- */
+
+/* Nome do bloco, de longe: flutua acima dele em tamanho fixo na tela. */
+.np-far-label {
+  pointer-events: none;
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 0.25em);
+  left: 50%;
+  z-index: 1;
+  padding: 0.1em 0.45em;
+  border-radius: 0.35em;
+  background: color-mix(in srgb, var(--block-color, var(--c-azul)) 40%, var(--paper));
+  /* Quando cobriria outro rótulo, sobe --stack degraus (labels.ts calcula, com STACK_EM). */
+  transform: translate(-50%, calc(var(--stack, 0) * -1.6em));
+  color: var(--ink);
+  font-size: calc(var(--np-label, 14px) * 1.15);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.canvas[data-tier='far'] .np-far-label,
+.canvas[data-tier='map'] .np-far-label {
+  display: block;
+}
+
+.np-far-label[data-hidden] {
+  display: none;
+}
+
+/* No mapa, só as notas que importam agora ganham nome: a aberta, as achadas e as em destaque. */
+.np-landmark {
+  pointer-events: none;
+  display: none;
+  position: absolute;
+  bottom: calc(100% + 0.25em);
+  left: 50%;
+  z-index: 2;
+  padding: 0.1em 0.5em;
+  border-radius: 0.4em;
+  background: var(--ink);
+  transform: translateX(-50%);
+  color: var(--paper);
+  font-size: var(--np-label, 14px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.canvas[data-tier='map'] .np-node:is(.open, [data-match], [data-highlighted]) .np-landmark {
+  display: block;
+}
+
+/* ---- Cartões no zoom de mapa: cor e um sinal grande (ícone ou inicial) ---- */
+
+.far-glyph {
+  display: none;
+}
+
+.canvas[data-tier='map'] .note-card.far .far-title {
+  display: none;
+}
+
+.canvas[data-tier='map'] .note-card.far .far-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+  font-size: 104px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.canvas[data-tier='map'] .note-card.far .far-glyph svg {
+  width: 96px;
+  height: 96px;
+  margin: 0;
+  vertical-align: 0;
+}
+
+.canvas[data-tier='map'] .note-card.far[data-color] {
+  background: color-mix(in srgb, var(--note-color) var(--fill-map), var(--paper));
+}
+
+/* Cor do bloco para a nota sem cor (preferência "Notas sem cor usam a cor do bloco"). Mais fraca
+   que uma cor escolhida, para dar para distinguir as duas. */
+.canvas[data-inherit-colors] .note-card.far[data-tint]:not([data-color]) {
+  background: color-mix(in srgb, var(--note-tint) 14%, var(--paper));
+}
+
+.canvas[data-inherit-colors] .note-card.far[data-tint]:not([data-color])::before {
+  background: var(--note-tint);
+}
+
+.canvas[data-inherit-colors][data-tier='map'] .note-card.far[data-tint]:not([data-color]) {
+  background: color-mix(in srgb, var(--note-tint) 20%, var(--paper));
+}
+
+/* ---- Fios de longe: menos ruído ---- */
+
+.canvas[data-tier='far'] .react-flow__edge.edge-note-note:not(.selected) path {
+  stroke-opacity: 0.5;
+}
+
+.canvas[data-tier='map'] .react-flow__edge.edge-note-note:not(.selected) {
+  display: none;
+}
+
+/* No mapa, as notas que estão num bloco ou numa área somem (com os fios até elas): ficam os nomes
+   de blocos e áreas e as notas soltas. A aberta, as achadas na busca e as em destaque continuam.
+   visibility, não display: o nó mantém o tamanho medido e não pega o mouse. O !important vence o
+   visibility: visible que o React Flow põe inline em cada nó depois de medi-lo. */
+.canvas[data-tier='map']
+  .react-flow__node.np-attached:not(:has(.np-node:is(.open, [data-match], [data-highlighted]))) {
+  visibility: hidden !important;
+}
+
+.canvas[data-tier='map'] .react-flow__edge.edge-note-block:not(.selected) {
+  display: none;
+}
+
+/* ---- Espiada de longe ---- */
+
+.np-peek {
+  pointer-events: none;
+  position: absolute;
+  z-index: 10;
+  max-width: 280px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+  font-size: 13px;
+}
+
+.np-peek-title {
+  display: block;
+  font-size: 14px;
+}
+
+.np-peek-tags {
+  margin-top: 2px;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.np-peek-badge {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.np-peek-text {
+  margin: 6px 0 0;
+  color: color-mix(in srgb, var(--ink) 80%, transparent);
+  overflow-wrap: anywhere;
+}
+
+.react-flow__minimap {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}

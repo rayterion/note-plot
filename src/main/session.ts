@@ -27,6 +27,7 @@ import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semanti
 import { localDay } from '../core/highlight'
 import { decideStartup, rememberFolder } from '../core/startup'
 import { fillTemplate, findTemplateVars } from '../core/template'
+import { isTheme, themeOf, type Theme } from '../core/theme'
 import { normalizeText } from '../core/text'
 import type { UpdateService } from '../core/update'
 import type { AppInfo, ArrangeSummary, IpcHandlers } from '../shared/ipc'
@@ -64,6 +65,8 @@ export interface SessionDeps {
   checkMath?: (tex: string, display: boolean) => string | null
   /** Cliente do servidor de sincronização do celular; ausente = sincronização desligada. */
   createPhoneRemote?: (config: PhoneSyncConfig) => SyncRemote
+  /** Pinta a janela com o tema escolhido. */
+  applyTheme?: (theme: Theme) => void
   /** Tempos da sincronização com o celular (os testes encurtam). */
   phoneSync?: { debounceMs?: number; pollMs?: number }
 }
@@ -514,6 +517,14 @@ export function createSession(deps: SessionDeps): Session {
 
     getUpdateStatus: async () => deps.updates?.status() ?? { state: 'disabled' },
     installUpdate: async () => deps.updates?.install(),
+
+    getTheme: async () => themeOf((await deps.config.load()).theme),
+    setTheme: (theme) =>
+      exclusive(async () => {
+        if (!isTheme(theme)) throw new Error('Tema desconhecido')
+        await deps.config.save({ ...(await deps.config.load()), theme })
+        deps.applyTheme?.(theme)
+      }),
 
     async getRecentFolders() {
       const { recentFolders } = await deps.config.load()

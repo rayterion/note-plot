@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import type { AiStatus } from '../../../core/aiBridge'
 import { aiTheme } from './aiTheme'
 
-/** Igual à duração de `.ai-overlay.leaving` em styles.css. */
+/** Igual à duração de `.ai-overlay.leaving` em styles/overlays.css. */
 export const AI_EXIT_MS = 450
 
 const SAFE_ID = /^[A-Za-z0-9_-]+$/

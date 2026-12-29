@@ -37,7 +37,7 @@ import {
 import { AREA_MIN, deepMembersOf, type AreaItem } from '../../../core/areas'
 import { BLOCK_FOOTPRINT, NOTE_FOOTPRINT } from '../../../core/layout'
 import { badgeLabel } from '../study/badge'
-import { COLOR_HEX, wordsLabel } from '../style'
+import { NOTE_COLOR_CSS, wordsLabel } from '../style'
 import { AreaBody, AreaTab } from './AreaCard'
 import { BlockCard } from './BlockCard'
 import { STACK_EM, estimateWidth, stackLabels, type LabelCandidate, type Measure } from './labels'
@@ -546,7 +546,7 @@ function areaItemOf(n: FlowNode): AreaItem {
 function minimapColor(n: FlowNode): string {
   if (n.type === 'area') return `color-mix(in srgb, ${n.data.color} 35%, transparent)`
   if (n.type === 'block') return n.data.color
-  return n.data.color ? COLOR_HEX[n.data.color] : (n.data.tint ?? '#c9c4b8')
+  return n.data.color ? NOTE_COLOR_CSS[n.data.color] : (n.data.tint ?? 'var(--wire)')
 }
 
 /** Fio com um botão × no meio, visível ao passar o mouse ou com o fio selecionado. */

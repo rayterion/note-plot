@@ -1,0 +1,510 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.brand {
+  font-weight: 600;
+}
+
+.folder-menu {
+  position: relative;
+  flex-shrink: 1;
+  min-width: 0;
+  margin-left: auto;
+}
+
+.folder-path {
+  max-width: 100%;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-path:hover {
+  border-color: var(--line);
+}
+
+.folder-menu-list {
+  position: absolute;
+  z-index: 20;
+  right: 0;
+  top: calc(100% + 4px);
+  display: flex;
+  flex-direction: column;
+  min-width: 280px;
+  max-width: 480px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+}
+
+.folder-menu-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  padding: 8px 12px;
+  text-align: left;
+  background: transparent;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder-menu-list button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.folder-menu-list button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.folder-menu-list .folder-choose {
+  border-top: 1px solid var(--line);
+}
+
+.folder-missing {
+  font-size: 11px;
+}
+
+.folder-recents {
+  margin-top: 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.folder-recents h2 {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.help-button {
+  padding: 2px 9px;
+  border-radius: 50%;
+}
+
+.update-badge {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.update-badge.ready {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.update-badge.error {
+  color: var(--danger);
+  border-color: transparent;
+  background: transparent;
+}
+
+.error-banner {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 16px;
+  color: var(--on-accent);
+  background: var(--danger);
+}
+
+.canvas-area {
+  flex: 1;
+  position: relative;
+  min-height: 0;
+}
+
+.loading,
+.folder-screen {
+  max-width: 480px;
+  margin: 15vh auto 0;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.folder-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.canvas-toolbar {
+  display: flex;
+  gap: 6px;
+}
+
+/* Busca */
+.search {
+  position: relative;
+  flex: 1;
+  max-width: 560px;
+}
+
+.search-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
+  background: var(--bg);
+}
+
+.search-input:focus {
+  outline: 2px solid var(--accent);
+  background: var(--paper);
+}
+
+.search-panel {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 60vh;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+}
+
+.search-count,
+.search-warning {
+  padding: 6px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-warning {
+  color: var(--danger);
+}
+
+.search-results {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.search-result {
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.search-result.active {
+  background: var(--hover);
+}
+
+.search-result-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.search-result-title {
+  font-weight: 600;
+}
+
+.search-result-snippet {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.search-chip {
+  flex-shrink: 0;
+  padding: 1px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  background: var(--warn-soft);
+}
+
+.search-chip.none {
+  background: var(--sunken);
+  color: var(--muted);
+}
+
+/* Busca por significado */
+.semantic-status {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 2px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.semantic-status.off {
+  color: var(--danger);
+}
+
+.search-panel {
+  top: calc(100% + 18px);
+}
+
+.search-chips {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.search-chip.meaning {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+/* Abas Notas | Estudos */
+.tab-bar {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.tab-bar button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px 12px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.tab-bar button[aria-selected='true'] {
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+}
+
+.tab-count {
+  min-width: 18px;
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--danger);
+  color: var(--on-accent);
+  font-size: 11px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.tab-highlight {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--highlight);
+}
+
+/* Prompt para IA, na barra do topo */
+.ai-prompt-button {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.ai-prompt-button:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Barra da seleção: ações em várias notas de uma vez */
+/* Ocupa a largura do canvas (só os filhos recebem cliques): centrar com left: 50% deixaria só
+   metade da largura para a barra, e os botões quebrariam de linha. */
+.selection-bar {
+  position: absolute;
+  z-index: 6;
+  right: 12px;
+  /* Acima do aviso (toast), que aparece embaixo depois de cada ação da barra. */
+  bottom: 72px;
+  left: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+}
+
+.selection-bar > * {
+  pointer-events: auto;
+}
+
+.selection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+  font-size: 13px;
+}
+
+.selection-actions > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 14px;
+}
+
+.selection-actions > button[aria-expanded='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.selection-count {
+  padding: 0 6px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.selection-pop {
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+}
+
+.selection-list {
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  max-height: 240px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.selection-list button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.selection-list button:hover {
+  background: color-mix(in srgb, var(--accent) 8%, var(--paper));
+}
+
+.selection-tag {
+  display: flex;
+  gap: 6px;
+}
+
+/* Dentro da barra, o "Revisar seleção" é só mais um botão. */
+.selection-bar .selection-review {
+  position: static;
+  transform: none;
+}
+
+.selection-bar .selection-review button {
+  padding: 4px 12px;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+/* ---- Menu "Visão" e minimapa ---- */
+
+.view-menu {
+  position: relative;
+}
+
+.view-menu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.view-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: var(--shadow-2);
+}
+
+.view-menu-list > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  text-align: left;
+}
+
+.view-menu-list > button:hover {
+  background: var(--hover);
+}
+
+.view-check {
+  width: 12px;
+  font-size: 12px;
+  color: var(--accent);
+}
+
+.view-menu-heading {
+  margin-top: 4px;
+  padding: 6px 12px 2px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.view-menu-empty {
+  margin: 0;
+  padding: 4px 12px 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.view-area-dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}

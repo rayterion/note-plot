@@ -1,0 +1,9 @@
+/* A ordem importa: em empate, vale a folha de baixo. motion.css por último, para o "menos movimento". */
+@import './tokens.css';
+@import './base.css';
+@import './shell.css';
+@import './canvas.css';
+@import './panel.css';
+@import './study.css';
+@import './overlays.css';
+@import './motion.css';

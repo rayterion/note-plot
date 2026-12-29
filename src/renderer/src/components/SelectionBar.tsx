@@ -4,7 +4,7 @@ import { BoxSelect, FolderInput, Palette, Tag, Tags, Trash2 } from 'lucide-react
 import { useState } from 'react'
 import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, type NoteColor } from '../../../core/style'
-import { COLOR_HEX } from '../style'
+import { NOTE_COLOR_CSS } from '../style'
 import type { MenuBlock } from './ContextMenu'
 
 interface SelectionBarProps {
@@ -64,7 +64,7 @@ export function SelectionBar({
               aria-label={c}
               title={c}
               className="swatch"
-              style={{ background: COLOR_HEX[c] }}
+              style={{ background: NOTE_COLOR_CSS[c] }}
               onClick={done(() => onColor(c))}
             />
           ))}

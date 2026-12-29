@@ -1,6 +1,7 @@
 // Tipos de domínio. Sem dependência de Electron, Node ou React.
 
 import type { NoteColor, NoteIcon } from './style'
+import type { Theme } from './theme'
 
 export type Id = string
 
@@ -91,6 +92,8 @@ export interface LocalConfig {
   installId?: string
   /** Sincronização com o celular. Só nesta máquina: o token nunca vai para a pasta de notas. */
   phoneSync?: PhoneSyncConfig
+  /** Tema da janela; ausente = o do sistema. */
+  theme?: Theme
 }
 
 /** Como falar com o servidor de sincronização do celular (server/). */

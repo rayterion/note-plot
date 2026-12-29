@@ -56,7 +56,7 @@ export const EDGE_Z = -2
 export const AREA_Z = -3
 
 const AREA_CLASS = 'np-area'
-/** Nota num bloco ou numa área: no zoom de mapa some (ver styles.css), ficam os nomes. */
+/** Nota num bloco ou numa área: no zoom de mapa some (ver styles/canvas.css), ficam os nomes. */
 const ATTACHED_CLASS = 'np-attached'
 
 const DEFAULT_SIDES: Record<CanvasEdgeKind, Sides> = {

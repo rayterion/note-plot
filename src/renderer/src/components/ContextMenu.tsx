@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Id, Space } from '../../../core/model'
 import { NOTE_COLORS, NOTE_ICONS, type NoteColor, type NoteIcon } from '../../../core/style'
-import { COLOR_HEX, ICON_LABELS, NoteIconView } from '../style'
+import { NOTE_COLOR_CSS, ICON_LABELS, NoteIconView } from '../style'
 import { HighlightDateField } from './HighlightDateField'
 import { TagEditor } from './TagEditor'
 
@@ -190,7 +190,7 @@ export function NoteContextMenu({
             aria-label={c}
             title={c}
             className="swatch"
-            style={{ background: COLOR_HEX[c] }}
+            style={{ background: NOTE_COLOR_CSS[c] }}
             onClick={act(() => onColor(c))}
           />
         ))}

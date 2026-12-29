@@ -124,3 +124,24 @@ describe('folderExists', () => {
     expect(await folderExists(join(dir, 'nada'))).toBe(false)
   })
 })
+
+describe('theme', () => {
+  it('is saved and loaded with the rest of the config', async () => {
+    const dir = await tempDir()
+    const store = new JsonLocalConfigStore(join(dir, 'config.json'))
+    await store.save({ ...defaults, theme: 'dark' })
+    expect(await store.load()).toEqual({ ...defaults, theme: 'dark' })
+  })
+
+  it('an unknown value is dropped, keeping the other fields', async () => {
+    const dir = await tempDir()
+    await writeFile(
+      join(dir, 'config.json'),
+      JSON.stringify({ lastFolder: '/notas', recentFolders: ['/notas'], theme: 'neon' })
+    )
+    expect(await new JsonLocalConfigStore(join(dir, 'config.json')).load()).toEqual({
+      lastFolder: '/notas',
+      recentFolders: ['/notas']
+    })
+  })
+})

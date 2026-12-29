@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { AppImageUpdater, NsisUpdater, type AppUpdater } from 'electron-updater'
@@ -7,6 +7,7 @@ import { createBoard } from '../core/board'
 import { createSearch } from '../core/search'
 import { createSemanticIndex } from '../core/semantic'
 import { createStudy } from '../core/studyService'
+import { WINDOW_BACKGROUND, themeOf } from '../core/theme'
 import { createUlid } from '../core/ulid'
 import { createUpdates, updateMode, type UpdateMode } from '../core/update'
 import { eventChannel, registerHandlers } from '../shared/ipc'
@@ -29,6 +30,9 @@ import { folderExists } from './adapters/folderExists'
 import { createSession } from './session'
 
 let mainWindow: BrowserWindow | null = null
+
+const windowBackground = () =>
+  nativeTheme.shouldUseDarkColors ? WINDOW_BACKGROUND.dark : WINDOW_BACKGROUND.light
 
 const newId = createUlid()
 
@@ -154,6 +158,7 @@ const session = createSession({
   aiStepMs: AI_STEP_MS,
   openExternal: (url) => shell.openExternal(url),
   checkMath: createMathChecker(),
+  applyTheme: (theme) => (nativeTheme.themeSource = theme),
   createPhoneRemote: (config) =>
     new HttpSyncRemote({ baseUrl: config.serverUrl, token: config.token })
 })
@@ -164,6 +169,7 @@ function createWindow(): void {
     height: 800,
     title: 'Note Plot',
     show: false,
+    backgroundColor: windowBackground(),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,
@@ -190,6 +196,9 @@ function createWindow(): void {
 
 void app.whenReady().then(async () => {
   installId = await ensureInstallId(configStore)
+  // Antes de criar a janela: a primeira pintura já sai no tema certo, sem piscar.
+  nativeTheme.themeSource = themeOf((await configStore.load()).theme)
+  nativeTheme.on('updated', () => mainWindow?.setBackgroundColor(windowBackground()))
   registerHandlers((channel, listener) => ipcMain.handle(channel, listener), session)
   createWindow()
 

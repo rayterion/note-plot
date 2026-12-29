@@ -8,7 +8,7 @@ import type { NoteColor, NoteIcon } from '../../../core/style'
 import type { StudyBadge } from '../../../core/studyService'
 import { RichInline, RichText, hasInlineMath } from '../rich/RichText'
 import { badgeLabel, badgeTitle } from '../study/badge'
-import { COLOR_HEX, NoteIconView, wordsLabel } from '../style'
+import { NOTE_COLOR_CSS, NoteIconView, wordsLabel } from '../style'
 
 export interface NoteCardProps {
   title: string
@@ -92,7 +92,7 @@ export function NoteCard({
       className={className}
       data-testid="note-card"
       data-color={color ?? undefined}
-      style={color ? ({ '--note-color': COLOR_HEX[color] } as React.CSSProperties) : undefined}
+      style={color ? ({ '--note-color': NOTE_COLOR_CSS[color] } as React.CSSProperties) : undefined}
       onDoubleClick={onOpen}
     >
       {/* Antes do texto: o cartão corta o que passa da altura máxima. */}
@@ -209,7 +209,7 @@ export function FarNoteCard({
   onOpen
 }: FarNoteCardProps): React.JSX.Element {
   const style: Record<string, string> = {}
-  if (color) style['--note-color'] = COLOR_HEX[color]
+  if (color) style['--note-color'] = NOTE_COLOR_CSS[color]
   if (tint) style['--note-tint'] = tint
   return (
     <div

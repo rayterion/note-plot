@@ -31,18 +31,12 @@ import {
   Zap,
   type LucideIcon
 } from 'lucide-react'
-import type { NoteColor, NoteIcon } from '../../core/style'
+import { NOTE_COLORS, type NoteColor, type NoteIcon } from '../../core/style'
 
-export const COLOR_HEX: Record<NoteColor, string> = {
-  vermelho: '#e5534b',
-  laranja: '#f08c3a',
-  amarelo: '#e8c234',
-  verde: '#57ab5a',
-  azul: '#4a8fe0',
-  roxo: '#9b6ad6',
-  rosa: '#e06aa6',
-  cinza: '#8a8f98'
-}
+/** Cor de cada nota: muda com o tema, então aponta para a variável (styles/tokens.css). */
+export const NOTE_COLOR_CSS = Object.fromEntries(
+  NOTE_COLORS.map((c) => [c, `var(--c-${c})`])
+) as Record<NoteColor, string>
 
 export const ICON_COMPONENTS: Record<NoteIcon, LucideIcon> = {
   nota: StickyNote,

@@ -1,0 +1,206 @@
+/* Aurora (decisão 72): todas as cores do app saem daqui.
+   - Claro: neutros frios, tinta quase preta.
+   - Noite (prefers-color-scheme: dark, que o processo principal controla): para horas de trabalho com
+     olhos cansados. Sem preto nem branco puros, texto quente entre 7:1 e 10:1 sobre o cartão, e cor
+     viva só em áreas pequenas; áreas grandes usam misturas fracas (--fill-*).
+   themeStyles.test.ts confere os contrastes, inclusive o máximo, nos três níveis de conforto. */
+
+:root {
+  color-scheme: light;
+  --bg: #f5f5fa;
+  --paper: #ffffff;
+  --raised: #ffffff;
+  --sunken: #ecebf4;
+  --ink: #1d1b2e;
+  --soft: #4d4a63;
+  --muted: #696680;
+  --line: #e2e1ec;
+  --grid: #d3d1e2;
+  --wire: #a9a6bf;
+
+  --accent: #6d3df5;
+  --accent-ink: #5527d6;
+  --accent-2: #2563eb;
+  --on-accent: #ffffff;
+  --danger: #c42b35;
+  --warn: #8f5a00;
+  --ok: #1f7a45;
+  --highlight: #e0a100;
+  --highlight-soft: #fff4d9;
+  --highlight-ink: #6e4e00;
+
+  /* Cores das notas e da aurora: para faixas, pontos, ícones e fios, nunca para texto. */
+  --c-vermelho: #e5484d;
+  --c-laranja: #f0782f;
+  --c-amarelo: #e0a800;
+  --c-verde: #2fa86a;
+  --c-azul: #3b82f6;
+  --c-roxo: #7c5cfc;
+  --c-rosa: #e0559e;
+  --c-cinza: #858397;
+  --c-ciano: #12a5bd;
+  --c-coral: #f2694b;
+
+  /* Quanto de cor vai nas áreas grandes: cartão de perto, de longe, no mapa e cabeçalho do bloco. */
+  --fill-card: 5%;
+  --fill-far: 34%;
+  --fill-map: 48%;
+  --fill-block: 20%;
+  /* Áreas: fundo, aba e nome grande. */
+  --area-fill: 14%;
+  --area-tab-mix: 30%;
+  --area-label-mix: 42%;
+
+  --mark: #ffe48a;
+  --toast: #1d1b2e;
+  --toast-ink: #ffffff;
+  --toast-action: #c9b8ff;
+  --ai-ink: #f2f2f6;
+  --scrim: rgb(29 27 46 / 32%);
+  --glass: rgb(255 255 255 / 82%);
+  --shadow-rgb: 40 32 90;
+  --card-shadow: 0.09;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #1c1a20;
+    --paper: #26232b;
+    --raised: #302c36;
+    --sunken: #211e25;
+    --ink: #cfc8bd;
+    --soft: #aaa39b;
+    --muted: #a19a94;
+    --line: #3d3844;
+    --grid: #35313c;
+    --wire: #6b6474;
+
+    --accent: #a48ae0;
+    --accent-ink: #b7a3e6;
+    --accent-2: #7ba0de;
+    --on-accent: #1c1a20;
+    --danger: #dc8078;
+    --warn: #cfab5c;
+    --ok: #7fb585;
+    --highlight: #cfab5c;
+    --highlight-soft: #3b3430;
+    --highlight-ink: #d6bd86;
+
+    --c-vermelho: #dc8078;
+    --c-laranja: #dd9468;
+    --c-amarelo: #cfab5c;
+    --c-verde: #7fb585;
+    --c-azul: #7ba0de;
+    --c-roxo: #a48ae0;
+    --c-rosa: #cf86ab;
+    --c-cinza: #9c97a3;
+    --c-ciano: #5fb5bd;
+    --c-coral: #dd8a74;
+
+    --fill-card: 7%;
+    --fill-far: 22%;
+    --fill-map: 30%;
+    --fill-block: 20%;
+    --area-fill: 9%;
+    --area-tab-mix: 20%;
+    --area-label-mix: 42%;
+
+    --mark: #57492f;
+    --toast: #3a3541;
+    --toast-ink: #cfc8bd;
+    --toast-action: #b7a3e6;
+    --ai-ink: #cfc8bd;
+    --scrim: rgb(14 12 17 / 55%);
+    --glass: rgb(38 35 43 / 88%);
+    --shadow-rgb: 8 6 10;
+    --card-shadow: 0.28;
+  }
+
+  :root[data-comfort='soft'] {
+    --ink: #b9b2a8;
+    --fill-map: 24%;
+    --fill-block: 18%;
+    --area-tab-mix: 18%;
+    --soft: #9c958e;
+    --muted: #99928c;
+    --accent: #9f89d0;
+    --c-vermelho: #cc817d;
+    --c-laranja: #cd9170;
+    --c-amarelo: #c2a466;
+    --c-verde: #82ac87;
+    --c-azul: #7f9bce;
+    --c-roxo: #9f89d0;
+    --c-rosa: #c286a6;
+    --c-cinza: #99949f;
+    --c-ciano: #68acb4;
+    --c-coral: #cd897a;
+  }
+
+  :root[data-comfort='strong'] {
+    --ink: #d5cec3;
+    --soft: #b4ada4;
+    --muted: #a8a19a;
+    --accent: #a585ee;
+    --c-vermelho: #ed7d73;
+    --c-laranja: #ee955f;
+    --c-amarelo: #ddb151;
+    --c-verde: #7ebf85;
+    --c-azul: #74a1ed;
+    --c-roxo: #a585ee;
+    --c-rosa: #da81ae;
+    --c-cinza: #9f99a7;
+    --c-ciano: #55bec7;
+    --c-coral: #ee896e;
+  }
+}
+
+/* O que se calcula das cores acima; vale para os dois temas. */
+:root {
+  --font: 'Geist Variable', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, 'Cascadia Mono', 'DejaVu Sans Mono', monospace;
+
+  /* Texto formatado (rich.css, dividido com o celular). */
+  --paper-strong: var(--paper);
+  --ink-strong: var(--ink);
+  --callout-ink-mix: 55%;
+  --code: var(--sunken);
+  --stripe: color-mix(in srgb, var(--sunken) 45%, var(--paper));
+
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 18px;
+
+  --hover: color-mix(in srgb, var(--accent) 9%, var(--raised));
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--paper));
+  --danger-soft: color-mix(in srgb, var(--danger) 11%, var(--paper));
+  --danger-line: color-mix(in srgb, var(--danger) 35%, var(--paper));
+  --danger-ring: color-mix(in srgb, var(--danger) 26%, transparent);
+  --warn-soft: color-mix(in srgb, var(--highlight) 16%, var(--paper));
+  --warn-line: color-mix(in srgb, var(--highlight) 45%, var(--paper));
+  --ok-soft: color-mix(in srgb, var(--ok) 14%, var(--paper));
+  --ring: color-mix(in srgb, var(--accent) 42%, transparent);
+  --ring-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+  --highlight-ring: color-mix(in srgb, var(--highlight) 50%, transparent);
+
+  --aurora: linear-gradient(
+    100deg,
+    var(--c-roxo),
+    var(--c-azul) 38%,
+    var(--c-ciano) 68%,
+    var(--c-coral)
+  );
+  /* Fundo de botão: só o trecho em que o texto passa de 4,5:1. */
+  --aurora-button: linear-gradient(100deg, var(--accent), var(--accent-2));
+
+  --shadow-card: 0 2px 6px rgb(var(--shadow-rgb) / var(--card-shadow));
+  --shadow-1: 0 1px 3px rgb(var(--shadow-rgb) / 14%);
+  --shadow-2: 0 8px 28px rgb(var(--shadow-rgb) / 16%), 0 1px 3px rgb(var(--shadow-rgb) / 10%);
+  --shadow-3: 0 24px 70px rgb(var(--shadow-rgb) / 30%), 0 2px 8px rgb(var(--shadow-rgb) / 12%);
+
+  --t-fast: 120ms;
+  --t-pop: 180ms;
+  --t-move: 260ms;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --spring: linear(0, 0.36 15%, 0.8 34%, 1.02 52%, 1.035 63%, 1.005 82%, 1);
+}

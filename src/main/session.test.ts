@@ -5,7 +5,13 @@ import type { AiStatus } from '../core/aiBridge'
 import { createBoard, type BoardSummary } from '../core/board'
 import { createSearch } from '../core/search'
 import type { SemanticHit, SemanticIndex, SemanticStatus } from '../core/semantic'
-import { FakeScheduler, FakeUpdater, NaiveTextIndex, memoryStudy } from '../core/testing/memory'
+import {
+  FakeScheduler,
+  MemoryConfigStore,
+  FakeUpdater,
+  NaiveTextIndex,
+  memoryStudy
+} from '../core/testing/memory'
 import { createUpdates } from '../core/update'
 import { SyncError } from '../core/sync'
 import { NO_BLOCK } from '../core/study'
@@ -2492,5 +2498,53 @@ describe('createSession (phone sync)', () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
 
     expect(remote.reviews).toEqual([])
+  })
+})
+
+describe('theme through the session', () => {
+  function themed(config = new MemoryConfigStore()) {
+    const applied: string[] = []
+    const session = createSession({
+      config,
+      folderExists: async () => true,
+      pickFolder: async () => null,
+      openBoard: () => {
+        throw new Error('não esperado')
+      },
+      appInfo: () => ({ name: 'note-plot', version: '1', platform: 'linux' }),
+      watcher: { watch: () => () => {} },
+      notify: () => {},
+      createSearch: () => createSearch(new NaiveTextIndex()),
+      now: () => new Date(),
+      writeClipboard: () => {},
+      applyTheme: (theme) => applied.push(theme)
+    })
+    return { session, config, applied }
+  }
+
+  it('starts on the system theme', async () => {
+    expect(await themed().session.getTheme()).toBe('system')
+  })
+
+  it('saves the choice, applies it to the window and keeps the other settings', async () => {
+    const { session, config, applied } = themed(
+      new MemoryConfigStore({ lastFolder: '/a', recentFolders: ['/a'], installId: 'x' })
+    )
+    await session.setTheme('dark')
+    expect(applied).toEqual(['dark'])
+    expect(config.config).toEqual({
+      lastFolder: '/a',
+      recentFolders: ['/a'],
+      installId: 'x',
+      theme: 'dark'
+    })
+    expect(await session.getTheme()).toBe('dark')
+  })
+
+  it('refuses a value that is not a theme', async () => {
+    const { session, config, applied } = themed()
+    await expect(session.setTheme('neon' as never)).rejects.toThrow()
+    expect(applied).toEqual([])
+    expect(config.saves).toBe(0)
   })
 })
