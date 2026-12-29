@@ -4,6 +4,7 @@ import {
   databaseIdFromConfig,
   findDatabaseId,
   generateToken,
+  localConfig,
   parseDatabaseId,
   parseWorkerUrl,
   runSetup,
@@ -43,6 +44,22 @@ describe('wrangler.toml', () => {
 
   it('refuses to guess when the file has no database_id line', () => {
     expect(() => setDatabaseId('name = "x"\n', ID)).toThrow(/database_id/)
+  })
+})
+
+describe('localConfig (server/wrangler.local.toml)', () => {
+  it('is the template as it is when there is no local file yet', () => {
+    expect(localConfig(TOML, null)).toBe(TOML)
+  })
+
+  it('keeps the local id and takes everything else from the template', () => {
+    const old = setDatabaseId(TOML, ID)
+    const template = TOML.replace('name = "note-plot-sync"', 'name = "note-plot-sync"\nnovo = true')
+    expect(localConfig(template, old)).toBe(setDatabaseId(template, ID))
+  })
+
+  it('a local file without an id counts as not set up', () => {
+    expect(databaseIdFromConfig(localConfig(TOML, TOML))).toBeNull()
   })
 })
 
@@ -225,6 +242,17 @@ describe('runSetup from scratch', () => {
     )
   })
 
+  it('uses the local config, not the versioned one, whenever it names a config', async () => {
+    const h = harness()
+    await runSetup(h.deps)
+    const configs = h.calls.flatMap((c) => {
+      const i = c.args.indexOf('--config')
+      return i < 0 ? [] : [c.args[i + 1]]
+    })
+    expect(configs.length).toBeGreaterThan(0)
+    expect(new Set(configs)).toEqual(new Set(['server/wrangler.local.toml']))
+  })
+
   it('gives the token to wrangler on stdin, never on the command line', async () => {
     const h = harness()
     await runSetup(h.deps)
@@ -252,6 +280,15 @@ describe('runSetup run again', () => {
     const h = harness({ toml: setDatabaseId(TOML, ID) })
     await runSetup(h.deps)
     expect(names(h.calls)).not.toContain('d1 create')
+  })
+
+  it('writes the config again, so changes in the template reach the server', async () => {
+    const toml = setDatabaseId(TOML, ID)
+    const h = harness({ toml })
+    const written: string[] = []
+    h.deps.writeConfig = async (text) => void written.push(text)
+    await runSetup(h.deps)
+    expect(written).toEqual([toml])
   })
 
   it('keeps the token the phone already has', async () => {

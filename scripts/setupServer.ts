@@ -12,7 +12,9 @@ import { pathToFileURL } from 'node:url'
 
 export const PLACEHOLDER_ID = 'COLE-O-ID-AQUI'
 const DB_NAME = 'note-plot-sync'
-const CONFIG = 'server/wrangler.toml'
+/** O modelo versionado (sem id) e a cópia local, fora do git, com o id do seu banco. */
+const TEMPLATE = 'server/wrangler.toml'
+const CONFIG = 'server/wrangler.local.toml'
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'
 
 // ---------- texto do wrangler.toml e da saída do wrangler ----------
@@ -27,6 +29,12 @@ export function databaseIdFromConfig(toml: string): string | null {
 export function setDatabaseId(toml: string, id: string): string {
   if (!ID_LINE.test(toml)) throw new Error('Não achei a linha database_id em server/wrangler.toml')
   return toml.replace(ID_LINE, (_all, head: string) => `${head}"${id}"`)
+}
+
+/** A config local: tudo do modelo versionado, com o id que a cópia local já tinha. */
+export function localConfig(template: string, local: string | null): string {
+  const id = local === null ? null : databaseIdFromConfig(local)
+  return id ? setDatabaseId(template, id) : template
 }
 
 /** O id que `wrangler d1 create` imprime, em TOML ou em JSON. */
@@ -103,6 +111,8 @@ export async function runSetup(deps: SetupDeps): Promise<SetupResult> {
   let toml = await deps.readConfig()
   let id = databaseIdFromConfig(toml)
   if (id) {
+    // Grava mesmo assim: o modelo versionado pode ter mudado desde a última vez.
+    await deps.writeConfig(toml)
     log('    Já configurado, reaproveitando.')
   } else {
     const created = await run(['d1', 'create', DB_NAME])
@@ -116,7 +126,7 @@ export async function runSetup(deps: SetupDeps): Promise<SetupResult> {
     toml = setDatabaseId(toml, id)
     // Grava já: se um passo seguinte falhar, a próxima execução continua daqui.
     await deps.writeConfig(toml)
-    log('    Criado e salvo em server/wrangler.toml.')
+    log(`    Criado e salvo em ${CONFIG} (fora do git).`)
   }
 
   log('3/5 Criando as tabelas…')
@@ -197,6 +207,25 @@ function npx(
   })
 }
 
+/** A config local de agora; sem cópia local, o modelo sem id. */
+async function readConfig(): Promise<string> {
+  const local = await readFile(CONFIG, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null
+    throw error
+  })
+  return localConfig(await readFile(TEMPLATE, 'utf8'), local)
+}
+
+/** Para o deploy:server: refaz a config local a partir do modelo, sem falar com a Cloudflare. */
+async function refreshConfig(): Promise<void> {
+  const toml = await readConfig()
+  if (!databaseIdFromConfig(toml)) {
+    console.error('O servidor ainda não foi montado aqui. Rode antes: npm run setup:server')
+    process.exit(1)
+  }
+  await writeFile(CONFIG, toml)
+}
+
 function build(): Promise<number> {
   return new Promise((resolve) => {
     spawn('npm', ['run', 'build:mobile'], { stdio: 'inherit' }).on('exit', (code) =>
@@ -206,6 +235,7 @@ function build(): Promise<number> {
 }
 
 async function main(): Promise<void> {
+  if (process.argv.includes('--config-only')) return refreshConfig()
   const newToken = process.argv.includes('--new-token')
   console.log('Servidor de sincronização do celular (Cloudflare, plano gratuito)\n')
   if ((await build()) !== 0) {
@@ -215,7 +245,7 @@ async function main(): Promise<void> {
   try {
     const result = await runSetup({
       run: npx,
-      readConfig: () => readFile(CONFIG, 'utf8'),
+      readConfig,
       writeConfig: (text) => writeFile(CONFIG, text),
       token: generateToken,
       log: (line) => console.log(line),

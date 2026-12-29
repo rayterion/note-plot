@@ -35,19 +35,21 @@ Em conta nova, a Cloudflare ainda não tem um endereço `workers.dev` para você
 
 Pode rodar de novo à vontade (por exemplo depois de atualizar o app): ele reaproveita o banco e **mantém o token** que o celular já usa. Para trocar o token: `npm run setup:server -- --new-token` (o celular precisará do novo). Se parar no meio, rode de novo: o que já foi feito não se repete.
 
+O id do seu banco fica em `server/wrangler.local.toml`, fora do git. Se perder o arquivo, o `setup:server` acha o banco pelo nome.
+
 Para só republicar a página depois de mexer no código: `npm run deploy:server`.
 
 <details>
 <summary>Os mesmos passos, à mão</summary>
 
 1. `npx wrangler login` (abre o navegador).
-2. `npx wrangler d1 create note-plot-sync`. Copie o `database_id` e cole em [server/wrangler.toml](../server/wrangler.toml), no lugar de `COLE-O-ID-AQUI`.
-3. `npx wrangler d1 execute note-plot-sync --remote --file server/schema.sql --config server/wrangler.toml`
+2. `npx wrangler d1 create note-plot-sync`. Copie [server/wrangler.toml](../server/wrangler.toml) para `server/wrangler.local.toml` (fora do git) e cole nele o `database_id`, no lugar de `COLE-O-ID-AQUI`.
+3. `npx wrangler d1 execute note-plot-sync --remote --file server/schema.sql --config server/wrangler.local.toml`
 4. `npm run deploy:server`. No fim ele imprime o endereço, algo como `https://note-plot-sync.SEU-USUARIO.workers.dev`. Enquanto não houver token, o servidor recusa tudo: é seguro.
 5. Gere um token e guarde-o:
    ```bash
    node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
-   npx wrangler secret put TOKEN --config server/wrangler.toml   # cole o token quando pedir
+   npx wrangler secret put TOKEN --config server/wrangler.local.toml   # cole o token quando pedir
    ```
 
 </details>

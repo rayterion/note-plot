@@ -9,3 +9,5 @@ playwright-report/
 dist/
 dist-mobile/
 .wrangler/
+# Config do servidor do celular com o id do seu banco (gerada por npm run setup:server).
+server/wrangler.local.toml
